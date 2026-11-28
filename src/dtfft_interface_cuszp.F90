@@ -19,7 +19,6 @@
 module dtfft_interface_cuszp
 !! Fortran interface to cuSZp compression library
 use, intrinsic :: iso_c_binding
-use dtfft_interface_cuda
 use dtfft_parameters
 implicit none
 private

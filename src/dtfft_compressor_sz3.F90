@@ -22,14 +22,10 @@ module dtfft_compressor_sz3
 use, intrinsic :: iso_c_binding
 use, intrinsic :: iso_fortran_env
 use dtfft_abstract_compressor
-! #ifdef DTFFT_WITH_CUDA
-! use dtfft_interface_cuda_runtime
-! #endif
 use dtfft_parameters
 use dtfft_errors
 use dtfft_interface_sz3
 use dtfft_utils
-#include "_dtfft_cuda.h"
 #include "_dtfft_mpi.h"
 #include "_dtfft_private.h"
 implicit none

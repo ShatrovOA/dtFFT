@@ -16,6 +16,7 @@
 ! You should have received a copy of the GNU General Public License
 ! along with this program.  If not, see <https://www.gnu.org/licenses/>.
 !------------------------------------------------------------------------------------------------
+#include "dtfft_config.h"
 module dtfft_compressor_bitcomp
 !! bitcomp-based compressor implementation
 use, intrinsic :: iso_c_binding
@@ -45,6 +46,12 @@ public :: compressor_bitcomp
         procedure, nopass   :: get_supported_modes      !! Returns supported compression modes
     end type compressor_bitcomp
 
+#ifdef DTFFT_WITH_OPENMP
+    logical, save :: OMP_WARNING_ISSUED = .false.
+    !! Bitcomp does not support OpenMP compression / decompression.
+    !! All compressions will be performed in a serial manner.
+#endif
+
 contains
 
     integer(int32) function create(self, platform)
@@ -53,8 +60,12 @@ contains
         type(dtfft_platform_t),             intent(in)      :: platform     !! Target platform (CPU or CUDA)
 
         create = DTFFT_SUCCESS
-        ! self%mode = config%compression_mode
-        ! self%tolerance = config%tolerance
+#ifdef DTFFT_WITH_OPENMP
+        if ( platform == DTFFT_PLATFORM_HOST .and. .not. OMP_WARNING_ISSUED ) then
+            WRITE_WARN("Bitcomp host compression and decompression do not use OpenMP.")
+            OMP_WARNING_ISSUED = .true.
+        endif
+#endif
     end function create
 
     integer(int64) function compress(self, dims, in, out, stream)
@@ -67,7 +78,8 @@ contains
         integer(c_size_t) :: n, compressed_size
 
         n = self%get_n_elements(dims)
-        compressed_size = bitcompCompress(in, out, n, self%compression_mode, self%storage_size, self%rate_or_tolerance, stream)
+        compressed_size = bitcompCompress(in, out, n, self%compression_mode, self%storage_size, self%rate_or_tolerance, &
+                                          self%platform, stream)
         compress = int(compressed_size, int64)
     end function compress
 
@@ -81,7 +93,7 @@ contains
         integer(int64),             intent(in)      :: compressed_size  !! Compressed buffer size. Unused
         integer(c_size_t) :: decomp_size
 
-        decomp_size = bitcompDecompress(in, out, stream)
+        decomp_size = bitcompDecompress(in, out, self%platform, stream)
 #ifdef DTFFT_DEBUG
         if ( decomp_size == 0 ) then
             INTERNAL_ERROR("Failed to decompress data with bitcomp")
