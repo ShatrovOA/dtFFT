@@ -104,7 +104,11 @@ contains
             !     create = DTFFT_ERROR_COMPRESSION_INVALID_MODE
             !     return
             ! endif
+#ifdef DTFFT_WITH_MOCK_ENABLED
+            self%policy = zfp_exec_serial
+#else
             self%policy = zfp_exec_cuda
+#endif
         endif
 
         self%imag_offset = 0
@@ -118,7 +122,7 @@ contains
         self%is_fixed_rate = .false.
         if ( self%compression_mode == DTFFT_COMPRESSION_MODE_FIXED_RATE ) self%is_fixed_rate = .true.
 #ifdef DTFFT_WITH_CUDA
-        if ( platform == DTFFT_PLATFORM_CUDA ) then
+        if ( self%policy%val == zfp_exec_cuda%val ) then
             CUDA_CALL( cudaEventCreateWithFlags(self%event, cudaEventDisableTiming) )
         endif
 #endif

@@ -26,7 +26,8 @@ private
 public :: bitcompCompress, bitcompDecompress
 
 interface
-    function bitcompCompress(in, out, n, mode, storage_size, delta, stream) result(compressed_size) bind(C, name="_dtfft_compress_bitcomp")
+    function bitcompCompress(in, out, n, mode, storage_size, delta, platform, stream) &
+        result(compressed_size) bind(C, name="_dtfft_compress_bitcomp")
     !! Compresses the input data using bitcomp compression library
     import
         type(c_ptr),    value :: in     !! Pointer to the original data
@@ -35,15 +36,17 @@ interface
         type(dtfft_compression_mode_t), value :: mode   !! Compression mode
         integer(c_size_t),  value :: storage_size   !! Size of single input scalar in bytes
         real(c_double), value :: delta  !! Error bound for compression
+        type(dtfft_platform_t), value :: platform  !! Target dtFFT platform
         type(dtfft_stream_t), value :: stream   !! Stream handle
         integer(c_size_t) :: compressed_size  !! Size of the compressed data in bytes
     end function bitcompCompress
 
-    function bitcompDecompress(in, out, stream) result(decompressed_size) bind(C, name="_dtfft_decompress_bitcomp")
+    function bitcompDecompress(in, out, platform, stream) result(decompressed_size) bind(C, name="_dtfft_decompress_bitcomp")
     !! Decompresses the input data using bitcomp compression library
     import
         type(c_ptr),    value :: in !! Pointer to the compressed data
         type(c_ptr),    value :: out    !! Pointer to the decompressed data
+        type(dtfft_platform_t), value :: platform  !! Target dtFFT platform
         type(dtfft_stream_t), value :: stream   !! Stream handle
         integer(c_size_t) :: decompressed_size  !! Size of the decompressed data in bytes
     end function bitcompDecompress

@@ -12,13 +12,14 @@
 extern "C"
 {
 
-size_t _dtfft_compress_bitcomp(void *in, void *out, size_t n, dtfft_compression_mode_t mode, size_t storage_size, double delta, dtfft_stream_t stream)
+size_t _dtfft_compress_bitcomp(void *in, void *out, size_t n, dtfft_compression_mode_t mode,
+                              size_t storage_size, double delta, dtfft_platform_t platform, dtfft_stream_t stream)
 {
     bitcompHandle_t handle;
     bitcompDataType_t dtype = storage_size == sizeof(float) ? BITCOMP_FP32_DATA : BITCOMP_FP64_DATA;
     bitcompMode_t bmode = mode == DTFFT_COMPRESSION_MODE_LOSSLESS ? BITCOMP_LOSSLESS : BITCOMP_LOSSY_FP_TO_SIGNED;
     BITCOMP_CHECK( bitcompCreatePlan(&handle, n * storage_size, dtype, bmode, BITCOMP_DEFAULT_ALGO ) );
-    if ( stream != NULL ) {
+    if ( platform == DTFFT_PLATFORM_CUDA ) {
         BITCOMP_CHECK( bitcompSetStream(handle, (cudaStream_t)stream) );
         if ( bmode == BITCOMP_LOSSLESS ) {
             BITCOMP_CHECK( bitcompCompressLossless(handle, in, out) );
@@ -29,7 +30,11 @@ size_t _dtfft_compress_bitcomp(void *in, void *out, size_t n, dtfft_compression_
                 BITCOMP_CHECK( bitcompCompressLossy_fp64(handle, (double*)in, out, delta) );
             }
         }
-        // cudaStreamSynchronize(stream);
+        // The compressed size can only be read after the GPU has written the header.
+        if (cudaStreamSynchronize((cudaStream_t)stream) != cudaSuccess) {
+            bitcompDestroyPlan(handle);
+            return 0;
+        }
     } else {
         double tol;
         int ierr = get_error_bound(in, (int32_t)mode, n, delta, storage_size, &tol);
@@ -51,11 +56,11 @@ size_t _dtfft_compress_bitcomp(void *in, void *out, size_t n, dtfft_compression_
     return compressed_size;
 }
 
-size_t _dtfft_decompress_bitcomp(void *in, void *out, dtfft_stream_t stream)
+size_t _dtfft_decompress_bitcomp(void *in, void *out, dtfft_platform_t platform, dtfft_stream_t stream)
 {
     bitcompHandle_t handle;
     BITCOMP_CHECK( bitcompCreatePlanFromCompressedData(&handle, in) );
-    if ( stream != NULL ) {
+    if ( platform == DTFFT_PLATFORM_CUDA ) {
         BITCOMP_CHECK( bitcompSetStream(handle, (cudaStream_t)stream) );
         BITCOMP_CHECK( bitcompUncompress( handle, in, out ) );
         // cudaStreamSynchronize(stream);
