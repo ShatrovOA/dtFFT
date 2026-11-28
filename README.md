@@ -41,6 +41,7 @@ for 3D case. Where $X, Y, Z$ are the spatial dimensions of the data, $X$ being t
 - **Transpositions**: Custom MPI datatypes enhanced with standard host-based transpositions
 - **OpenMP Support**: Host-based transpositions can be accelerated using OpenMP
 - **GPU Support**: CUDA acceleration with runtime kernel compilation
+- **Hybrid CPU/CUDA execution**: Run one MPI plan across HOST and CUDA ranks.
 - **FFT Libraries**: built-in support:
   - [FFTW3](https://www.fftw.org/)
   - [MKL DFTI](https://www.intel.com/content/www/us/en/docs/onemkl/developer-reference-fortran/2024-2/fourier-transform-functions.html)

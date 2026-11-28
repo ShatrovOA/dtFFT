@@ -37,14 +37,15 @@ public :: get_inverse_kind
 public :: is_same_ptr, is_null_ptr, ptr_offset
 public :: mem_alloc_host, mem_free_host
 public :: create_subcomm_include_all, create_subcomm
-public :: string
+public :: string, join
 public :: destroy_strings
+public :: is_same_value
 
 public :: waitall_requests, waitsome_requests
 
 #ifdef DTFFT_WITH_CUDA
 public :: astring_f2c
-public :: count_unique
+public :: get_unique, count_unique
 public :: Comm_f2c
 public :: is_device_ptr
 public :: dynamic_load, unload_library
@@ -82,6 +83,10 @@ public :: all_reduce_inplace
         import
             type(c_ptr),        value :: ptr          !! Pointer to free
         end subroutine mem_free_host
+    end interface
+
+    interface is_same_value
+        module procedure is_same_scalar, is_same_int_array
     end interface
 
 #ifdef DTFFT_WITH_CUDA
@@ -219,6 +224,24 @@ contains
         end do
         deallocate( strings )
     end subroutine destroy_strings
+
+    function join(arr, sep) result(res)
+        type(string),       intent(in) :: arr(:)
+        character(len=*),   intent(in) :: sep
+        character(len=:),  allocatable :: res
+        integer :: i, n
+
+        n = size(arr)
+        if (n == 0) then
+            res = ""
+            return
+        end if
+
+        res = trim(arr(1)%raw)
+        do i = 2, n
+            res = res // sep // trim(arr(i)%raw)
+        end do
+    end function join
 
     subroutine string_f2c(fstring, cstring, string_size)
     !! Convert Fortran string to C string
@@ -511,18 +534,30 @@ contains
     end function is_same_ptr
 
 #ifdef DTFFT_WITH_CUDA
+    subroutine get_unique(x, y)
+    !! Get unique elements in the array `x`
+        integer(int32), intent(in)  :: x(:)   !! Array of integers
+        integer(int32), allocatable :: y(:)   !! Array of unique integers
+        logical, allocatable :: mask(:)
+        integer(int32) :: i, n
+
+        n = size(x)
+        allocate(mask(n))
+        mask = .true.
+
+        do i = 2, n
+            if (any(x(1:i-1) == x(i))) mask(i) = .false.
+        end do
+        y = pack(x, mask)
+    end subroutine get_unique
+
     integer(int32) function count_unique(x) result(n)
     !! Count the number of unique elements in the array
         integer(int32), intent(in)  :: x(:)   !! Array of integers
         integer(int32), allocatable :: y(:)   !! Array of unique integers
 
-        allocate(y, source=x)
-        n = 0
-        do while (size(y) > 0)
-            n = n + 1
-            y = pack(y,mask=(y(:) /= y(1))) ! drops all elements that are
-                                            ! equals to the 1st one (included)
-        end do
+        call get_unique(x, y)
+        n = size(y)
         deallocate(y)
     end function count_unique
 #endif
@@ -781,4 +816,45 @@ contains
         val = get_env(name, def, [0, 1])
         env = val == 1
     end function get_env_logical
+
+    function is_same_scalar(val, comm) result(is_same)
+        class(*),       intent(in)  :: val
+        TYPE_MPI_COMM,  intent(in)  :: comm
+        logical                     :: is_same
+        integer(int32), allocatable :: ints(:)
+        real(real64),   allocatable :: doubles(:)
+        integer(int32) :: comm_size, ierr
+
+        call MPI_Comm_size(comm, comm_size, ierr)
+
+        is_same = .false.
+        select type (val)
+        type is (integer(int32))
+            allocate( ints(comm_size) )
+            call MPI_Allgather(val, 1, MPI_INTEGER, ints, 1, MPI_INTEGER, comm, ierr)
+
+            is_same = all(ints == ints(1))
+            deallocate( ints )
+        type is (real(real64))
+            allocate( doubles(comm_size) )
+            call MPI_Allgather(val, 1, MPI_REAL8, doubles, 1, MPI_REAL8, comm, ierr)
+
+            is_same = all(doubles == doubles(1))
+            deallocate( doubles )
+        CLASS default
+            INTERNAL_ERROR("is_same_value: unknown type")
+        endselect
+    end function is_same_scalar
+
+    logical function is_same_int_array(values, comm) result(is_same)
+        integer(int32), intent(in) :: values(:)
+        TYPE_MPI_COMM,  intent(in) :: comm
+        integer(int32) :: root_values(size(values)), mismatch, ierr
+
+        root_values = values
+        call MPI_Bcast(root_values, size(values), MPI_INTEGER, 0, comm, ierr)
+        mismatch = merge(1_int32, 0_int32, any(values /= root_values))
+        ALL_REDUCE(mismatch, MPI_INTEGER, MPI_MAX, comm, ierr)
+        is_same = mismatch == 0
+    end function is_same_int_array
 end module dtfft_utils

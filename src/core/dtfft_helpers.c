@@ -11,8 +11,7 @@ bool is_device_ptr(const void *ptr)
     struct cudaPointerAttributes attrs;
 
     cudaError_t ierr = cudaPointerGetAttributes(&attrs, ptr);
-    if ( ierr == cudaErrorInvalidValue ) return false;
-    return attrs.devicePointer != NULL;
+    return ierr == cudaSuccess && attrs.devicePointer != NULL;
 }
 
 typedef struct {

@@ -40,10 +40,13 @@ implicit none
     integer(int32) :: ierr
     integer(c_int) :: device_count
     type(test_suite_t) :: test
+#if defined(DTFFT_WITH_ZFP) || defined(DTFFT_WITH_BITCOMP)
+    logical :: cuda_supported
+#endif
 
     call test%create("Compressors device")
     ierr = cudaGetDeviceCount(device_count)
-#ifdef DTFFT_WITH_MOCK_ENABLED
+#if defined(DTFFT_WITH_MOCK_ENABLED) && !defined(DTFFT_WITH_ZFP)
     device_count = 0_c_int
 #endif
     if ( ierr /= cudaSuccess .or. device_count == 0 ) then
@@ -53,14 +56,25 @@ implicit none
 
     n_compressors = 0
 #ifdef DTFFT_WITH_ZFP
-    n_compressors = n_compressors + 1
-    compressors(n_compressors) = compressor_info(DTFFT_COMPRESSION_LIB_ZFP, [.false., .true., .false., .false.])
+    call test_cuda_to_host("ZFP fixed rate", &
+        dtfft_compression_config_t(DTFFT_COMPRESSION_LIB_ZFP, DTFFT_COMPRESSION_MODE_FIXED_RATE, rate=TEST_RATE), cuda_supported)
+#ifndef DTFFT_WITH_MOCK_ENABLED
+    if ( cuda_supported ) then
+        n_compressors = n_compressors + 1
+        compressors(n_compressors) = compressor_info(DTFFT_COMPRESSION_LIB_ZFP, [.false., .true., .false., .false.])
+    endif
+#endif
 #endif
 #ifdef DTFFT_WITH_CUSZP
     n_compressors = n_compressors + 1
     compressors(n_compressors) = compressor_info(DTFFT_COMPRESSION_LIB_CUSZP, [.false., .false., .false., .true.])
 #endif
 #ifdef DTFFT_WITH_BITCOMP
+    call test_cuda_to_host("Bitcomp lossless", &
+        dtfft_compression_config_t(DTFFT_COMPRESSION_LIB_BITCOMP, DTFFT_COMPRESSION_MODE_LOSSLESS), cuda_supported)
+    call test_cuda_to_host("Bitcomp fixed accuracy", &
+        dtfft_compression_config_t(DTFFT_COMPRESSION_LIB_BITCOMP, DTFFT_COMPRESSION_MODE_FIXED_ACCURACY, &
+                                   tolerance=TEST_TOLERANCE), cuda_supported)
     n_compressors = n_compressors + 1
     compressors(n_compressors) = compressor_info(DTFFT_COMPRESSION_LIB_BITCOMP, [.true., .false., .false., .true.])
 #endif
@@ -73,6 +87,69 @@ implicit none
     call test%finalize()
 
 contains
+
+#if defined(DTFFT_WITH_ZFP) || defined(DTFFT_WITH_BITCOMP)
+    subroutine test_cuda_to_host(name, config, cuda_supported)
+        character(len=*), intent(in) :: name
+        type(dtfft_compression_config_t), intent(in) :: config
+        logical, intent(out) :: cuda_supported
+        integer(int32), parameter :: BLOCK_DIMS(3) = [16, 16, 8]
+        integer(int64), parameter :: ELEMENTS = product(int(BLOCK_DIMS, int64))
+        integer(c_size_t), parameter :: INPUT_BYTES = DOUBLE_STORAGE_SIZE * ELEMENTS
+        class(abstract_compressor), allocatable :: cuda_compressor, host_compressor
+        type(dtfft_stream_t) :: stream
+        type(c_ptr) :: device_input, device_compressed, host_compressed
+        real(real64), target :: host_data(ELEMENTS)
+        real(real64) :: expected(ELEMENTS), tolerance
+        integer(int32) :: status, i
+        integer(c_size_t) :: compressed_capacity
+        integer(int64) :: compressed_bytes
+        character(len=:), allocatable :: tag
+
+        tag = name//" CUDA to HOST"
+        status = create_compressor(config, 3_int8, DTFFT_PLATFORM_CUDA, MPI_REAL8, DIMS_PERMUTE_NONE, &
+                                   MPI_COMM_SELF, .false., cuda_compressor)
+        cuda_supported = status == DTFFT_SUCCESS
+        if ( status == DTFFT_ERROR_COMPRESSION_CUDA_NOT_SUPPORTED ) then
+            print '(a)', "Skipping "//tag//": compressor was built without CUDA support"
+            return
+        endif
+        call test%check(tag//": create CUDA compressor", status, DTFFT_SUCCESS)
+        if ( .not. cuda_supported ) return
+        status = create_compressor(config, 3_int8, DTFFT_PLATFORM_HOST, MPI_REAL8, DIMS_PERMUTE_NONE, &
+                                   MPI_COMM_SELF, .false., host_compressor)
+        call test%check(tag//": create HOST decompressor", status, DTFFT_SUCCESS)
+        if ( status == DTFFT_SUCCESS ) then
+            expected = [(0.5_real64 + real(i, real64) / 256.0_real64, i = 0, int(ELEMENTS) - 1)]
+            tolerance = error_threshold(config%compression_mode, .false.)
+            if ( config%compression_mode == DTFFT_COMPRESSION_MODE_FIXED_ACCURACY ) then
+                expected = expected + 0.1_real64
+                tolerance = config%tolerance
+            endif
+            host_data = expected
+            compressed_capacity = INPUT_BYTES
+
+            CUDA_CALL(cudaStreamCreate(stream))
+            CUDA_CALL(cudaMalloc(device_input, INPUT_BYTES))
+            CUDA_CALL(cudaMalloc(device_compressed, compressed_capacity))
+            CUDA_CALL(cudaMemcpy(device_input, c_loc(host_data), INPUT_BYTES, cudaMemcpyHostToDevice))
+
+            compressed_bytes = cuda_compressor%compress(BLOCK_DIMS, 0, device_input, device_compressed, stream)
+            call cuda_compressor%sync(stream)
+            host_compressed = mem_alloc_host(compressed_bytes)
+            CUDA_CALL(cudaMemcpy(host_compressed, device_compressed, compressed_bytes, cudaMemcpyDeviceToHost))
+            host_data = 0.0_real64
+            call host_compressor%decompress(BLOCK_DIMS, 0, host_compressed, c_loc(host_data), NULL_STREAM, compressed_bytes)
+            call test%check(tag//": restored data", all(abs(host_data - expected) <= tolerance))
+            call mem_free_host(host_compressed)
+            CUDA_CALL(cudaFree(device_compressed))
+            CUDA_CALL(cudaFree(device_input))
+            CUDA_CALL(cudaStreamDestroy(stream))
+            call host_compressor%destroy()
+        endif
+        call cuda_compressor%destroy()
+    end subroutine test_cuda_to_host
+#endif
 
     subroutine report_compressor(info)
     !! Prints name of compressor that is about to be tested
@@ -159,7 +236,7 @@ contains
         call name%destroy()
 
         call test%check("create compressor", &
-            create_compressor(config_for_mode(mode, is_float), ndims, DTFFT_PLATFORM_CUDA, base_type, permutation, compressor), &
+            create_compressor(config_for_mode(mode, is_float), ndims, DTFFT_PLATFORM_CUDA, base_type, permutation, MPI_COMM_WORLD, .false., compressor), &
             DTFFT_SUCCESS &
         )
 

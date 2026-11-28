@@ -19,7 +19,7 @@ use dtfft_errors,          only: DTFFT_SUCCESS
 use dtfft_parameters
 use dtfft_pencil,          only: pencil
 use dtfft_utils
-use test_suite
+use test_suite, only: test_suite_t, alloc_buffer, free_buffer, copy_to_platform, copy_from_platform
 #include "_dtfft_mpi.h"
 implicit none
     integer(int32) :: ierr, comm_rank, comm_size
@@ -121,15 +121,15 @@ contains
     integer(int32), allocatable :: send_displs(:), recv_displs(:)
     ! integer(int32), allocatable :: all_send_counts(:), all_recv_counts(:)
     real(real32),   allocatable, target :: in_buf(:), out_buf(:), aux_buf(:)
-    type(c_ptr) :: aux_ptr
+    type(c_ptr) :: in_ptr, out_ptr, aux_ptr
     class(abstract_kernel), allocatable :: pack, unpack
     type(backend_mpi)      :: backend
     type(backend_helper)   :: helper
     integer(int32), allocatable :: pack_locals(:,:), unpack_locals(:,:)
-    integer(int32) :: r, err_local, aux_size, ierr
+    integer(int32) :: r, err_local, buffer_size, ierr
     integer(int32) :: my_local_size, my_start    ! this rank's slice of N_GLOBAL
     integer(int32) :: rs, rc                     ! remote start/count (temp)
-    integer(int64) :: aux_bytes
+    integer(int64) :: aux_bytes, buffer_bytes
     integer(int32) :: total_recv
     real(real32)   :: expected, got
 
@@ -213,32 +213,47 @@ contains
     end if
 
 
-    allocate(in_buf(max(my_local_size, 1)), out_buf(max(total_recv, 1)))
+    ! The backend can access the full workspace size in either buffer.
+    buffer_size = max(my_local_size, total_recv, 1)
+    allocate(in_buf(buffer_size), out_buf(buffer_size))
     in_buf  = 0.0_real32
     out_buf = -3.0_real32
 
     ! fill in_buf: each rank's local slice with its rank+1 value
     in_buf(1:my_local_size) = real(comm_rank + 1, real32)
 
+    in_ptr = c_loc(in_buf)
+    out_ptr = c_loc(out_buf)
+    aux_ptr = c_null_ptr
     aux_bytes = backend%get_aux_bytes()
     ALL_REDUCE(aux_bytes, MPI_INTEGER8, MPI_MAX, MPI_COMM_WORLD, ierr)
     ! if (comm_rank == 0) 
     ! print*,'aux_bytes = ',aux_bytes
     if (aux_bytes > 0) then
-        aux_size = int(aux_bytes / FLOAT_STORAGE_SIZE, int32)
-        if (aux_size < 1) aux_size = 1
-        allocate(aux_buf(aux_size))
+        allocate(aux_buf(aux_bytes / FLOAT_STORAGE_SIZE))
         aux_buf = -2.0_real32
         aux_ptr = c_loc(aux_buf)
-    else
-        allocate(aux_buf(1))
-        aux_buf = -2.0_real32
-        aux_ptr = c_null_ptr
+    end if
+
+    buffer_bytes = buffer_size * FLOAT_STORAGE_SIZE
+    if (platform == DTFFT_PLATFORM_CUDA) then
+        in_ptr = alloc_buffer(platform, buffer_bytes)
+        out_ptr = alloc_buffer(platform, buffer_bytes)
+        call copy_to_platform(platform, in_ptr, c_loc(in_buf), buffer_bytes)
+        call copy_to_platform(platform, out_ptr, c_loc(out_buf), buffer_bytes)
+        if (aux_bytes > 0) then
+            aux_ptr = alloc_buffer(platform, aux_bytes)
+            call copy_to_platform(platform, aux_ptr, c_loc(aux_buf), aux_bytes)
+        end if
     end if
 
     ! ---- execute ----
-    call backend%execute(c_loc(in_buf), c_loc(out_buf), NULL_STREAM, aux_ptr, EXEC_BLOCKING, err_local)
+    call backend%execute(in_ptr, out_ptr, NULL_STREAM, aux_ptr, EXEC_BLOCKING, err_local)
     call test%check("FAIL ["//dtfft_get_backend_string(b)//"] execute error = "//to_str(err_local), err_local, DTFFT_SUCCESS)
+
+    if (platform == DTFFT_PLATFORM_CUDA) then
+        call copy_from_platform(platform, c_loc(out_buf), out_ptr, buffer_bytes)
+    end if
 
     do r = 1, comm_size
         if (recv_counts(r) > 0) then
@@ -260,7 +275,13 @@ contains
     deallocate(pack, unpack)
     call backend%destroy()
     call helper%destroy()
-    deallocate(in_buf, out_buf, aux_buf)
+    if (platform == DTFFT_PLATFORM_CUDA) then
+        call free_buffer(platform, in_ptr)
+        call free_buffer(platform, out_ptr)
+        if (aux_bytes > 0) call free_buffer(platform, aux_ptr)
+    end if
+    deallocate(in_buf, out_buf)
+    if (allocated(aux_buf)) deallocate(aux_buf)
     deallocate(send_counts, recv_counts, send_displs, recv_displs)
     ! deallocate(all_local_sizes)
   end subroutine run_backend

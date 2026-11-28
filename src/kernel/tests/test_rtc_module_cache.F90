@@ -7,12 +7,16 @@ use dtfft_config
 use dtfft_errors
 use dtfft_interface_cuda, only: CUfunction, load_cuda
 use dtfft_interface_nvrtc, only: load_nvrtc
-use dtfft_interface_cuda_runtime, only: device_props
+use dtfft_interface_cuda_runtime, only: device_props, cudaGetDevice, get_device_props, cudaGetErrorString
+#ifndef DTFFT_WITH_MOCK_ENABLED
+use dtfft_interface_cuda_runtime, only: cudaFree
+#endif
 use dtfft_parameters
-use dtfft_rtc_block_optimizer, only: kernel_config, get_ampere_architecture
+use dtfft_rtc_block_optimizer, only: kernel_config
 use dtfft_rtc_module
 use dtfft_rtc_module_cache
 use test_suite, only: test_suite_t
+#include "_dtfft_cuda.h"
 #include "_dtfft_mpi.h"
 implicit none
     type(device_props) :: props
@@ -20,6 +24,7 @@ implicit none
     type(kernel_config) :: extra_configs(2)
     type(nvrtc_module) :: mod
     type(CUfunction) :: fun
+    integer(c_int) :: device_id
     integer(int32) :: ierr
     type(test_suite_t) :: test
 
@@ -29,7 +34,12 @@ implicit none
     call test%check("load_cuda failed", load_cuda(), DTFFT_SUCCESS)
     call test%check("load_nvrtc failed", load_nvrtc(), DTFFT_SUCCESS)
 
-    props = get_ampere_architecture()
+#ifndef DTFFT_WITH_MOCK_ENABLED
+    ! Initialize the primary context before loading the CUBIN through the driver API.
+    CUDA_CALL( cudaFree(c_null_ptr) )
+#endif
+    CUDA_CALL( cudaGetDevice(device_id) )
+    call get_device_props(device_id, props)
 
     configs(1)%tile_size = 32
     configs(1)%block_rows = 8

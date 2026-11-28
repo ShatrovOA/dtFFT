@@ -102,7 +102,7 @@ implicit none
     call get_environment_variable("DTFFT_PLATFORM", platform_env, env_len)
 
     if ( env_len == 0 .or. trim(adjustl(platform_env)) == "cuda" ) then
-# if defined (DTFFT_WITH_NCCL)
+# if defined (DTFFT_WITH_NCCL) && !defined(DTFFT_WITH_MOCK_ENABLED)
       backend_to_use = DTFFT_BACKEND_NCCL_PIPELINED
 # endif
 

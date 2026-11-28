@@ -46,7 +46,6 @@ public :: is_backend_compressed
 public :: dtfft_get_backend_pipelined
 #ifdef DTFFT_WITH_CUDA
 public :: is_valid_platform
-! public :: is_host_executor, is_cuda_executor
 public :: dtfft_get_cuda_stream
 #endif
 public :: get_platform_string
@@ -764,8 +763,6 @@ MAKE_VALID_FUN(integer(int32), is_valid_comm_type, VALID_COMM_TYPES)
   MAKE_VALID_FUN_DTYPE(dtfft_backend_t, is_backend_nvshmem, NVSHMEM_BACKENDS)
 
 #ifdef DTFFT_WITH_CUDA
-  ! MAKE_VALID_FUN_DTYPE(dtfft_executor_t, is_host_executor, HOST_EXECUTORS)
-  ! MAKE_VALID_FUN_DTYPE(dtfft_executor_t, is_cuda_executor, CUDA_EXECUTORS)
   MAKE_VALID_FUN_DTYPE(dtfft_platform_t, is_valid_platform, VALID_PLATFORMS)
 
   function stream_from_int64(cuda_stream) result(stream)
@@ -781,7 +778,7 @@ MAKE_VALID_FUN(integer(int32), is_valid_comm_type, VALID_COMM_TYPES)
     type(dtfft_stream_t), intent(in) :: stream      !! dtfft stream
     integer(int64)                   :: cuda_stream !! CUDA stream
 
-    cuda_stream = transfer(stream, int64)
+    cuda_stream = transfer(stream, 0_int64)
   end function dtfft_get_cuda_stream
 #endif
 end module dtfft_parameters

@@ -845,15 +845,12 @@ contains
     end function cudaGetDevice
 
     function cudaGetDeviceCount(num) result(cudaError_t)
-    !! Mock: Returns size of MPI_COMM_TYPE_SHARED
+    !! Mock: Each world rank has a distinct simulated device.
         integer(c_int), intent(out) :: num
         integer(c_int)              :: cudaError_t
-        TYPE_MPI_COMM  :: local_comm
         integer(int32) :: ierr
 
-        call MPI_Comm_split_type(MPI_COMM_WORLD, MPI_COMM_TYPE_SHARED, 0, MPI_INFO_NULL, local_comm, ierr)
-        call MPI_Comm_size(local_comm, num, ierr)
-        call MPI_Comm_free(local_comm, ierr)
+        call MPI_Comm_size(MPI_COMM_WORLD, num, ierr)
         cudaError_t = cudaSuccess
     end function cudaGetDeviceCount
 

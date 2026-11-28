@@ -97,6 +97,7 @@ Accepted Values
 - **Default**: ``host``
 
 .. note::
+   - Leave this variable unset on all ranks when creating a :ref:`hybrid plan <hybrid_link>`.
    - Case-insensitive (e.g., ``HOST`` is equivalent to ``host``).
    - Only applicable in builds with CUDA support (``DTFFT_WITH_CUDA`` defined). In non-CUDA builds, it is ignored, and execution
      defaults to the host.

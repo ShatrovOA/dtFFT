@@ -459,7 +459,7 @@ Configurations must be set prior to creating a plan to take effect. The availabl
      - :f:type:`dtfft_stream_t`
      - (internal)
      - ✓
-     - Custom CUDA stream override (user destroys it after plan). Otherwise internally managed.
+     - CUDA stream used by the plan. A new configuration selects a stream managed by dtFFT.
    * - ``backend``
      - :f:type:`dtfft_backend_t`
      - differs between HOST / CUDA
@@ -546,6 +546,12 @@ Configurations must be set prior to creating a plan to take effect. The availabl
    Fields marked “CUDA” are available only if the library was compiled with CUDA (``DTFFT_WITH_CUDA``).
 
 .. note:: Almost all values can be overridden at runtime by setting the appropriate environment variable, which takes precedence if set. Refer to :ref:`Environment Variables<environ_link>` section.
+
+To use CUDA stream 0, set ``config.stream = NULL`` in C, call
+``config.set_stream(nullptr)`` in C++, pass ``dtfft_stream_t(c_null_ptr)``
+in Fortran, or use ``Config(stream=0)`` in Python. Apply a new configuration
+with the default stream setting to return to the stream managed by dtFFT.
+A user-created stream must remain valid until the plan is destroyed.
 
 
 The following example creates a config object, disables Z-slab, enables MPI backends, and sets a custom stream:
@@ -721,9 +727,12 @@ Following backends are available only when ``dtFFT`` is built with CUDA support 
 
 All backends listed above can be selected via :f:type:`dtfft_config_t` (fields ``backend`` and ``reshape_backend``) and will be used for all transpose and reshape operations when ``effort < DTFFT_PATIENT``.
 
-The :f:var:`DTFFT_BACKEND_ADAPTIVE` backend can be selected when ``effort >= DTFFT_PATIENT``. In this mode, dtFFT selects the fastest backend independently for each transpose/reshape operation (the selection is performed during plan creation and remains fixed for the lifetime of the plan).
+With :f:var:`DTFFT_BACKEND_ADAPTIVE`, dtFFT selects the fastest backend
+independently for each operation. This setting requires at least
+``DTFFT_PATIENT`` for transposes and ``DTFFT_EXHAUSTIVE`` for reshapes. The
+choices remain fixed for the lifetime of the plan.
 
-.. note:: Currently, :f:var:`DTFFT_BACKEND_ADAPTIVE` is only available for the HOST execution platform.
+.. note:: :f:var:`DTFFT_BACKEND_ADAPTIVE` is available for HOST and hybrid plans.
 
 Compression
 -----------
@@ -792,6 +801,45 @@ The compression configuration is specified using the :f:type:`dtfft_compression_
 - **tolerance**: Tolerance for fixed-accuracy mode. Also used by bitcomp, SZ3 and SZp as a relative error bound in fixed-precision mode.
 
 When compression is not intended to be used, but library is built with compression support, do not change the default values of :f:type:`dtfft_compression_config_t` structure, since it may trigger an error during checking the validity of the compression configuration.
+
+.. _hybrid_link:
+
+Hybrid CPU and CUDA Plans
+-------------------------
+
+A hybrid plan runs one distributed transform across CPU and GPU ranks in the same MPI communicator. Each rank performs its local FFTs on its own platform and exchanges data with the other ranks through MPI.
+
+Before creating the plan, set the ``platform`` field in the configuration on each rank. Use :f:type:`dtfft_config_t` in Fortran and C, ``dtfft::Config`` in C++, or ``dtfft.Config`` in Python. Pass the FFT executor separately to the plan constructor.
+
+- On GPU ranks, select the local CUDA device, set ``platform`` to ``DTFFT_PLATFORM_CUDA``, and pass a CUDA FFT executor such as cuFFT or VkFFT.
+- On CPU ranks, set ``platform`` to ``DTFFT_PLATFORM_HOST`` and pass a host FFT executor such as FFTW3 or MKL DFTI.
+
+.. important::
+   Leave :ref:`DTFFT_PLATFORM <dtfft_platform_env>` unset on all ranks when creating a hybrid plan. This environment variable overrides the ``platform`` set by the application on each rank.
+
+Hybrid plans support **only MPI communication backends** for both transpose and reshape. All ranks must agree on the ``backend`` setting and, when reshape is used, on the ``reshape_backend`` setting. See `Selecting backend`_ for backend selection and autotuning.
+
+Buffer allocation through the plan returns memory on the platform of the calling rank.
+
+Both the global-dimensions and pencil constructors support hybrid execution. With global dimensions, dtFFT chooses the decomposition. For balancing work between CPUs and GPUs, use pencils to give faster ranks larger local blocks. dtFFT uses those input volumes to guide redistribution as the plan transposes the data. The choice of block sizes depends on the relative throughput of the CPU and GPU ranks.
+
+Hybrid compression
+__________________
+
+For hybrid plans, use a compressed MPI backend such as
+``DTFFT_BACKEND_MPI_P2P_COMPRESSED``. Each rank compresses outgoing data on
+its own platform. The receiving rank decompresses the data on its platform,
+so the library and mode must support both HOST and CUDA.
+
+- **ZFP** supports fixed-rate compression in hybrid plans and requires a ZFP
+  build with CUDA support.
+- **Bitcomp** supports lossless and fixed-accuracy compression in hybrid plans.
+
+Set ``compression_config_transpose`` for transposes and
+``compression_config_reshape`` for reshapes. For each setting in use, all
+ranks must specify the same library, mode, and the parameters used by that
+mode, such as the rate or tolerance. A mismatch causes plan creation to
+return the same error on all ranks.
 
 Memory Allocation
 =================
@@ -1417,7 +1465,7 @@ After creating a plan, several methods are available to inspect its runtime conf
 
 - :f:func:`get_reshape_backend`: Retrieves the backend used for reshape operations.
 
-- :f:func:`get_stream`: Returns the CUDA stream associated with the plan. The stream is either internally created and managed by ``dtFFT``, or a custom one provided by the user via :f:type:`dtfft_config_t` (see `Setting Additional Configurations`_).
+- :f:func:`get_stream`: Returns the CUDA stream associated with the plan, including CUDA stream 0 when selected in :f:type:`dtfft_config_t` (see `Setting Additional Configurations`_).
 
   Available only in CUDA-enabled builds, it enables integration with existing CUDA workflows by exposing the stream used for GPU operations.
 

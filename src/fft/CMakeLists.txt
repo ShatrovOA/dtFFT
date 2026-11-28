@@ -71,7 +71,11 @@ if(DTFFT_WITH_VKFFT)
         target_link_libraries(dtfft_vkfft_cuda PRIVATE CUDA::cudart CUDA::nvrtc CUDA::cuda_driver)
         target_link_libraries(dtfft_vkfft_cuda PRIVATE MPI::MPI_C)
 
-        # add_dependencies(dtfft dtfft_vkfft_cuda)
+        if(DTFFT_BUILD_SHARED)
+            # dlopen searches the runtime path of the object that calls it.
+            set_property(TARGET dtfft APPEND PROPERTY
+                BUILD_RPATH "$<TARGET_FILE_DIR:dtfft_vkfft_cuda>")
+        endif()
 
         set_target_properties(dtfft_vkfft_cuda PROPERTIES
             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"

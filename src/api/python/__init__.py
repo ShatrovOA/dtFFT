@@ -240,9 +240,10 @@ class Config:
         Memory access mode for local transposition in generic backends.
     platform : Platform, optional
         Execution platform (default: ``Platform.HOST``). CUDA builds only.
-    stream : cp.cuda.Stream, optional
-        CUDA stream to use for all operations. If not specified, dtFFT will create stream internally.
-        Such stream can be retrieved via the `stream` property of the plan after creation. CUDA builds only.
+    stream : cp.cuda.Stream or int, optional
+        CUDA stream to use for all operations. Pass ``0`` to use CUDA stream 0.
+        A new configuration with the default ``None`` selects a stream managed by dtFFT.
+        The plan's ``stream`` property returns the selected stream. CUDA builds only.
     enable_nccl_backends : bool, optional
         Whether NCCL backends are enabled for ``PATIENT`` effort (default: ``True``). CUDA builds only.
     enable_nvshmem_backends : bool, optional
@@ -285,7 +286,7 @@ class Config:
         transpose_mode: TransposeMode | None = None,
         access_mode: AccessMode | None = None,
         platform: Platform | None = None,
-        stream: cp.cuda.Stream | None = None,
+        stream: cp.cuda.Stream | int | None = None,
         enable_nccl_backends: bool | None = None,
         enable_nvshmem_backends: bool | None = None,
         enable_compressed_backends: bool | None = None,

@@ -17,4 +17,8 @@ foreach(test ${TEST_SOURCES})
     MIN_PROCS 1
     MAX_PROCS 1
   )
+  if(TARGET dtfft_vkfft_cuda AND NOT DTFFT_BUILD_SHARED)
+    set_property(TARGET ${test_name} APPEND PROPERTY
+      BUILD_RPATH "$<TARGET_FILE_DIR:dtfft_vkfft_cuda>")
+  endif()
 endforeach()

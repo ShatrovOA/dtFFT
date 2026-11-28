@@ -370,6 +370,8 @@ typedef void* dtfft_plan_t;
  * 2. To obtain Pencil from Plan in all possible layouts, in order to run FFT not available in dtFFT.
  *
  * In order to create plan using dtfft_pencil_t, user need to provide `ndims`, `starts` and `counts` arrays, other values will be ignored.
+ * When local input volumes are uneven, dtFFT uses those volumes as relative weights when constructing internal layouts.
+ * Since layout counts are integers, resulting local volumes may differ slightly from exact weighted shares.
  *
  * When pencil is returned from `::dtfft_get_pencil`, all pencil properties are defined.
  *
@@ -1394,11 +1396,10 @@ typedef struct
     /**
      * @brief Main CUDA stream that will be used in dtFFT.
      *
-     * @details This parameter is a placeholder for user to set custom stream.
-     * Stream that is actually used by dtFFT plan is returned by `::dtfft_get_stream` function.
-     * When user sets stream he is responsible of destroying it.
-     *
-     * Stream must not be destroyed before call to `::dtfft_destroy`.
+     * @details `::dtfft_create_config` defaults to a stream managed by dtFFT.
+     * Set this field to `NULL` to use CUDA stream 0. A user-created stream
+     * must remain valid until the plan is destroyed. `::dtfft_get_stream`
+     * returns the stream associated with the plan.
      *
      * @note This option is only defined when dtFFT is built with CUDA support.
      */

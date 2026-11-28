@@ -866,11 +866,10 @@ public:
     /**
      * @brief Sets Main CUDA stream that will be used in dtFFT.
      *
-     * @details This parameter is a placeholder for user to set custom stream.
-     * Stream that is actually used by dtFFT plan is returned by Plan::get_stream
-     * function. When user sets stream he is responsible of destroying it.
-     *
-     * Stream must not be destroyed before call to destroy.
+     * @details A new Config defaults to a stream managed by dtFFT.
+     * Pass `nullptr` to use CUDA stream 0. A user-created stream must remain
+     * valid until the plan is destroyed. Plan::get_stream returns the stream
+     * associated with the plan.
      *
      * @note This method is only present in the API when ``dtFFT`` was compiled
      * with CUDA Support.

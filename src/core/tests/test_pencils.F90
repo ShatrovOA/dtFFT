@@ -19,20 +19,20 @@
 #include "dtfft_config.h"
 program test_r2r_2d
 use iso_fortran_env
-use iso_c_binding
 use dtfft
-use test_suite
+use test_suite, only: test_suite_t, check_r2r_transpose_roundtrip
 #include "_dtfft_cuda.h"
 #include "_dtfft_mpi.h"
 #include "dtfft.f03"
 implicit none
     integer(int32), parameter :: AXIS_X = 1, AXIS_Y = 2, AXIS_Z = 4
+    character(len=1), parameter :: AXIS_NAMES(3) = ["X", "Y", "Z"]
     integer(int32), parameter :: PARTITION_CASES(8) = &
         [0, AXIS_X, AXIS_Y, AXIS_Z, AXIS_X + AXIS_Y, AXIS_X + AXIS_Z, &
          AXIS_Y + AXIS_Z, AXIS_X + AXIS_Y + AXIS_Z]
     character(len=4), parameter :: PARTITION_NAMES(8) = &
         [character(len=4) :: "none", "X", "Y", "Z", "XY", "XZ", "YZ", "XYZ"]
-    integer(int32) :: comm_size, comm_rank, ierr, case_index
+    integer(int32) :: comm_size, comm_rank, ierr, case_index, backend_id
     type(dtfft_plan_r2r_t) :: plan
     integer(int32) :: lbounds(3), sizes(3), global_dims(3), process_dims(3)
     integer(int32) :: starts_4d(4), counts_4d(4)
@@ -40,6 +40,7 @@ implicit none
     integer(int32), pointer :: dims(:)
     type(test_suite_t) :: test
     type(dtfft_config_t) :: config
+    type(dtfft_backend_t) :: backends(3)
 
     call test%create("Pencil plan creation")
 
@@ -58,6 +59,18 @@ implicit none
         call test_partition_case(PARTITION_CASES(case_index), trim(PARTITION_NAMES(case_index)))
     enddo
     call test_zero_sized_slabs()
+
+    backends = [DTFFT_BACKEND_MPI_DATATYPE, DTFFT_BACKEND_MPI_P2P, DTFFT_BACKEND_MPI_P2P_FUSED]
+    do backend_id = 1, size(backends)
+        ! Exercise both transpose stages and the final reshape when the plan supports it.
+        config = dtfft_config_t(enable_z_slab=.false., enable_fourier_reshape=.true., backend=backends(backend_id), reshape_backend=backends(backend_id))
+        call dtfft_set_config(config)
+        do case_index = 2, size(PARTITION_CASES)
+            call test_weighted_transpose(PARTITION_CASES(case_index), "weighted "//trim(PARTITION_NAMES(case_index)))
+        enddo
+    enddo
+
+    if ( comm_size == 6 ) call test_weighted_x_to_yz()
 
     call test%finalize()
 contains
@@ -144,7 +157,7 @@ contains
         call plan%get_dims(dims, error_code=ierr)
         call test%check(trim(case_name)//": get_dims", ierr, DTFFT_SUCCESS)
         call test%assert_false(trim(case_name)//": global dimensions", any(dims /= case_global_dims))
-        call check_roundtrip(trim(case_name))
+        call check_r2r_transpose_roundtrip(test, plan, trim(case_name), case_global_dims)
         call plan%destroy()
     end subroutine test_partition_case
 
@@ -173,62 +186,150 @@ contains
             call plan%get_dims(dims, error_code=ierr)
             call test%check("zero-sized slabs: get_dims", ierr, DTFFT_SUCCESS)
             call test%assert_false("zero-sized slabs: global dimensions", any(dims /= expected_dims))
-            call check_roundtrip("zero_sized_slabs")
+            call check_r2r_transpose_roundtrip(test, plan, "zero-sized "//AXIS_NAMES(d)//" slabs", expected_dims)
             call plan%destroy()
         enddo
     end subroutine test_zero_sized_slabs
 
-    subroutine check_roundtrip(case_name)
+    subroutine test_weighted_transpose(axis_mask, case_name)
+        integer(int32), intent(in) :: axis_mask
         character(len=*), intent(in) :: case_name
-        integer(int8), pointer :: input_buffer(:), output_buffer(:)
-        integer(int32) :: local_counts(3), n_mismatches
-        integer(int64) :: buffer_bytes, aux_bytes, data_bytes, element_size, i
-        type(c_ptr) :: input_ptr, output_ptr, aux_ptr
+        type(dtfft_layout_t), parameter :: LAYOUTS(3) = &
+            [DTFFT_LAYOUT_X_PENCILS, DTFFT_LAYOUT_Y_PENCILS, DTFFT_LAYOUT_Z_PENCILS]
+        integer(int32) :: grid(3), weight_sum(3), case_dims(3), extent, min_extent
+        integer(int32) :: axis, coord, unit_width, failures
+        integer(int64) :: input_volume, tolerance
+        logical :: possible
+        type(dtfft_pencil_t) :: layout
+        TYPE_MPI_COMM :: cart_comm
 
-        call plan%report()
-        buffer_bytes = plan%get_alloc_bytes(ierr)
-        call test%check(case_name//": get allocation size", ierr, DTFFT_SUCCESS)
-        call plan%get_local_sizes(in_counts=local_counts, error_code=ierr)
-        call test%check(case_name//": get local sizes", ierr, DTFFT_SUCCESS)
-        element_size = plan%get_element_size(ierr)
-        call test%check(case_name//": get element size", ierr, DTFFT_SUCCESS)
-        aux_bytes = plan%get_aux_bytes(ierr)
-        call test%check(case_name//": get auxiliary size", ierr, DTFFT_SUCCESS)
-        data_bytes = product(int(local_counts, int64)) * element_size
-        buffer_bytes = max(buffer_bytes, 8_int64)
+        call make_process_grid(axis_mask, grid, possible)
+        if ( .not. possible ) return
 
-        input_ptr = plan%mem_alloc_ptr(buffer_bytes, ierr)
-        call test%check(case_name//": allocate input", ierr, DTFFT_SUCCESS)
-        output_ptr = plan%mem_alloc_ptr(buffer_bytes, ierr)
-        call test%check(case_name//": allocate output", ierr, DTFFT_SUCCESS)
-        aux_ptr = plan%mem_alloc_ptr(max(aux_bytes, 8_int64), ierr)
-        call test%check(case_name//": allocate auxiliary buffer", ierr, DTFFT_SUCCESS)
-        call c_f_pointer(input_ptr, input_buffer, [int(buffer_bytes)])
-        call c_f_pointer(output_ptr, output_buffer, [int(buffer_bytes)])
-
-        do i = 1, data_bytes
-            input_buffer(i) = int(mod(i - 1_int64, 127_int64), int8)
-            output_buffer(i) = 0_int8
+        ! Use a 3:1 width ratio on each distributed axis. Choose lengths divisible by
+        ! the weight sums so the layout can preserve volume even when X is folded into Z.
+        weight_sum = merge(grid + 2, 1, grid > 1)
+        extent = product(weight_sum)
+        ! Keep the smallest Z slab wide enough to absorb the X ranks in the reshape.
+        min_extent = max(16, 4 * grid(1) * weight_sum(3) + 1)
+        extent = extent * ((min_extent + extent - 1) / extent)
+        case_dims = extent
+        if ( axis_mask == AXIS_Z ) case_dims(2) = extent + 1 ! Also exercise rounding.
+        lbounds = 0
+        sizes = case_dims
+        do axis = 1, 3
+            if ( grid(axis) == 1 ) cycle
+            coord = coordinate(axis, grid)
+            unit_width = case_dims(axis) / weight_sum(axis)
+            sizes(axis) = merge(3, 1, coord == 0) * unit_width
+            if ( coord > 0 ) lbounds(axis) = (coord + 2) * unit_width
         enddo
+        input_volume = product(int(sizes, int64))
 
-        call plan%execute_ptr(input_ptr, output_ptr, DTFFT_EXECUTE_FORWARD, aux_ptr, ierr)
-        call test%check(case_name//": forward execute", ierr, DTFFT_SUCCESS)
-        call plan%execute_ptr(output_ptr, input_ptr, DTFFT_EXECUTE_BACKWARD, aux_ptr, ierr)
-        call test%check(case_name//": backward execute", ierr, DTFFT_SUCCESS)
+        pencil = dtfft_pencil_t(lbounds, sizes)
+        ! Fold the X ranks into Z so the expected local volumes are independent of the platform's grid heuristic.
+        call MPI_Cart_create(MPI_COMM_WORLD, 3, [1, grid(2), grid(1) * grid(3)], &
+                             [.false., .false., .false.], .false., cart_comm, ierr)
+        failures = test%failure_count()
+        call plan%create(pencil, comm=cart_comm, precision=DTFFT_DOUBLE, effort=DTFFT_ESTIMATE, &
+                         executor=DTFFT_EXECUTOR_NONE, error_code=ierr)
+        call test%check(case_name//": create plan", ierr, DTFFT_SUCCESS)
+        call MPI_Comm_free(cart_comm, ierr)
+        if ( test%failure_count() /= failures ) return
 
-        n_mismatches = 0
-        do i = 1, data_bytes
-            ! if(comm_rank == 2) print*,input_buffer(i), int(mod(i - 1_int64, 127_int64), int8)
-            if ( input_buffer(i) /= int(mod(i - 1_int64, 127_int64), int8) ) then
-                n_mismatches = n_mismatches + 1
+        do axis = 1, 3
+            failures = test%failure_count()
+            layout = plan%get_pencil(LAYOUTS(axis), ierr)
+            call test%check(case_name//": get "//AXIS_NAMES(axis)//" pencil", ierr, DTFFT_SUCCESS)
+            if ( test%failure_count() /= failures ) cycle
+
+            tolerance = 0_int64
+            if ( axis_mask == AXIS_Z .and. axis == 3 ) tolerance = int(case_dims(1), int64) * case_dims(3)
+            call test%check(case_name//": "//AXIS_NAMES(axis)//" pencil preserves local volume", &
+                            abs(layout%size - input_volume) <= tolerance)
+        enddo
+        call check_r2r_transpose_roundtrip(test, plan, case_name, case_dims)
+        call plan%destroy()
+    end subroutine test_weighted_transpose
+
+    subroutine test_weighted_x_to_yz()
+        integer(int32), parameter :: X_CUTS(0:6) = [0, 12, 24, 30, 42, 54, 60]
+        integer(int32), parameter :: GRID(3) = [1, 3, 2]
+        TYPE_MPI_COMM :: cart_comm
+        integer(int32) :: case_dims(3)
+
+        config = dtfft_config_t(enable_z_slab=.false., backend=DTFFT_BACKEND_MPI_P2P, reshape_backend=DTFFT_BACKEND_MPI_P2P)
+        call dtfft_set_config(config)
+        ! A 20 x 20 cross-section triggers a split along both Y and Z on HOST and CUDA.
+        case_dims = [60, 20, 20]
+        pencil = dtfft_pencil_t([X_CUTS(comm_rank), 0, 0], [X_CUTS(comm_rank + 1) - X_CUTS(comm_rank), case_dims(2:3)])
+        call check_weighted_x_to_yz("weighted X to YZ automatic grid", case_dims, MPI_COMM_WORLD)
+
+        call MPI_Cart_create(MPI_COMM_WORLD, 3, GRID, [.false., .false., .false.], .false., cart_comm, ierr)
+        case_dims = [60, 36, 20]
+        pencil = dtfft_pencil_t([X_CUTS(comm_rank), 0, 0], [X_CUTS(comm_rank + 1) - X_CUTS(comm_rank), case_dims(2:3)])
+        call check_weighted_x_to_yz("weighted X to YZ Cartesian grid", case_dims, cart_comm, GRID)
+        call MPI_Comm_free(cart_comm, ierr)
+    end subroutine test_weighted_x_to_yz
+
+    subroutine check_weighted_x_to_yz(tag, case_dims, comm, expected_grid)
+        character(len=*), intent(in) :: tag
+        integer(int32), intent(in) :: case_dims(3)
+        TYPE_MPI_COMM, intent(in) :: comm
+        integer(int32), intent(in), optional :: expected_grid(3)
+        type(dtfft_layout_t), parameter :: LAYOUTS(3) = &
+            [DTFFT_LAYOUT_X_PENCILS, DTFFT_LAYOUT_Y_PENCILS, DTFFT_LAYOUT_Z_PENCILS]
+        type(dtfft_pencil_t) :: layout
+        integer(int32), pointer :: grid(:)
+        integer(int32) :: axis, failures
+
+        failures = test%failure_count()
+        call plan%create(pencil, comm=comm, precision=DTFFT_DOUBLE, executor=DTFFT_EXECUTOR_NONE, error_code=ierr)
+        call test%check(tag//": create plan", ierr, DTFFT_SUCCESS)
+        if ( test%failure_count() /= failures ) return
+        call plan%get_grid_dims(grid, ierr)
+        call test%check(tag//": get process grid", ierr, DTFFT_SUCCESS)
+        if ( test%failure_count() == failures ) then
+            if ( present(expected_grid) ) then
+                call test%check(tag//": process grid", all(grid == expected_grid))
+            else
+                call test%check(tag//": split across Y and Z", grid(1) == 1 .and. all(grid(2:) > 1) .and. product(grid) == comm_size)
             endif
-        enddo
-        call test%check(case_name//": forward/backward exact roundtrip", n_mismatches, 0)
+        endif
 
-        call plan%mem_free_ptr(input_ptr, ierr)
-        call plan%mem_free_ptr(output_ptr, ierr)
-        call plan%mem_free_ptr(aux_ptr, ierr)
-    end subroutine check_roundtrip
+        do axis = 1, 3
+            failures = test%failure_count()
+            layout = plan%get_pencil(LAYOUTS(axis), ierr)
+            call test%check(tag//": get "//AXIS_NAMES(axis)//" pencil", ierr, DTFFT_SUCCESS)
+            if ( test%failure_count() /= failures ) cycle
+            call check_pencil_coverage(tag//": "//AXIS_NAMES(axis)//" pencils", layout, cshift(case_dims, axis - 1))
+        enddo
+        call check_r2r_transpose_roundtrip(test, plan, tag, case_dims)
+        call plan%destroy()
+    end subroutine check_weighted_x_to_yz
+
+    subroutine check_pencil_coverage(tag, layout, case_dims)
+        character(len=*), intent(in) :: tag
+        type(dtfft_pencil_t), intent(in) :: layout
+        integer(int32), intent(in) :: case_dims(3)
+        integer(int32) :: ranges(6, comm_size), lower(3, comm_size), upper(3, comm_size), i, j
+        logical :: disjoint
+
+        call MPI_Allgather([layout%starts, layout%counts], 6, MPI_INTEGER, ranges, 6, MPI_INTEGER, MPI_COMM_WORLD, ierr)
+        lower = ranges(1:3, :)
+        upper = lower + ranges(4:6, :)
+        call test%check(tag//" in bounds", all(lower >= 0) .and. all(upper >= lower) .and. &
+                        all(upper <= spread(case_dims, 2, comm_size)))
+        disjoint = .true.
+        do i = 1, comm_size
+            do j = i + 1, comm_size
+                if ( all(max(lower(:, i), lower(:, j)) < min(upper(:, i), upper(:, j))) ) disjoint = .false.
+            enddo
+        enddo
+        call test%check(tag//" do not overlap", disjoint)
+        call test%check(tag//" cover the full volume", &
+            sum(product(int(ranges(4:6, :), int64), dim=1)) == product(int(case_dims, int64)))
+    end subroutine check_pencil_coverage
 
     subroutine make_process_grid(axis_mask, grid, possible)
         integer(int32), intent(in) :: axis_mask

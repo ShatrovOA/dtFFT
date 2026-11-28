@@ -116,12 +116,12 @@ module procedure GET_SUB_NAME(select_access_mode)
 
     REGION_BEGIN("WRITE", COLOR_LAVENDER)
     self%access_mode = DTFFT_ACCESS_MODE_WRITE
-    call execute_benchmark(self, in, out, n_warmup_iters, n_iters, write_time)
+    call execute_benchmark(self, in, out, neighbor, n_warmup_iters, n_iters, write_time)
     REGION_END("WRITE")
 
     REGION_BEGIN("READ", COLOR_PEACH)
     self%access_mode = DTFFT_ACCESS_MODE_READ
-    call execute_benchmark(self, in, out, n_warmup_iters, n_iters, read_time)
+    call execute_benchmark(self, in, out, neighbor, n_warmup_iters, n_iters, read_time)
     REGION_END("READ")
 
     if ( write_time < read_time ) then

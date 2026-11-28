@@ -824,13 +824,11 @@ dtfft_config_t
 
     Main CUDA stream that will be used in dtFFT.
 
-    This parameter is a placeholder for user to set custom stream.
+    A new configuration selects a stream managed by dtFFT. Set this field
+    to ``dtfft_stream_t(c_null_ptr)`` to use CUDA stream 0.
 
-    Stream that is actually used by dtFFT plan is returned by f:func:`get_stream` function.
-
-    When user sets stream he is responsible of destroying it.
-
-    Stream must not be destroyed before call to :f:func:`destroy`.
+    :f:func:`get_stream` returns the stream associated with the plan.
+    A user-created stream must remain valid until the plan is destroyed.
 
     .. note:: This field is only present in the API when ``dtFFT`` was compiled with CUDA Support.
 
@@ -1000,7 +998,8 @@ _______________________
   :o dtfft_platform_t platform [in, optional]:
     Selects platform to execute plan.
   :o dtfft_stream_t stream [in, optional]:
-    Main CUDA stream that will be used in dtFFT.
+    CUDA stream to use. Omit it to let dtFFT manage the stream, or pass
+    ``dtfft_stream_t(c_null_ptr)`` to use CUDA stream 0.
   :o dtfft_backend_t backend [in, optional]:
     Backend that will be used by dtFFT when ``effort`` is ``DTFFT_ESTIMATE`` or ``DTFFT_MEASURE``.
   :o dtfft_backend_t reshape_backend [in, optional]:

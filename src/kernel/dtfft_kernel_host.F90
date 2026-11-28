@@ -106,31 +106,34 @@ interface
         procedure(execute_host_interface), pointer, intent(out) :: fun   !! Selected kernel implementation
     end subroutine select_kernel
 
-    module subroutine select_access_mode_f32(self, in, out, n_warmup_iters, n_iters, execution_time)
+    module subroutine select_access_mode_f32(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
     !! Selects the best access mode for host kernels, real32 version
         class(kernel_host), intent(inout)   :: self             !! Host kernel class
         type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
         type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
+        integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
         integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
         integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
         real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
     end subroutine select_access_mode_f32
 
-    module subroutine select_access_mode_f64(self, in, out, n_warmup_iters, n_iters, execution_time)
+    module subroutine select_access_mode_f64(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
     !! Selects the best access mode for host kernels, real64 version
         class(kernel_host), intent(inout)   :: self             !! Host kernel class
         type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
         type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
+        integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
         integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
         integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
         real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
     end subroutine select_access_mode_f64
 
-    module subroutine select_access_mode_f128(self, in, out, n_warmup_iters, n_iters, execution_time)
+    module subroutine select_access_mode_f128(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
     !! Selects the best access mode for host kernels, complex64 version
         class(kernel_host), intent(inout)   :: self             !! Host kernel class
         type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
         type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
+        integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
         integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
         integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
         real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
@@ -163,21 +166,6 @@ contains
             allocate( kernel_string, source="UNKNOWN" )
         end select
     end function get_host_kernel_string
-    ! module type(kernel_host_options) function create_kernel_host_options(kernel_type, access_mode, threshold) result(options)
-    ! !! Creates kernel options struct for host kernel selection
-    !     type(host_kernel_t),        intent(in) :: kernel_type   !! Selected host kernel type
-    !     type(dtfft_access_mode_t),  intent(in) :: access_mode   !! Access mode for kernel execution
-    !     integer(int32),             intent(in) :: threshold     !! Cache oblivious threshold for kernel selection
-    ! end function create_kernel_host_options
-
-    ! module subroutine get_decision(self, kernel_type, access_mode, threshold)
-    ! !! Returns everything this kernel decided during tuning, so that it can be
-    ! !! written to a plan file and fed back in through [[kernel_host_options]]
-    !     class(kernel_host),         intent(in)  :: self         !! Host kernel class
-    !     type(host_kernel_t),        intent(out) :: kernel_type  !! Selected host kernel variant
-    !     type(dtfft_access_mode_t),  intent(out) :: access_mode  !! Selected access mode
-    !     integer(int32),             intent(out) :: threshold    !! Selected cache oblivious threshold
-    ! end subroutine get_decision
 
     subroutine create_host(self, effort, base_storage, options, force_effort)
     !! Creates host kernel
@@ -196,11 +184,11 @@ contains
         type(host_kernel_t)             :: best_kernel      !! Best kernel type
         character(len=:),   allocatable :: global_phase     !! Global phase name for profiling
         character(len=:),   allocatable :: local_phase      !! Local phase name for profiling
-        integer(int32)                  :: ndims            !! Number of dimensions
+        integer(int32)                  :: ndims, neighbor
         integer(int32),     allocatable :: fixed_dims(:)    !! Fixed dimensions for bandwidth calculation
         type(c_ptr) :: in, out                              !! Host buffers for benchmarking
         type(kernel_type_t)             :: temp_kernel_type !! Temporary storage for kernel type
-        logical :: has_options
+        logical :: has_options, uses_neighbor, autotune
         type(host_kernel_t) :: kernel_type
         integer(int32), allocatable :: co_thrshlds(:)
         type(dtfft_access_mode_t) :: temp_access_mode
@@ -246,10 +234,13 @@ contains
             kernel_type = host_kernel_t(options%host_kernel)
             ! endblock
         endif
-        if ((effort == DTFFT_ESTIMATE .and. force_effort_) &
-            .or. .not. ( effort == DTFFT_EXHAUSTIVE .or. get_conf_kernel_autotune_enabled())    &
-            .or. any(self%kernel_type == [KERNEL_COPY, KERNEL_COPY_PIPELINED])                  &
-            .or. has_options) then
+        autotune = (effort == DTFFT_EXHAUSTIVE .or. get_conf_kernel_autotune_enabled()) &
+            .and. .not. (effort == DTFFT_ESTIMATE .and. force_effort_) &
+            .and. .not. any(self%kernel_type == [KERNEL_COPY, KERNEL_COPY_PIPELINED]) .and. .not. has_options
+        uses_neighbor = is_unpack_kernel(self%kernel_type) .or. is_pack_kernel(self%kernel_type)
+        neighbor = 0
+        if ( autotune .and. uses_neighbor ) neighbor = self%get_largest_neighbor()
+        if ( .not. autotune .or. (uses_neighbor .and. neighbor == 0) ) then
             self%selected_kernel = kernel_type
             call select_kernel(kernel_type, base_storage, self%execute_impl)
             return
@@ -262,7 +253,7 @@ contains
         ndims = size(self%dims)
         allocate (fixed_dims(ndims))
         fixed_dims(1:ndims) = self%dims(1:ndims)
-        if (is_unpack_kernel(self%kernel_type) .or. is_pack_kernel(self%kernel_type)) fixed_dims(1:ndims) = self%neighbor_data(1:ndims, 1)
+        if ( uses_neighbor ) fixed_dims(1:ndims) = self%neighbor_data(1:ndims, neighbor)
 
         in = mem_alloc_host(base_storage * product(self%dims))
         out = mem_alloc_host(base_storage * product(self%dims))
@@ -297,18 +288,18 @@ contains
 
                 select case (base_storage)
                 case (FLOAT_STORAGE_SIZE)
-                    call self%select_access_mode_f32(in, out, n_warmup_iters, n_iters, execution_time)
+                    call self%select_access_mode_f32(in, out, neighbor, n_warmup_iters, n_iters, execution_time)
                 case (DOUBLE_STORAGE_SIZE)
-                    call self%select_access_mode_f64(in, out, n_warmup_iters, n_iters, execution_time)
+                    call self%select_access_mode_f64(in, out, neighbor, n_warmup_iters, n_iters, execution_time)
                 case (DOUBLE_COMPLEX_STORAGE_SIZE)
-                    call self%select_access_mode_f128(in, out, n_warmup_iters, n_iters, execution_time)
+                    call self%select_access_mode_f128(in, out, neighbor, n_warmup_iters, n_iters, execution_time)
                 end select
             else
                 allocate( local_phase, source="Testing kernel "//get_host_kernel_string(current_kernel) )
                 REGION_BEGIN(local_phase, COLOR_AUTOTUNE2)
                 WRITE_INFO("    "//local_phase)
 
-                call self%execute_benchmark(in, out, n_warmup_iters, n_iters, execution_time)
+                call self%execute_benchmark(in, out, neighbor, n_warmup_iters, n_iters, execution_time)
             end if
 
             call report_timings(execution_time, fixed_dims, base_storage)
@@ -340,7 +331,7 @@ contains
                 REGION_BEGIN(local_phase, COLOR_ORCHID)
                 WRITE_INFO("    "//local_phase)
 
-                call self%execute_benchmark(in, out, n_warmup_iters, n_iters, execution_time)
+                call self%execute_benchmark(in, out, neighbor, n_warmup_iters, n_iters, execution_time)
 
                 call report_timings(execution_time, fixed_dims, base_storage)
 
@@ -393,11 +384,12 @@ contains
         end if
     end subroutine report_timings
 
-    subroutine execute_benchmark(self, in, out, n_warmup_iters, n_iters, execution_time)
+    subroutine execute_benchmark(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
     !! Executes benchmark for the given kernel
         class(kernel_host), intent(inout)   :: self             !! Host kernel class
         type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
         type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
+        integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
         integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
         integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
         real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
@@ -412,19 +404,18 @@ contains
 
         REGION_BEGIN("Warmup", COLOR_VIOLET)
         do iter = 1, n_warmup_iters
-            call self%execute_impl(in, out, 1)
+            call self%execute_impl(in, out, neighbor)
         end do
         REGION_END("Warmup")
 
         REGION_BEGIN("Measure", COLOR_DODGER_BLUE)
         start_time = MPI_Wtime()
         do iter = 1, n_iters
-            call self%execute_impl(in, out, 1)
+            call self%execute_impl(in, out, neighbor)
         end do
         end_time = MPI_Wtime()
         execution_time = 1000._real64 * (end_time - start_time) / real(n_iters, real64)
         REGION_END("Measure")
-    
     end subroutine execute_benchmark
 
     subroutine execute_host(self, in, out, stream, sync, neighbor)

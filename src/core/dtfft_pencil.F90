@@ -98,6 +98,7 @@ public :: get_transpose_type, get_reshape_type
         integer(int32), allocatable :: starts(:)    !! Local starts
         integer(int32), allocatable :: counts(:)    !! Local counts
         integer(int32), allocatable :: dims(:)      !! Global dimensions of entire region
+        integer(int64) :: distribution_weight = 0_int64 !! Original local data volume
     contains
     private
         procedure, pass(self),  public  :: create => create_pencil_init   !! Creates and validates pencil passed by user to plan constructors
@@ -106,7 +107,7 @@ public :: get_transpose_type, get_reshape_type
     end type pencil_init
 
 contains
-    function create(rank, aligned_dim, counts, comms, lstarts, lcounts, is_distributed) result(self)
+    function create(rank, aligned_dim, counts, comms, lstarts, lcounts, is_distributed, distribution_weight) result(self)
     !! Creates pencil
         type(pencil)                                  :: self             !! Pencil
         integer(int8),                  intent(in)    :: rank             !! Rank of buffer
@@ -116,6 +117,7 @@ contains
         integer(int32),       optional, intent(in)    :: lstarts(:)       !! Local starts
         integer(int32),       optional, intent(in)    :: lcounts(:)       !! Local counts
         logical,              optional, intent(in)    :: is_distributed    !! Is data distributed
+        integer(int64),       optional, intent(in)    :: distribution_weight !! Local source volume used for weighted layouts
         ! integer(int8),        optional, intent(in)    :: dim_to_keep
         integer(int8)                     :: d                !! Counter
         logical, allocatable              :: is_even(:)       !! Even distribution flag
@@ -123,6 +125,7 @@ contains
         integer(int32), allocatable :: starts(:), sizes(:)
         integer(int32) :: fast_comm_size, ierr
         logical :: is_distributed_
+        logical :: use_distribution_weight
         integer(int32) :: start, count
         logical :: one, two, three
 
@@ -132,12 +135,18 @@ contains
         allocate(is_even(rank))
         self%aligned_dim = aligned_dim
         self%rank = rank
+        use_distribution_weight = .false.
+        if ( present(distribution_weight) ) use_distribution_weight = distribution_weight > 0_int64
         OPTVAL(is_distributed_, .false., is_distributed)
         if ( present(lstarts) .and. present(lcounts) ) then
             if ( aligned_dim == 1 ) then
                 if ( is_distributed_ ) then
                     do d = 1, rank
-                        call get_local_size(counts(d), comms(d), starts(d), sizes(d))
+                        if ( use_distribution_weight ) then
+                            call get_weighted_local_size(counts(d), comms(d), starts(d), sizes(d), distribution_weight)
+                        else
+                            call get_local_size(counts(d), comms(d), starts(d), sizes(d))
+                        endif
                     enddo
                 else
                     starts(:) = lstarts(:)
@@ -158,9 +167,13 @@ contains
                                 count = lcounts(2)
                             endif
                             call get_local_size(counts(d), comms(d), starts(d), sizes(d), start, count)
+                        else if ( use_distribution_weight ) then
+                            call get_weighted_local_size(counts(d), comms(d), starts(d), sizes(d), distribution_weight)
                         else
                             call get_local_size(counts(d), comms(d), starts(d), sizes(d))
                         endif
+                    else if ( use_distribution_weight ) then
+                        call get_weighted_local_size(counts(d), comms(d), starts(d), sizes(d), distribution_weight)
                     else
                         call get_local_size(counts(d), comms(d), starts(d), sizes(d))
                     endif
@@ -168,7 +181,11 @@ contains
             endif
         else
             do d = 1, rank
-                call get_local_size(counts(d), comms(d), starts(d), sizes(d))
+                if ( use_distribution_weight ) then
+                    call get_weighted_local_size(counts(d), comms(d), starts(d), sizes(d), distribution_weight)
+                else
+                    call get_local_size(counts(d), comms(d), starts(d), sizes(d))
+                endif
             enddo
         endif
         do d = 1, rank
@@ -273,6 +290,70 @@ contains
             deallocate(shift)
         endif
     end subroutine get_local_size
+
+    subroutine get_weighted_local_size(n_global, comm, start, count, local_weight)
+    !! Partitions one dimension proportionally to source-volume weights.
+        integer(int32), intent(in)  :: n_global
+        TYPE_MPI_COMM,  intent(in)  :: comm
+        integer(int32), intent(out) :: start
+        integer(int32), intent(out) :: count
+        integer(int64), intent(in)  :: local_weight
+        integer(int64), allocatable :: weights(:)
+        integer(int32), allocatable :: local_counts(:), order(:)
+        real(real64),   allocatable :: remainders(:)
+        integer(int64) :: total_weight
+        integer(int32) :: comm_dim, comm_rank, ierr, i, j, remaining, tmp
+
+        call MPI_Comm_size(comm, comm_dim, ierr)
+        call MPI_Comm_rank(comm, comm_rank, ierr)
+        if ( comm_dim == 1 ) then
+            start = 0
+            count = merge(n_global, 0_int32, local_weight > 0_int64)
+            return
+        endif
+
+        allocate(weights(comm_dim), local_counts(comm_dim), order(comm_dim), remainders(comm_dim))
+        call MPI_Allgather(local_weight, 1, MPI_INTEGER8, weights, 1, MPI_INTEGER8, comm, ierr)
+        total_weight = sum(weights)
+        if ( total_weight <= 0_int64 ) then
+            start = 0
+            count = 0
+            deallocate(weights, local_counts, order, remainders)
+            return
+        endif
+        if ( all(weights == weights(1)) ) then
+            call get_local_size(n_global, comm, start, count)
+            deallocate(weights, local_counts, order, remainders)
+            return
+        endif
+
+        do i = 1, comm_dim
+            block
+                real(real64) :: exact_count
+
+                exact_count = real(n_global, real64) * real(weights(i), real64) / real(total_weight, real64)
+                local_counts(i) = int(exact_count, int32)
+                remainders(i) = exact_count - real(local_counts(i), real64)
+                order(i) = i
+            end block
+        enddo
+
+        remaining = n_global - sum(local_counts)
+        do i = 1, remaining
+            do j = i + 1, comm_dim
+                if ( remainders(order(j)) > remainders(order(i)) ) then
+                    tmp = order(i)
+                    order(i) = order(j)
+                    order(j) = tmp
+                endif
+            enddo
+            local_counts(order(i)) = local_counts(order(i)) + 1
+        enddo
+
+        start = sum(local_counts(:comm_rank))
+        count = local_counts(comm_rank + 1)
+        deallocate(weights, local_counts, order, remainders)
+    end subroutine get_weighted_local_size
 
     logical function check_if_even(count, comm)
     !! Checks if data is evenly distributed across processes
@@ -696,7 +777,23 @@ contains
             call MPI_Allreduce(bricks%starts(3), pencil_starts(3), 1, MPI_INTEGER, MPI_MIN, pencil_comms(3), ierr)
         endblock
         endif
-        temp_pencil = pencil(ndims, 1_int8, pencil_dims, pencil_comms)
+        if ( y_size > 1 .and. z_size > 1 .and. bricks%distribution_weight > 0_int64 ) then
+            block
+                integer(int64) :: y_weight, z_weight
+                integer(int32) :: starts(3), counts(3)
+
+                ! Every row must use the same cuts on the other axis.
+                call MPI_Allreduce(bricks%distribution_weight, y_weight, 1, MPI_INTEGER8, MPI_SUM, pencil_comms(3), ierr)
+                call MPI_Allreduce(bricks%distribution_weight, z_weight, 1, MPI_INTEGER8, MPI_SUM, pencil_comms(2), ierr)
+                starts(1) = 0
+                counts(1) = pencil_dims(1)
+                call get_weighted_local_size(pencil_dims(2), pencil_comms(2), starts(2), counts(2), y_weight)
+                call get_weighted_local_size(pencil_dims(3), pencil_comms(3), starts(3), counts(3), z_weight)
+                temp_pencil = pencil(ndims, 1_int8, pencil_dims, pencil_comms, lstarts=starts, lcounts=counts)
+            end block
+        else
+            temp_pencil = pencil(ndims, 1_int8, pencil_dims, pencil_comms, distribution_weight=bricks%distribution_weight)
+        endif
         temp_pencil%starts(:) = temp_pencil%starts(:) + pencil_starts(:)
 
         ! Build pencil_init directly from the already constructed 1D communicators.
@@ -707,6 +804,7 @@ contains
         allocate(self%counts, source=temp_pencil%counts)
         allocate(self%comms(ndims))
         allocate(self%dims, source=bricks%dims)
+        self%distribution_weight = bricks%distribution_weight
 
         ! Process coordinates in the original bricks process grid.
         call MPI_Comm_rank(bricks%comms(1), a_rank, ierr)
@@ -848,6 +946,16 @@ contains
 
         allocate(self%starts, source=pencil%starts)
         allocate(self%counts, source=pencil%counts)
+        self%distribution_weight = product(int(pencil%counts, int64))
+        block
+            integer(int64) :: min_distribution_weight
+
+            call MPI_Allreduce(self%distribution_weight, min_distribution_weight, 1, MPI_INTEGER8, MPI_MIN, comm, ierr)
+            if ( min_distribution_weight == 0_int64 ) self%distribution_weight = 0_int64
+        end block
+        if ( all(maxval(all_counts, dim=2) - minval(all_counts, dim=2) <= 1) ) then
+            self%distribution_weight = 0_int64
+        endif
         allocate(self%comms(ndims))
         allocate(fixed_dims(ndims - 1))
 
@@ -885,6 +993,7 @@ contains
 
         if (allocated(self%starts)) deallocate(self%starts)
         if (allocated(self%counts)) deallocate(self%counts)
+        self%distribution_weight = 0_int64
         if (allocated(self%comms)) then
             block
                 integer(int32) :: ierr, i

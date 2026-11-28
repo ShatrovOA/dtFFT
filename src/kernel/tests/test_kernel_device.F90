@@ -16,6 +16,8 @@ use test_suite, only: test_suite_t
 #include "_dtfft_private.h"
 implicit none
 integer(int32) :: ierror
+integer(int32), parameter :: uneven_neighbors(5, 3) = reshape([18, 0, 1, 0, 0, &
+    18, 25, 1, 0, 0, 18, 130, 1, 450, 450], [5, 3])
 type(dtfft_stream_t) :: stream
 type(test_suite_t) :: test
  
@@ -31,6 +33,8 @@ type(test_suite_t) :: test
     call execute_test([18, 155], KERNEL_PACK)
     call execute_test([18, 155], KERNEL_UNPACK)
     call execute_test([18, 155], KERNEL_PACK_FORWARD)
+    call execute_test([18, 155], KERNEL_PACK, uneven_neighbors)
+    call execute_test([18, 155], KERNEL_UNPACK, uneven_neighbors)
 
 
     call execute_test([18, 33, 155], KERNEL_PERMUTE_FORWARD)
@@ -48,11 +52,13 @@ type(test_suite_t) :: test
 
 contains
 
-    subroutine execute_test(dims, kernel_type)
+    subroutine execute_test(dims, kernel_type, neighbors)
         integer(int32),         intent(in) :: dims(:)
         type(kernel_type_t),    intent(in) :: kernel_type
+        integer(int32), optional, intent(in) :: neighbors(:,:)
         type(c_ptr) :: p1, p2, p2_host, p3, gold
-        integer(int32) :: locals(5, 1)
+        integer(int32), allocatable :: locals(:,:)
+        type(dtfft_effort_t) :: effort
         type(kernel_device) :: dev
         type(kernel_host) :: host
         real(real32), pointer, contiguous :: p2_host_(:), p3_(:), gold_(:)
@@ -60,16 +66,25 @@ contains
         real(real32) :: rnd
         type(string) :: kernel_string
 
-        locals(1:size(dims), 1) = dims(:)
-        if ( size(dims) == 2 ) locals(3, 1) = 1
-        locals(4, 1) = 0
-        locals(5, 1) = 0
+        effort = DTFFT_ESTIMATE
+        if ( present(neighbors) ) then
+            allocate(locals, source=neighbors)
+            effort = DTFFT_EXHAUSTIVE
+        else
+            allocate(locals(5, 1), source=0_int32)
+            locals(1:size(dims), 1) = dims(:)
+            if ( size(dims) == 2 ) locals(3, 1) = 1
+        endif
 
         kernel_string = get_kernel_string(kernel_type)
         print*,'Testing kernel '//kernel_string%raw//', ndims = '//to_str(size(dims))
 
-        call dev%create(dims, DTFFT_ESTIMATE, FLOAT_STORAGE_SIZE, kernel_type, locals)
-        call host%create(dims, DTFFT_ESTIMATE, FLOAT_STORAGE_SIZE, kernel_type, locals)
+        call dev%create(dims, effort, FLOAT_STORAGE_SIZE, kernel_type, locals)
+        call host%create(dims, effort, FLOAT_STORAGE_SIZE, kernel_type, locals)
+        if ( present(neighbors) ) then
+            call test%check("DEVICE largest neighbor", dev%get_largest_neighbor(), 3_int32)
+            call test%check("HOST largest neighbor", host%get_largest_neighbor(), 3_int32)
+        endif
 
         CUDA_CALL( cudaMalloc(p1, FLOAT_STORAGE_SIZE * product(dims)) )
         CUDA_CALL( cudaMalloc(p2, FLOAT_STORAGE_SIZE * product(dims)) )

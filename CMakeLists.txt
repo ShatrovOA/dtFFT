@@ -643,7 +643,7 @@ endfunction()
 
 function(dtfft_add_test target source)
   cmake_parse_arguments(PARSE_ARGV 2 TEST
-    "TEST_UTILS;WITH_RMA;NAME_NPROCS"
+    "TEST_UTILS;EXAMPLE_UTILS;WITH_RMA;NAME_NPROCS"
     "MIN_PROCS;MAX_PROCS;LINKER_LANGUAGE;SKIP_RETURN_CODE"
     "LIBRARIES;INCLUDE_DIRECTORIES;COMPILE_DEFINITIONS"
   )
@@ -651,6 +651,9 @@ function(dtfft_add_test target source)
   dtfft_add_executable(${target} ${source})
   if(TEST_TEST_UTILS)
     target_link_libraries(${target} PRIVATE test_suite)
+  endif()
+  if(TEST_EXAMPLE_UTILS)
+    target_link_libraries(${target} PRIVATE dtfft_example_utils)
   endif()
   if(TEST_LIBRARIES)
     target_link_libraries(${target} PRIVATE ${TEST_LIBRARIES})
@@ -688,6 +691,11 @@ function(dtfft_add_test target source)
   endif()
   if(NOT DEFINED TEST_MAX_PROCS)
     set(TEST_MAX_PROCS ${DTFFT_TEST_MAX_PROCS})
+  endif()
+
+  if(TARGET dtfft_vkfft_cuda AND NOT DTFFT_BUILD_SHARED)
+    set_property(TARGET ${target} APPEND PROPERTY
+      BUILD_RPATH "$<TARGET_FILE_DIR:dtfft_vkfft_cuda>")
   endif()
 
   if(TEST_MAX_PROCS LESS TEST_MIN_PROCS)

@@ -67,10 +67,10 @@ int main(int argc, char *argv[])
     CompressionMode::FIXED_ACCURACY,
     0.001
   );
-
+# if defined(DTFFT_WITH_BITCOMP)
   compression_conf.compression_lib = CompressionLib::BITCOMP;
-
-  conf.set_enable_compressed_backends(true)
+# endif
+  conf.set_enable_compressed_backends(false)
     .set_compression_config_transpose(compression_conf);
 #endif
 
@@ -84,7 +84,10 @@ int main(int argc, char *argv[])
 #ifdef DTFFT_WITH_CUDA
   char* platform_env = std::getenv("DTFFT_PLATFORM");
 
-  bool running_cuda = platform_env == nullptr || std::strcmp(platform_env, "cuda") == 0;
+  bool running_cuda = false;
+  if (platform_env != nullptr) {
+    running_cuda = std::strcmp(platform_env, "cuda") == 0;
+  }
   cudaStream_t stream;
   if ( running_cuda )
   {
@@ -112,7 +115,7 @@ int main(int argc, char *argv[])
   const int8_t ndims = 3;
   const int32_t dims[] = {nz, ny, nx};
   const R2RKind kinds[] = {R2RKind::DCT_2, R2RKind::DCT_3, R2RKind::DCT_2};
-  PlanR2R p(ndims, dims, kinds, MPI_COMM_WORLD, Precision::SINGLE, Effort::ESTIMATE, executor);
+  PlanR2R p(ndims, dims, kinds, MPI_COMM_WORLD, Precision::SINGLE, Effort::EXHAUSTIVE, executor);
   DTFFT_CXX_CALL( p.report() )
   const std::string filename = "filename.dtfft";
   DTFFT_CXX_CALL( p.save(filename) )

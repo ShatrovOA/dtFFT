@@ -78,8 +78,8 @@ contains
         do i = 1, fft_rank%val
             dims(i) = fft_sizes(fft_rank%val - i + 1)
         enddo
-
-        platfrom = get_conf_platform()
+        !TODO Fix me
+        platfrom = DTFFT_PLATFORM_CUDA! get_conf_platform()
         CHECK_CALL( load_vkfft(platfrom), error_code )
 
         if ( platfrom == DTFFT_PLATFORM_CUDA ) then

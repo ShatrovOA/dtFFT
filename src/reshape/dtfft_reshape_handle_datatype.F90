@@ -126,12 +126,13 @@ contains
         if ( allocated(self%counts) ) deallocate(self%counts)
     end subroutine destroy_handle
 
-    subroutine create(self, comm, send, recv, kwargs)
+    subroutine create(self, comm, send, recv, is_hybrid, kwargs)
     !! Creates `reshape_handle_datatype` class
         class(reshape_handle_datatype),   intent(inout) :: self           !! Reshape handle
         TYPE_MPI_COMM,                    intent(in)    :: comm           !! MPI Communicator
         type(pencil),                     intent(in)    :: send           !! Send pencil
         type(pencil),                     intent(in)    :: recv           !! Recv pencil
+        logical,                          intent(in)    :: is_hybrid      !! Is hybrid execution enabled
         type(create_args),                intent(in)    :: kwargs         !! Additional arguments
         integer(int32)                              :: comm_size          !! Size of 1d communicator
         integer(int32)                              :: n_neighbors        !! Number of datatypes to be created
@@ -821,7 +822,6 @@ contains
             ! call MPI_Type_contiguous(recv%counts(1) * recv%counts(2) * send_counts(3), base_type, recv_dtype, ierr)
         endselect
         call MPI_Type_commit(recv_dtype, ierr)
-        if ( any(recv%counts == 0) ) send_displ = 0
     end subroutine create_reshape_23
 
     subroutine create_reshape_21(send, send_counts, recv, recv_counts, base_type, base_storage, send_dtype, send_displ, recv_dtype, recv_displ)

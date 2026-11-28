@@ -125,7 +125,8 @@ contains
         endif
     end subroutine get_grid
 
-    function create(self, platform, ipencil, pencils, comm, local_comms, base_dtype, base_storage, effort, backend, base_init_dtype, base_init_storage, bricks, is_final_enabled) result(error_code)
+    function create(self, platform, ipencil, pencils, comm, local_comms, base_dtype, base_storage, effort, backend, &
+        base_init_dtype, base_init_storage, is_hybrid, bricks, is_final_enabled) result(error_code)
     !! Creates reshape plan
     !!
     !! This function initializes the reshape plan by creating communicators for brick layouts,
@@ -154,6 +155,7 @@ contains
         !! Base MPI datatype for real data
         integer(int64),                 intent(in)    :: base_init_storage
         !! Number of bytes needed to store single real element
+        logical,                          intent(in)    :: is_hybrid      !! Is hybrid execution enabled
         type(pencil),                   intent(out)   :: bricks(:)
         !! Pencils describing brick data distribution
         logical,                        intent(out)   :: is_final_enabled
@@ -163,9 +165,8 @@ contains
         integer(int8)     :: ndims      !! Number of dimensions
         integer(int8)     :: d
         integer(int32)    :: c_size, ierr
-        integer(int32)    :: bsize
         TYPE_MPI_COMM, allocatable     :: temp_comms(:)
-        integer(int64) :: min_buffer_size_real, min_buffer_size_complex
+        integer(int64) :: min_buffer_size_real, min_buffer_size_complex, distribution_weight
         real(real64) :: ts, te
         type(dtfft_backend_t) :: backends(SIDX:EIDX)
         type(dtfft_backend_t) :: backend_to_use   !! Backend `init` is initialized with
@@ -175,9 +176,9 @@ contains
         backend_to_use = get_conf_reshape_backend()
 
 #ifdef DTFFT_WITH_COMPRESSION
-        CHECK_CALL( self%init(RESHAPE_PLAN_TYPE, platform, effort, backend_to_use, DTFFT_EXHAUSTIVE, get_conf_reshape(), base_dtype), error_code )
+        CHECK_CALL( self%init(RESHAPE_PLAN_TYPE, platform, effort, backend_to_use, DTFFT_EXHAUSTIVE, is_hybrid, comm, get_conf_reshape(), base_dtype), error_code )
 #else
-        CHECK_CALL( self%init(RESHAPE_PLAN_TYPE, platform, effort, backend_to_use, DTFFT_EXHAUSTIVE), error_code )
+        CHECK_CALL( self%init(RESHAPE_PLAN_TYPE, platform, effort, backend_to_use, DTFFT_EXHAUSTIVE, is_hybrid, comm), error_code )
 #endif
 
         if ( .not. is_backend_compatible(backend, self%backend) .and. effort%val < DTFFT_EXHAUSTIVE%val .and. backend /= DTFFT_BACKEND_ADAPTIVE ) then
@@ -187,6 +188,7 @@ contains
 
         ndims = size(ipencil%dims, kind=int8)
         bricks(1) = pencil(ndims, 1_int8, ipencil%dims, ipencil%comms, lstarts=ipencil%starts, lcounts=ipencil%counts)
+        distribution_weight = ipencil%distribution_weight
 
         call MPI_Comm_size(ipencil%comms(ndims), c_size, ierr)
 
@@ -197,15 +199,8 @@ contains
 
         allocate( temp_comms(ndims), self%comms(3) )
 
-        ! call MPI_Comm_dup(ipencil%comms(1), self%comms(2), ierr)
-        if ( ndims == 2 ) then
-            bsize = pencils(1)%starts(2)
-        else
-            bsize = pencils(1)%starts(2) + pencils(1)%starts(3) * pencils(1)%counts(2) * self%init_grid(2)
-        endif
-        call MPI_Comm_split(ipencil%comms(1), 0, bsize, self%comms(2), ierr)
-
-         call MPI_Comm_rank(self%comms(2), bsize, ierr)
+        ! Reshape displacements along X follow the original order of the bricks.
+        call MPI_Comm_dup(ipencil%comms(1), self%comms(2), ierr)
 
         call create_custom_comm(local_comms(ndims), c_size, NEIGHBOR_GROUP, self%comms(3))
         call create_custom_comm(local_comms(ndims), c_size, STRIDED_GROUP, temp_comms(ndims))
@@ -234,7 +229,8 @@ contains
                 final_sizes(3) = slow_count
             endif
 
-            bricks(2) = pencil(ndims, ndims, final_sizes, final_comms, lstarts=pencils(ndims)%starts, lcounts=pencils(ndims)%counts, is_distributed=.true.)
+            bricks(2) = pencil(ndims, ndims, final_sizes, final_comms, lstarts=pencils(ndims)%starts, &
+                lcounts=pencils(ndims)%counts, is_distributed=.true., distribution_weight=distribution_weight)
 
             call MPI_Allreduce(pencils(ndims)%starts(ndims), min_start, 1, MPI_INTEGER, MPI_MIN, self%comms(3), ierr)
             bricks(2)%starts(ndims) = bricks(2)%starts(ndims) + min_start
@@ -252,10 +248,9 @@ contains
             call MPI_Comm_size(temp_comms(3), self%final_grid(2), ierr)
         endif
         if ( .not. self%is_loaded ) then
-            is_final_enabled = .false.
-            if ( self%final_grid(ndims) > 1 .and. get_conf_fourier_reshape_enabled() ) is_final_enabled = .true.
-            self%is_final_enabled = is_final_enabled
+            self%is_final_enabled = self%final_grid(ndims) > 1 .and. get_conf_fourier_reshape_enabled()
         endif
+        is_final_enabled = self%is_final_enabled
 
         call MPI_Comm_free(temp_comms(ndims), ierr)
         deallocate( temp_comms )
@@ -275,7 +270,7 @@ contains
             PHASE_BEGIN("Autotune reshape plan", COLOR_AUTOTUNE)
             WRITE_INFO("Starting autotune of reshape plans...")
             call autotune_reshape_plan(platform, comm, self%comms, base_init_dtype, base_init_storage, base_dtype, base_init_storage, &
-                bricks, pencils, self%stream, self%min_buffer_size * FLOAT_STORAGE_SIZE, self%compression_config, backend, self%backend, backends)
+                bricks, pencils, self%stream, self%min_buffer_size * FLOAT_STORAGE_SIZE, self%compression_config, is_hybrid, backend, self%backend, backends)
             PHASE_END("Autotune reshape plan")
             WRITE_INFO("DTFFT_EXHAUSTIVE: Selected reshape backend is "//dtfft_get_backend_string(self%backend))
 
@@ -287,7 +282,7 @@ contains
         ts = MPI_Wtime()
         call self%helper%create(platform, comm, self%comms, is_backend_nccl(self%backend), [bricks(1), bricks(2), pencils(1), pencils(ndims)])
         call create_reshape_plans(self%plans, self%backend, platform, self%helper, effort, .false., &
-            base_init_dtype, base_init_storage, base_dtype, base_storage, bricks, pencils, self%compression_config, backends)
+            base_init_dtype, base_init_storage, base_dtype, base_storage, bricks, pencils, self%compression_config, is_hybrid, backends)
 
         te = MPI_Wtime()
         WRITE_INFO("Time spent on creating final reshape plans: "//to_str(te - ts)//" [s]")
@@ -375,7 +370,7 @@ contains
     end function get_compatible
 
     subroutine create_reshape_plans(plans, backend, platform, helper, effort, force_effort, base_init_dtype, base_init_storage, &
-        base_dtype, base_storage, bricks, pencils, compression_config, backends, plan_id)
+        base_dtype, base_storage, bricks, pencils, compression_config, is_hybrid, backends, plan_id)
     !! Creates and allocates all reshape operation plans
     !!
     !! This subroutine allocates and initializes plans for all four reshape operations:
@@ -409,6 +404,8 @@ contains
             !! Array of pencil decompositions
         type(dtfft_compression_config_t),       intent(in)    :: compression_config
             !! Compression configuration for reshape plan
+        logical,                                intent(in)    :: is_hybrid
+            !! Is hybrid execution enabled
         type(dtfft_backend_t),  optional,       intent(in)    :: backends(SIDX:EIDX)
             !! Adaptive backends
         integer(int8),          optional,       intent(in)    :: plan_id
@@ -473,26 +470,26 @@ contains
                     INTERNAL_ERROR("create_reshape_plans: unrecognized plan_id")
                 endselect
 
-                call plans(plan_id)%p%create(p1, p2, args)
+                call plans(plan_id)%p%create(p1, p2, is_hybrid, args)
             end block
         else
             if ( is_adaptive ) args%backend = backends(CONF_DTFFT_RESHAPE_X_BRICKS_TO_PENCILS)
-            call plans(CONF_DTFFT_RESHAPE_X_BRICKS_TO_PENCILS)%p%create(bricks(1), pencils(1), args)
+            call plans(CONF_DTFFT_RESHAPE_X_BRICKS_TO_PENCILS)%p%create(bricks(1), pencils(1), is_hybrid, args)
             if ( is_adaptive ) args%backend = backends(CONF_DTFFT_RESHAPE_X_PENCILS_TO_BRICKS)
-            call plans(CONF_DTFFT_RESHAPE_X_PENCILS_TO_BRICKS)%p%create(pencils(1), bricks(1), args)
+            call plans(CONF_DTFFT_RESHAPE_X_PENCILS_TO_BRICKS)%p%create(pencils(1), bricks(1), is_hybrid, args)
 
             args%base_type = base_dtype
             args%base_storage = base_storage
             if ( is_adaptive ) args%backend = backends(CONF_DTFFT_RESHAPE_Z_PENCILS_TO_BRICKS)
-            call plans(CONF_DTFFT_RESHAPE_Z_PENCILS_TO_BRICKS)%p%create(pencils(size(pencils)), bricks(2), args)
+            call plans(CONF_DTFFT_RESHAPE_Z_PENCILS_TO_BRICKS)%p%create(pencils(size(pencils)), bricks(2), is_hybrid, args)
             if ( is_adaptive ) args%backend = backends(CONF_DTFFT_RESHAPE_Z_BRICKS_TO_PENCILS)
-            call plans(CONF_DTFFT_RESHAPE_Z_BRICKS_TO_PENCILS)%p%create(bricks(2), pencils(size(pencils)), args)
+            call plans(CONF_DTFFT_RESHAPE_Z_BRICKS_TO_PENCILS)%p%create(bricks(2), pencils(size(pencils)), is_hybrid, args)
         endif
     end subroutine create_reshape_plans
 
     subroutine autotune_reshape_plan(                                                                &
         platform, base_comm, comms, base_init_dtype, base_init_storage, base_dtype, base_storage, bricks, pencils, stream,     &
-        buffer_size, compression_config, transpose_backend, best_backend, backends)
+        buffer_size, compression_config, is_hybrid, transpose_backend, best_backend, backends)
     !! Runs autotune for all backends
         type(dtfft_platform_t), intent(in)      :: platform         !! Platform to create plan for
         TYPE_MPI_COMM,          intent(in)      :: base_comm        !! 3D Cartesian comm
@@ -506,6 +503,7 @@ contains
         type(dtfft_stream_t),   intent(in)      :: stream           !! Stream to use
         integer(int64),         intent(in)      :: buffer_size      !! Size of the buffer to use during autotune (in bytes)
         type(dtfft_compression_config_t),   intent(in) :: compression_config
+        logical,                          intent(in)    :: is_hybrid      !! Is hybrid execution enabled
         type(dtfft_backend_t),  intent(in)      :: transpose_backend!! Backend used in transpose plans
         type(dtfft_backend_t),  intent(inout)   :: best_backend     !! Best backend selected
         type(dtfft_backend_t),  intent(out)     :: backends(SIDX:EIDX)        !! Forward backends
@@ -533,15 +531,15 @@ contains
 
         nccl_enabled = .false.
 #ifdef DTFFT_WITH_CUDA
-        nccl_enabled = platform == DTFFT_PLATFORM_CUDA .and. get_conf_nccl_enabled()
+        nccl_enabled = .not. is_hybrid .and. platform == DTFFT_PLATFORM_CUDA .and. get_conf_nccl_enabled()
         nvshmem_enabled = get_conf_nvshmem_enabled()
 #endif
 
         call helper%create(platform, base_comm, comms, nccl_enabled, [bricks(1), bricks(2), pencils(1), pencils(size(pencils))])
 
         pipe_enabled = get_conf_pipelined_enabled()
-        dtype_enabled = get_conf_datatype_enabled()
-        mpi_enabled = get_conf_mpi_enabled()
+        dtype_enabled = get_conf_datatype_enabled() .and. .not. is_hybrid
+        mpi_enabled = get_conf_mpi_enabled(is_hybrid)
         rma_enabled = get_conf_rma_enabled()
         fused_enabled = get_conf_fused_enabled()
 
@@ -567,6 +565,7 @@ contains
             if ( is_backend_fused(current_backend_id) .and. .not. fused_enabled) cycle
             if ( is_backend_compressed(current_backend_id) .and. .not. compressed_enabled ) cycle
             if ( current_backend_id == DTFFT_BACKEND_ADAPTIVE ) cycle
+            if ( is_hybrid .and. .not. is_backend_mpi(current_backend_id) ) cycle
 #ifdef DTFFT_WITH_CUDA
             if ( platform == DTFFT_PLATFORM_CUDA ) then
                 if ( current_backend_id == DTFFT_BACKEND_MPI_DATATYPE ) cycle
@@ -586,7 +585,7 @@ contains
             if ( is_adaptive ) then
                 do r = SIDX, EIDX
                     execution_time = autotune_adaptive(platform, current_backend_id, base_comm, base_init_dtype, base_init_storage, base_dtype,  &
-                        base_storage, bricks, pencils, stream, buffer_size, compression_config, helper, r)
+                        base_storage, bricks, pencils, stream, buffer_size, compression_config, is_hybrid, helper, r)
                     if ( execution_time < timers(r) ) then
                         timers(r) = execution_time
                         backends(r) = current_backend_id
@@ -594,9 +593,9 @@ contains
                 enddo
             else
                 call create_reshape_plans(plans, current_backend_id, platform, helper, DTFFT_ESTIMATE, .true., base_init_dtype, base_init_storage, &
-                    base_dtype, base_storage, bricks, pencils, compression_config)
+                    base_dtype, base_storage, bricks, pencils, compression_config, is_hybrid)
 
-                execution_time = execute_autotune(plans, base_comm, current_backend_id, platform, helper, stream, buffer_size, 4)
+                execution_time = execute_autotune(plans, base_comm, current_backend_id, platform, helper, stream, buffer_size, is_hybrid, 4)
                 if ( execution_time < best_time_ ) then
                     best_time_ = execution_time
                     best_backend = current_backend_id
@@ -614,7 +613,7 @@ contains
     end subroutine autotune_reshape_plan
 
     real(real32) function autotune_adaptive(platform, backend, base_comm, base_init_dtype, base_init_storage, base_dtype, base_storage, bricks, pencils, stream,     &
-        buffer_size, compression_config, helper, plan_id) result(execution_time)
+        buffer_size, compression_config, is_hybrid, helper, plan_id) result(execution_time)
 
         type(dtfft_platform_t), intent(in)      :: platform         !! Platform to create plan for
         type(dtfft_backend_t),  intent(in)      :: backend
@@ -628,6 +627,7 @@ contains
         type(dtfft_stream_t),   intent(in)      :: stream           !! Stream to use
         integer(int64),         intent(in)      :: buffer_size      !! Size of the buffer to use during autotune (in bytes)
         type(dtfft_compression_config_t),   intent(in) :: compression_config
+        logical,                intent(in)      :: is_hybrid  !! Is hybrid execution enabled
         type(backend_helper),   intent(inout)   :: helper
         integer(int8),          intent(in)      :: plan_id
         type(string) :: reshape
@@ -637,9 +637,9 @@ contains
         REGION_BEGIN(reshape%raw, COLOR_AUTOTUNE)
         WRITE_INFO("  "//reshape%raw)
         call create_reshape_plans(plans, backend, platform, helper, DTFFT_ESTIMATE, .true., base_init_dtype, base_init_storage, &
-            base_dtype, base_storage, bricks, pencils, compression_config, plan_id=plan_id)
+            base_dtype, base_storage, bricks, pencils, compression_config, is_hybrid, plan_id=plan_id)
 
-        execution_time = execute_autotune(plans, base_comm, backend, platform, helper, stream, buffer_size, 4)
+        execution_time = execute_autotune(plans, base_comm, backend, platform, helper, stream, buffer_size, is_hybrid, 4)
         call destroy_plans(plans)
         REGION_END(reshape%raw)
         deallocate( plans )

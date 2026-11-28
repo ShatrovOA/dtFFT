@@ -73,7 +73,7 @@ public :: abstract_backend, backend_helper
         logical                         :: is_selfcopy              !! If backend is self-copying
         logical                         :: is_pipelined             !! If backend is pipelined
         logical                         :: is_fused                 !! If backend is fused
-        logical                         :: is_even                  !! If all processes send/recv same amount of memory
+        logical                         :: use_alltoall              !! Whether all ranks can use fixed-count MPI all-to-all
         integer(int64)                  :: aux_bytes                !! Number of bytes required by aux buffer
         integer(int64)                  :: buffer_size              !! 
         TYPE_MPI_COMM                   :: comm                     !! MPI Communicator
@@ -189,19 +189,15 @@ contains
         self%is_fused = is_backend_fused(backend) .or. is_backend_compressed(backend)
         self%is_pipelined = is_backend_pipelined(backend) .or. self%is_fused
         self%is_selfcopy = (self%is_pipelined .or. is_backend_mpi(backend)) .and. backend /= DTFFT_BACKEND_CUFFTMP_PIPELINED .and. backend /= DTFFT_BACKEND_NCCL_COMPRESSED .and. .not.self%is_fused
-        self%is_even = all(send_counts(1) == send_counts(:)) .and. all(recv_counts(1) == recv_counts(:))
-        ! Ensure is_even is consistent across all ranks: a rank with all-zero counts
-        ! is trivially "even", but other ranks may not be. Using different MPI collectives
-        ! (MPI_Alltoall vs MPI_Alltoallv) on different ranks causes a deadlock.
-        call MPI_Allreduce(MPI_IN_PLACE, self%is_even, 1, MPI_LOGICAL, MPI_LAND, self%comm, ierr)
-        if (self%is_selfcopy .and. self%is_even .and. backend == DTFFT_BACKEND_MPI_A2A .and. platform == DTFFT_PLATFORM_HOST) then
-            self%is_selfcopy = .false.
-        endif
-#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
-        if (self%is_selfcopy .and. self%is_even .and. backend == DTFFT_BACKEND_MPI_A2A .and. platform == DTFFT_PLATFORM_CUDA) then
-            self%is_selfcopy = .false.
-        endif
+        self%use_alltoall = backend == DTFFT_BACKEND_MPI_A2A .and. &
+                            all(send_counts(1) == send_counts(:)) .and. all(recv_counts(1) == recv_counts(:))
+#if defined(DTFFT_WITH_CUDA) && !defined(WITHOUT_DEVICE_AWARE)
+        ! Device-aware CUDA exchanges copy the local block separately.
+        self%use_alltoall = self%use_alltoall .and. platform /= DTFFT_PLATFORM_CUDA
 #endif
+        ! All ranks in the exchange must select the same MPI collective.
+        call MPI_Allreduce(MPI_IN_PLACE, self%use_alltoall, 1, MPI_LOGICAL, MPI_LAND, self%comm, ierr)
+        if (self%use_alltoall) self%is_selfcopy = .false.
 
         self%aux_bytes = 0_int64
         if (self%is_pipelined) then

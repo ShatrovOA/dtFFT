@@ -50,7 +50,7 @@ use dtfft_errors
 use dtfft_interface_cuda_runtime
 use dtfft_kernel_device,    only: kernel_device
 #endif
-use test_suite
+use test_suite, only: test_suite_t, alloc_buffer, free_buffer, copy_to_platform, copy_from_platform
 use dtfft_kernel_host,      only: kernel_host
 use dtfft_parameters
 use dtfft_pencil,           only: pencil
@@ -280,7 +280,7 @@ contains
         is_complex = any(GET_MPI_VALUE(base_type) == [GET_MPI_VALUE(MPI_COMPLEX), GET_MPI_VALUE(MPI_DOUBLE_COMPLEX)])
         ! ---- compressor is shared by pack and unpack kernels, exactly as reshape handle does ----
         err_local = create_compressor(config_for_mode(info%lib, mode, is_float), 2_int8, platform, &
-                                      base_type, DIMS_PERMUTE_NONE, compressor)
+                                      base_type, DIMS_PERMUTE_NONE, MPI_COMM_WORLD, .false., compressor)
         if ( .not. is_supported ) then
             ! Unsupported combination must be rejected right here instead of failing
             ! somewhere inside compression of the very first block
@@ -380,13 +380,6 @@ contains
 
         call backend%execute(in, out, stream, aux, EXEC_BLOCKING, err_local)
         call test%check("backend execute", err_local, DTFFT_SUCCESS)
-
-#ifdef DTFFT_WITH_CUDA
-        if ( platform == DTFFT_PLATFORM_CUDA ) then
-            CUDA_CALL( cudaStreamSynchronize(stream) )
-            CUDA_CALL( cudaDeviceSynchronize() )
-        endif
-#endif
 
         call copy_from_platform(platform, host, out, buffer_bytes)
 
@@ -668,84 +661,6 @@ contains
             enddo
         endif
     end function block_error
-
-    function alloc_buffer(platform, bytes) result(ptr)
-    !! Allocates buffer on a given platform
-        type(dtfft_platform_t), intent(in)  :: platform !! Target platform
-        integer(int64),         intent(in)  :: bytes    !! Number of bytes to allocate
-        type(c_ptr)                         :: ptr      !! Allocated buffer
-
-        if ( platform == DTFFT_PLATFORM_HOST ) then
-            ptr = mem_alloc_host(bytes)
-        else
-#ifdef DTFFT_WITH_CUDA
-            CUDA_CALL( cudaMalloc(ptr, int(bytes, c_size_t)) )
-#else
-            INTERNAL_ERROR("CUDA platform requested in a build without CUDA")
-#endif
-        endif
-        if ( is_null_ptr(ptr) ) then
-            INTERNAL_ERROR("Failed to allocate "//to_str(bytes)//" bytes")
-        endif
-    end function alloc_buffer
-
-    subroutine free_buffer(platform, ptr)
-    !! Frees buffer allocated by `alloc_buffer`
-        type(dtfft_platform_t), intent(in)  :: platform !! Target platform
-        type(c_ptr),            intent(in)  :: ptr      !! Buffer to free
-
-        if ( platform == DTFFT_PLATFORM_HOST ) then
-            call mem_free_host(ptr)
-        else
-#ifdef DTFFT_WITH_CUDA
-            CUDA_CALL( cudaFree(ptr) )
-#endif
-        endif
-    end subroutine free_buffer
-
-    subroutine copy_to_platform(platform, dst, src, bytes)
-    !! Copies data from host buffer to a platform one
-        type(dtfft_platform_t), intent(in)  :: platform !! Target platform
-        type(c_ptr),            intent(in)  :: dst      !! Platform buffer
-        type(c_ptr),            intent(in)  :: src      !! Host buffer
-        integer(int64),         intent(in)  :: bytes    !! Number of bytes to copy
-
-        if ( platform == DTFFT_PLATFORM_HOST ) then
-            call copy_host(dst, src, bytes)
-        else
-#ifdef DTFFT_WITH_CUDA
-            CUDA_CALL( cudaMemcpy(dst, src, int(bytes, c_size_t), cudaMemcpyHostToDevice) )
-#endif
-        endif
-    end subroutine copy_to_platform
-
-    subroutine copy_from_platform(platform, dst, src, bytes)
-    !! Copies data from platform buffer to a host one
-        type(dtfft_platform_t), intent(in)  :: platform !! Target platform
-        type(c_ptr),            intent(in)  :: dst      !! Host buffer
-        type(c_ptr),            intent(in)  :: src      !! Platform buffer
-        integer(int64),         intent(in)  :: bytes    !! Number of bytes to copy
-
-        if ( platform == DTFFT_PLATFORM_HOST ) then
-            call copy_host(dst, src, bytes)
-        else
-#ifdef DTFFT_WITH_CUDA
-            CUDA_CALL( cudaMemcpy(dst, src, int(bytes, c_size_t), cudaMemcpyDeviceToHost) )
-#endif
-        endif
-    end subroutine copy_from_platform
-
-    subroutine copy_host(dst, src, bytes)
-    !! Copies data between two host buffers
-        type(c_ptr),    intent(in)  :: dst    !! Destination buffer
-        type(c_ptr),    intent(in)  :: src    !! Source buffer
-        integer(int64), intent(in)  :: bytes  !! Number of bytes to copy
-        real(real32),   pointer :: pd(:), ps(:)
-
-        call c_f_pointer(dst, pd, [bytes / FLOAT_STORAGE_SIZE])
-        call c_f_pointer(src, ps, [bytes / FLOAT_STORAGE_SIZE])
-        pd(:) = ps(:)
-    end subroutine copy_host
 
     subroutine allocate_kernel(platform, kernel)
     !! Allocates kernel that corresponds to `platform`

@@ -405,7 +405,7 @@ class Config:
         ...
 
     def set_stream(self, stream_ptr: int) -> Config:
-        """Set main CUDA stream (as raw integer pointer). CUDA builds only."""
+        """Set the CUDA stream by pointer. Pass 0 to use CUDA stream 0. CUDA builds only."""
         ...
 
     def set_enable_nccl_backends(self, enable_nccl_backends: bool) -> Config:
