@@ -33,6 +33,7 @@ public :: evaluate_analytical_performance
 public :: get_ampere_architecture, get_volta_architecture
 public :: count_bank_conflicts
 public :: sort_candidates_by_score
+public :: estimate_optimal_padding
 
     integer(int32), parameter :: N_TILES_CANDIDATES = 5
         !! Maximum number of tile candidates to generate

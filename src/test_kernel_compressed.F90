@@ -88,7 +88,7 @@ contains
         endif
         ierror = check_compression_config(config)
 
-        ierror = create_compressor(config, size(dims, kind=int8), DTFFT_PLATFORM_HOST, MPI_COMPLEX, DIMS_PERMUTE_NONE, compressor)
+        ierror = create_compressor(config, size(dims, kind=int8), DTFFT_PLATFORM_HOST, MPI_COMPLEX, DIMS_PERMUTE_NONE, MPI_COMM_WORLD, .false., compressor)
 
         call packer%create(dims, DTFFT_ESTIMATE, COMPLEX_STORAGE_SIZE, KERNEL_PACK, locals, with_compression=.true.)
         call packer%set_compressor(compressor)
@@ -186,8 +186,8 @@ contains
             print*,'        Compression mode = ',current_mode%val
 
             config = dtfft_compression_config_t(lib%lib, current_mode, 32.0_real64, 32, 1e-7)
-            ierror = create_compressor(config, size(dims, kind=int8), DTFFT_PLATFORM_HOST, MPI_REAL8, DIMS_PERMUTE_BACKWARD, compressor_forward)
-            ierror = create_compressor(config, size(dims, kind=int8), DTFFT_PLATFORM_HOST, MPI_REAL8, DIMS_PERMUTE_FORWARD, compressor_backward)
+            ierror = create_compressor(config, size(dims, kind=int8), DTFFT_PLATFORM_HOST, MPI_REAL8, DIMS_PERMUTE_BACKWARD, MPI_COMM_WORLD, .false., compressor_forward)
+            ierror = create_compressor(config, size(dims, kind=int8), DTFFT_PLATFORM_HOST, MPI_REAL8, DIMS_PERMUTE_FORWARD, MPI_COMM_WORLD, .false., compressor_backward)
 
             ! ierror = compressor_forward%create(size(dims, kind=int8), config, DTFFT_PLATFORM_HOST, MPI_REAL8, DIMS_PERMUTE_BACKWARD)
             ! ierror = compressor_backward%create(size(dims, kind=int8), config, DTFFT_PLATFORM_HOST, MPI_REAL8, DIMS_PERMUTE_FORWARD)

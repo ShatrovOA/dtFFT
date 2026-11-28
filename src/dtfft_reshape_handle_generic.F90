@@ -120,6 +120,7 @@ public :: reshape_handle_generic
         procedure, pass(self) :: destroy          !! Destroys Generic Transpose Handle
         procedure, pass(self) :: get_aux_bytes    !! Returns number of bytes required by aux buffer
         procedure, pass(self) :: get_backend_private => get_backend
+        procedure, pass(self) :: get_loaded_backend
         ! procedure, pass(self) :: get_kernel_decisions  !! Returns tuning results of local kernels
         procedure, pass(self) :: save_private
         procedure, pass(self) :: load_private
@@ -216,12 +217,13 @@ contains
         endif
     end function load_private
 
-    subroutine create(self, comm, send, recv, kwargs)
+    subroutine create(self, comm, send, recv, is_hybrid, kwargs)
     !! Creates Generic Transpose Handle
         class(reshape_handle_generic),    intent(inout) :: self           !! Generic Transpose Handle
         TYPE_MPI_COMM,                    intent(in)    :: comm           !! MPI Communicator
         type(pencil),                     intent(in)    :: send           !! Send pencil
         type(pencil),                     intent(in)    :: recv           !! Recv pencil
+        logical,                          intent(in)    :: is_hybrid      !! Is hybrid execution enabled
         type(create_args),                intent(in)    :: kwargs         !! Additional arguments
         integer(int8)                     :: ndims              !! Number of dimensions
         integer(int32)                    :: comm_size          !! Size of ``comm``
@@ -244,35 +246,21 @@ contains
         type(dtfft_transpose_mode_t) :: transpose_mode
         type(dtfft_backend_t) :: true_backend
         integer(int32) :: ssdispl, rrdispl
-        logical :: is_reshape_only, ignore_transpose_mode
+        logical :: is_reshape_only, ignore_transpose_mode, global_ignore_transpose_mode
         logical :: with_compression
         integer(int32) :: dims_permutations
         logical :: zslab, yslab
         integer(int8) :: reshape_strat
         logical :: is_pack_free, is_unpack_free
         integer(int32) :: pack_free_int, unpack_free_int
-        ! Kernel launch parameters replayed from a saved plan. Declared here, with `target`,
-        ! so that the pointers handed to the kernels stay valid for the whole of `create`.
-        ! type(kernel_host_options),   target :: host_pack_opts, host_unpack_opts
-!         type(c_ptr)                         :: pack_opts, unpack_opts
-! #ifdef DTFFT_WITH_CUDA
-!         type(kernel_device_options), target :: device_pack_opts, device_unpack_opts
-! #endif
-
-!         pack_opts = c_null_ptr
-!         unpack_opts = c_null_ptr
-! #ifdef DTFFT_WITH_CUDA
-!         pack_opts = build_kernel_options(kwargs%pack_decision, host_pack_opts, device_pack_opts)
-!         unpack_opts = build_kernel_options(kwargs%unpack_decision, host_unpack_opts, device_unpack_opts)
-! #else
-!         pack_opts = build_kernel_options(kwargs%pack_decision, host_pack_opts)
-!         unpack_opts = build_kernel_options(kwargs%unpack_decision, host_unpack_opts)
-! #endif
 
         transpose_type = kwargs%helper%transpose_type
         reshape_type   = kwargs%helper%reshape_type
         transpose_mode = self%transpose_mode
         ignore_transpose_mode = kwargs%platform == DTFFT_PLATFORM_CUDA
+
+        !! When hybrid mode is enabled, transpose_mode should be ignored globally
+        call MPI_Allreduce(ignore_transpose_mode, global_ignore_transpose_mode, 1, MPI_LOGICAL, MPI_LOR, comm, ierr)
 
         call self%destroy()
         call check_if_overflow(send%counts)
@@ -502,7 +490,7 @@ contains
                             .and. (.not. self%is_fused .or. true_backend == DTFFT_BACKEND_NCCL_COMPRESSED)
 
             if ( is_two_step_permute ) kernel_type = KERNEL_PERMUTE_BACKWARD_START
-            if ( transpose_mode == DTFFT_TRANSPOSE_MODE_UNPACK .and. .not.ignore_transpose_mode) kernel_type = KERNEL_PACK
+            if ( transpose_mode == DTFFT_TRANSPOSE_MODE_UNPACK .and. .not.global_ignore_transpose_mode) kernel_type = KERNEL_PACK
         else ! reshape
             kernel_type = KERNEL_PACK
             if ( self%is_pack_free ) kernel_type = KERNEL_DUMMY
@@ -522,7 +510,7 @@ contains
 #endif
 #ifdef DTFFT_WITH_COMPRESSION
         if ( with_compression ) then
-            ierr = create_compressor(kwargs%compression_config, ndims, kwargs%platform, kwargs%base_type, dims_permutations, self%compressor)
+            ierr = create_compressor(kwargs%compression_config, ndims, kwargs%platform, kwargs%base_type, dims_permutations, comm, is_hybrid, self%compressor)
 #ifdef DTFFT_DEBUG
             if ( .not. allocated(self%compressor) ) then
                 INTERNAL_ERROR("reshape_handle_generic.create: Failed to create compressor")
@@ -689,7 +677,7 @@ contains
 
         if ( self%is_unpack_free ) kernel_type = KERNEL_DUMMY
         if ( is_reshape_only ) kernel_type = KERNEL_DUMMY
-        if ( transpose_mode == DTFFT_TRANSPOSE_MODE_UNPACK .and. .not.ignore_transpose_mode) then
+        if ( transpose_mode == DTFFT_TRANSPOSE_MODE_UNPACK .and. .not.global_ignore_transpose_mode) then
             if ( any( transpose_type == [DTFFT_TRANSPOSE_X_TO_Y, DTFFT_TRANSPOSE_Y_TO_Z, DTFFT_TRANSPOSE_Z_TO_X]) ) then
                 kernel_type = KERNEL_UNPACK_FORWARD
                 if ( self%is_pipelined ) kernel_type = KERNEL_UNPACK_FORWARD_PIPELINED
@@ -901,6 +889,12 @@ contains
         if ( .not. self%has_exchange ) return
         get_backend = self%comm_handle%backend
     end function get_backend
+
+    pure type(dtfft_backend_t) function get_loaded_backend(self) result(backend)
+        class(reshape_handle_generic), intent(in) :: self
+
+        backend = self%loaded_backend
+    end function get_loaded_backend
 
 #ifdef DTFFT_WITH_COMPRESSION
     subroutine report_compression(self, name)

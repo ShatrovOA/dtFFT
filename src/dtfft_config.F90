@@ -128,6 +128,8 @@ public :: get_conf_transpose, get_conf_reshape
         !! Should we use NVSHMEM backends during autotune or not
     type(dtfft_backend_t),      parameter   :: DEFAULT_BACKEND = DTFFT_BACKEND_NONE
         !! Default backend when cuda is enabled
+    integer(c_int), target, save :: auto_stream_token = 0_c_int
+        !! Its address selects the stream managed by dtFFT.
     type(dtfft_stream_t),       protected   :: main_stream = NULL_STREAM
         !! Default dtFFT CUDA stream
     type(dtfft_stream_t),       protected   :: custom_stream = NULL_STREAM
@@ -224,13 +226,12 @@ public :: get_conf_transpose, get_conf_reshape
         type(dtfft_stream_t)      :: stream
         !! Main CUDA stream that will be used in dtFFT.
         !!
-        !! This parameter is a placeholder for user to set custom stream.
+        !! A new configuration lets dtFFT create and manage the stream.
+        !! Set this field to `dtfft_stream_t(c_null_ptr)` to select CUDA stream 0.
         !!
         !! Stream that is actually used by dtFFT plan is returned by `plan%get_stream` function.
         !!
-        !! When user sets stream he is responsible of destroying it.
-        !!
-        !! Stream must not be destroyed before call to `plan%destroy`.
+        !! A user-created stream must remain valid until the plan is destroyed.
 #endif
         type(dtfft_backend_t)     :: backend
         !! Backend that will be used by dtFFT when `effort` is `DTFFT_ESTIMATE` or `DTFFT_MEASURE`.
@@ -671,7 +672,7 @@ contains
         OPTVAL(config%n_measure_iters, CONF_DTFFT_MEASURE_ITERS, n_measure_iters)
 #ifdef DTFFT_WITH_CUDA
         OPTVAL(config%platform, DTFFT_PLATFORM_HOST, platform)
-        OPTVAL(config%stream, NULL_STREAM, stream)
+        OPTVAL(config%stream, dtfft_stream_t(c_loc(auto_stream_token)), stream)
 #endif
         OPTVAL(config%backend, DEFAULT_BACKEND, backend)
         OPTVAL(config%reshape_backend, DEFAULT_BACKEND, reshape_backend)
@@ -702,6 +703,9 @@ contains
         type(dtfft_config_t),     intent(in)  :: config     !! Configuration to set
         integer(int32), optional, intent(out) :: error_code !! Error code
         integer(int32) :: ierr
+#ifdef DTFFT_WITH_CUDA
+        logical :: use_custom_stream
+#endif
 
         ierr = init_internal()
         CHECK_ERROR
@@ -723,15 +727,10 @@ contains
         is_fused_enabled = config%enable_fused_backends
 
 #ifdef DTFFT_WITH_CUDA
-        if ( .not.is_null_ptr(config%stream%stream) ) then
-        block
-            integer(int32) :: ierr
-
+        use_custom_stream = .not. is_same_ptr(config%stream%stream, c_loc(auto_stream_token))
+        if ( use_custom_stream .and. .not. is_null_ptr(config%stream%stream) ) then
             ierr = cudaStreamQuery(config%stream)
             RETURN_IF_TRUE( .not.any(ierr == [cudaSuccess, cudaErrorNotReady]), DTFFT_ERROR_GPU_INVALID_STREAM )
-            custom_stream = config%stream
-            is_custom_stream = .true.
-        endblock
         endif
 
         RETURN_IF_TRUE( .not. is_valid_platform(config%platform), DTFFT_ERROR_INVALID_PLATFORM )
@@ -770,6 +769,11 @@ contains
         ierr = check_compression_config(config%compression_config_reshape)
         CHECK_ERROR_AND_RETURN
         config_reshape = config%compression_config_reshape
+#endif
+#ifdef DTFFT_WITH_CUDA
+        is_custom_stream = use_custom_stream
+        custom_stream = NULL_STREAM
+        if ( use_custom_stream ) custom_stream = config%stream
 #endif
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end subroutine dtfft_set_config
@@ -891,18 +895,21 @@ contains
         GET_CONF_LOGICAL(get_conf_fused_enabled, is_fused_enabled, fused_enabled_from_env)
     end function get_conf_fused_enabled
 
-    pure elemental logical function get_conf_mpi_enabled()
+    pure elemental logical function get_conf_mpi_enabled(is_hybrid)
     !! Whether MPI backends are enabled or not
+        logical, optional, intent(in) :: is_hybrid
 #if !defined(DTFFT_WITH_NCCL) && !defined(DTFFT_WITH_NVSHMEM)
-        if ( get_conf_platform() == DTFFT_PLATFORM_HOST) then
-            GET_CONF_LOGICAL(get_conf_mpi_enabled, is_mpi_enabled, mpi_enabled_from_env)
-        else
+        logical :: mpi_only
+
+        mpi_only = get_conf_platform() /= DTFFT_PLATFORM_HOST
+        if ( present(is_hybrid) ) mpi_only = mpi_only .or. is_hybrid
+        if ( mpi_only ) then
             get_conf_mpi_enabled = .true.
+            return
         endif
         ! Should not be .false. if only MPI backends are possible
-#else
-        GET_CONF_LOGICAL(get_conf_mpi_enabled, is_mpi_enabled, mpi_enabled_from_env)
 #endif
+        GET_CONF_LOGICAL(get_conf_mpi_enabled, is_mpi_enabled, mpi_enabled_from_env)
     end function get_conf_mpi_enabled
 
 #ifdef DTFFT_WITH_CUDA

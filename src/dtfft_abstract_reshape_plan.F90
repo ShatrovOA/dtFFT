@@ -226,9 +226,9 @@ contains
     end function load
 
 #ifdef DTFFT_WITH_COMPRESSION
-    function init(self, plan_type, platform, effort, backend, autotune_effort, compression_config, base_dtype) result(error_code)
+    function init(self, plan_type, platform, effort, backend, autotune_effort, is_hybrid, comm, compression_config, base_dtype) result(error_code)
 #else
-    function init(self, plan_type, platform, effort, backend, autotune_effort) result(error_code)
+    function init(self, plan_type, platform, effort, backend, autotune_effort, is_hybrid, comm) result(error_code)
 #endif
     !! Initializes reshape plan base
         class(abstract_reshape_plan),       intent(inout)   :: self                 !! Reshape class
@@ -237,11 +237,20 @@ contains
         type(dtfft_effort_t),               intent(in)      :: effort               !! Effort level
         type(dtfft_backend_t),              intent(in)      :: backend
         type(dtfft_effort_t),               intent(in)      :: autotune_effort
+        logical,                            intent(in)      :: is_hybrid            !! Is hybrid execution enabled
+        TYPE_MPI_COMM,                      intent(in)      :: comm
 #ifdef DTFFT_WITH_COMPRESSION
         type(dtfft_compression_config_t),   intent(in)      :: compression_config   !! Compression configuration
         TYPE_MPI_DATATYPE,                  intent(in)      :: base_dtype           !! Base datatype
 #endif
         integer(int32)                                      :: error_code           !! Error code
+        integer(int32) :: ierr, d
+        logical :: with_mpi, autotune
+        logical :: tuning_flags(8)
+        type(dtfft_backend_t) :: loaded_backend
+#ifdef DTFFT_WITH_COMPRESSION
+        logical :: use_compression
+#endif
 
         error_code = DTFFT_SUCCESS
         self%stream = NULL_STREAM
@@ -249,56 +258,94 @@ contains
 
         if ( .not. self%is_loaded ) then
             self%backend = backend
-            allocate(self%plan_type, source=plan_type)
+            self%has_compression = .false.
         endif
-        if ( self%backend == DTFFT_BACKEND_ADAPTIVE .and. effort%val < autotune_effort%val .and. .not. self%is_loaded ) then
+        autotune = effort%val >= autotune_effort%val
+        if ( self%backend == DTFFT_BACKEND_ADAPTIVE .and. .not. autotune .and. .not. self%is_loaded ) then
             error_code = DTFFT_ERROR_INVALID_BACKEND
             return
         endif
 
-        if ( platform == DTFFT_PLATFORM_HOST ) then
-            if ( .not. get_conf_datatype_enabled() .and. .not. get_conf_mpi_enabled() .and. effort%val >= autotune_effort%val) then
+        with_mpi = get_conf_mpi_enabled(is_hybrid)
+
+        if ( is_hybrid ) then
+            if ( .not.with_mpi .and. autotune ) error_code = DTFFT_ERROR_BACKENDS_DISABLED
+            if ( self%is_loaded ) then
+                do d = lbound(self%plans, 1), ubound(self%plans, 1)
+                    if ( d == 0 ) cycle
+                    select type ( handle => self%plans(d)%p )
+                    type is ( reshape_handle_generic )
+                        loaded_backend = handle%get_loaded_backend()
+                        if ( loaded_backend /= DTFFT_BACKEND_NONE .and. .not. is_backend_mpi(loaded_backend) ) then
+                            error_code = DTFFT_ERROR_INVALID_PLATFORM_BACKEND
+                        endif
+                    end select
+                enddo
+            endif
+        else if ( platform == DTFFT_PLATFORM_HOST ) then
+            if ( .not. get_conf_datatype_enabled() .and. .not.with_mpi .and. autotune ) then
                 error_code = DTFFT_ERROR_BACKENDS_DISABLED
-                return
             endif
 
-            if ( (is_backend_nccl(self%backend) .or. is_backend_nvshmem(self%backend)) .and. effort%val < autotune_effort%val) then
+            if ( (is_backend_nccl(self%backend) .or. is_backend_nvshmem(self%backend)) .and. .not. autotune ) then
                 error_code = DTFFT_ERROR_INVALID_PLATFORM_BACKEND
-                return
             endif
 #ifdef DTFFT_WITH_CUDA
         else
-            if ( .not.get_conf_mpi_enabled() .and. .not.get_conf_nccl_enabled() .and. .not.get_conf_nvshmem_enabled() .and. effort%val >= autotune_effort%val) then
+            if ( .not.with_mpi .and. .not.get_conf_nccl_enabled() .and. .not.get_conf_nvshmem_enabled() .and. autotune ) then
                 error_code = DTFFT_ERROR_BACKENDS_DISABLED
-                return
             endif
 
-            ! TODO: fix this
             if ( self%backend == DTFFT_BACKEND_ADAPTIVE ) then
                 error_code = DTFFT_ERROR_INVALID_PLATFORM_BACKEND
-                return
             endif
-
-            CHECK_CALL( load_cuda(), error_code )
-            CHECK_CALL( load_nvrtc(), error_code )
-            self%stream = get_conf_stream()
 #endif
         endif
+        CHECK_ERROR_AND_RETURN_AGG(comm)
+
+        if ( .not. self%is_loaded .and. effort%val >= DTFFT_MEASURE%val ) then
+            tuning_flags = [with_mpi, get_conf_datatype_enabled() .and. .not. is_hybrid, &
+                            get_conf_pipelined_enabled(), get_conf_rma_enabled(), get_conf_fused_enabled(), &
+                            get_conf_compression_enabled(), .false., .false.]
+#ifdef DTFFT_WITH_CUDA
+            if ( .not. is_hybrid ) tuning_flags(7:8) = [get_conf_nccl_enabled(), get_conf_nvshmem_enabled()]
+#endif
+            if ( .not. is_same_value([merge(1_int32, 0_int32, tuning_flags), &
+                                      get_conf_measure_warmup_iters(), get_conf_measure_iters()], comm) ) then
+                WRITE_ERROR("Ranks must agree on the enabled autotune backends and measurement counts")
+                error_code = DTFFT_ERROR_INVALID_USAGE
+                return
+            endif
+        endif
+
+#ifdef DTFFT_WITH_CUDA
+        if ( platform == DTFFT_PLATFORM_CUDA ) then
+            error_code = load_cuda()
+            if ( error_code == DTFFT_SUCCESS ) error_code = load_nvrtc()
+            if ( error_code == DTFFT_SUCCESS ) self%stream = get_conf_stream()
+        endif
+        CHECK_ERROR_AND_RETURN_AGG(comm)
+#endif
 
 #ifdef DTFFT_WITH_COMPRESSION
-        if ( (effort%val < autotune_effort%val .and. is_backend_compressed(backend)) .or. &
-            (effort%val >=autotune_effort%val .and. get_conf_compression_enabled()) .or. self%has_compression ) then
+        use_compression = (.not. autotune .and. is_backend_compressed(self%backend)) .or. &
+                          (autotune .and. get_conf_compression_enabled()) .or. self%has_compression
+        if ( .not. is_same_value(merge(1_int32, 0_int32, use_compression), comm) ) then
+            WRITE_ERROR("Ranks must agree on using compression for "//plan_type)
+            error_code = DTFFT_ERROR_INVALID_USAGE
+            return
+        endif
+        if ( use_compression ) then
             self%has_compression = .true.
 
             if ( .not. self%is_loaded ) then
                 self%compression_config = compression_config
             endif
-            CHECK_CALL( check_compression_config(self%compression_config), error_code )
 
             block
                 class(abstract_compressor), allocatable :: compressor
 
-                error_code = create_compressor(self%compression_config, 2_int8, self%platform, base_dtype, DIMS_PERMUTE_NONE, compressor)
+                error_code = create_compressor(self%compression_config, 2_int8, self%platform, base_dtype, DIMS_PERMUTE_NONE, comm, is_hybrid, compressor)
                 if ( error_code /= DTFFT_SUCCESS ) then
                     return
                 endif
@@ -313,6 +360,7 @@ contains
             return
         endif
 #endif
+        if ( .not. self%is_loaded ) allocate(self%plan_type, source=plan_type)
     end function init
 
     subroutine execute(self, in, out, reshape_type, exec_type, aux, error_code)
@@ -343,17 +391,6 @@ contains
             INTERNAL_ERROR("abstract_reshape_plan: aux null pointer detected for reshape "//self%names(reshape_type)%raw)
         endif
 #endif
-        ! if ( reshape_type == DTFFT_RESHAPE_Z_PENCILS_TO_BRICKS%val ) then
-        !     ! select type ( plan => self%plans(reshape_type)%p )
-        !     ! class is ( reshape_handle_datatype )
-        !     block
-        !         integer :: comm_rank
-
-        !         call MPI_Comm_rank(MPI_COMM_WORLD, comm_rank, ierr)
-        !         if (comm_rank == 0) print*,'comm_rank = ',comm_rank, 'executing', transfer(in, int64), '->', transfer(out, int64), 'aux = ', transfer(aux, int64)
-        !     endblock
-        !     ! endselect
-        ! endif
 
         REGION_BEGIN(self%names(reshape_type)%raw, self%colors(reshape_type))
         kwargs%exec_type = exec_type
@@ -419,11 +456,15 @@ contains
         get_backend = self%backend
     end function get_backend
 
-    subroutine destroy(self)
+    subroutine destroy(self, discard_loaded)
     !! Destroys reshape plan
         class(abstract_reshape_plan),   intent(inout) :: self           !! Reshape class
+        logical, optional,             intent(in)    :: discard_loaded !! Also discard handles read from a plan file
         integer(int32) :: i
 
+        if ( present(discard_loaded) ) then
+            if ( discard_loaded ) self%is_loaded = .false.
+        endif
         if ( allocated( self%plan_type ) ) then
             deallocate( self%plan_type )
         endif
@@ -499,17 +540,18 @@ contains
     end subroutine report_compression
 #endif
 
-    subroutine mem_alloc(self, comm, alloc_bytes, ptr, error_code)
+    subroutine mem_alloc(self, comm, alloc_bytes, disable_collectives, ptr, error_code)
     !! Allocates memory based on selected backend
         class(abstract_reshape_plan),   intent(inout) :: self               !! Reshape class
         TYPE_MPI_COMM,              intent(in)    :: comm               !! MPI communicator
         integer(int64),             intent(in)    :: alloc_bytes        !! Number of bytes to allocate
+        logical,                    intent(in)    :: disable_collectives
         type(c_ptr),                intent(out)   :: ptr                !! Pointer to the allocated memory
         integer(int32),             intent(out)   :: error_code         !! Error code
         type(dtfft_backend_t) :: backend
 
         backend = self%backend; if ( self%is_nvshmem() ) backend = DTFFT_BACKEND_CUFFTMP
-        call alloc_mem(self%platform, self%helper, backend, comm, alloc_bytes, ptr, error_code)
+        call alloc_mem(self%platform, self%helper, backend, comm, alloc_bytes, disable_collectives, ptr, error_code)
     end subroutine mem_alloc
 
     subroutine mem_free(self, ptr, error_code)
@@ -523,13 +565,14 @@ contains
         call free_mem(self%platform, self%helper, backend, ptr, error_code)
     end subroutine mem_free
 
-    subroutine alloc_mem(platform, helper, backend, comm, alloc_bytes, ptr, error_code)
+    subroutine alloc_mem(platform, helper, backend, comm, alloc_bytes, disable_collectives, ptr, error_code)
     !! Allocates memory based on ``backend``
         type(dtfft_platform_t), intent(in)    :: platform           !! Execution platform
         type(backend_helper),   intent(inout) :: helper             !! Backend helper
         type(dtfft_backend_t),  intent(in)    :: backend            !! Backend to allocate memory for
         TYPE_MPI_COMM,          intent(in)    :: comm               !! MPI communicator
         integer(int64),         intent(in)    :: alloc_bytes        !! Number of bytes to allocate
+        logical,                intent(in)    :: disable_collectives
         type(c_ptr),            intent(out)   :: ptr                !! Pointer to the allocated memory
         integer(int32),         intent(out)   :: error_code         !! Error code
         integer(int64)                        :: alloc_bytes_
@@ -544,6 +587,7 @@ contains
 #ifdef DTFFT_WITH_CUDA
         else
             CUDA_CALL( cudaMemGetInfo(free_mem_avail, total_mem_avail) )
+            if ( .not. disable_collectives ) then
 # ifdef DTFFT_DEBUG
             block
             integer(int64) :: min_mem, max_mem, min_free_mem, max_free_mem
@@ -557,6 +601,7 @@ contains
                 WRITE_DEBUG("Free memory available: "//to_str(min_free_mem)//"/"//to_str(max_free_mem)//" (min/max) bytes")
             endblock
 # endif
+            endif
             if ( alloc_bytes_ > free_mem_avail ) then
                 error_code = DTFFT_ERROR_ALLOC_FAILED
                 return
@@ -585,7 +630,7 @@ contains
                         NCCL_CALL( ncclCommRegister(helper%nccl_comm, ptr, alloc_bytes_, handle) )
                         helper%nccl_register(1, helper%nccl_register_size) = ptr
                         helper%nccl_register(2, helper%nccl_register_size) = handle
-                        WRITE_DEBUG("Registered pointer "//to_str(transfer(ptr, int64)))
+                        WRITE_DEBUG("Registered pointer "//to_str(transfer(ptr, 0_int64)))
                     endblock
                 endif
 #   endif
@@ -638,7 +683,7 @@ contains
                             helper%nccl_register(1, i) = c_null_ptr
                             helper%nccl_register(2, i) = c_null_ptr
                             helper%nccl_register_size = helper%nccl_register_size - 1
-                            WRITE_DEBUG("Pointer "//to_str(transfer(ptr, int64))//" has been removed from registry")
+                            WRITE_DEBUG("Pointer "//to_str(transfer(ptr, 0_int64))//" has been removed from registry")
                         enddo
                     endblock
                 endif
@@ -722,7 +767,7 @@ contains
         enddo
     end subroutine destroy_plans
 
-    function execute_autotune(plans, comm, backend, platform, helper, stream, buffer_size, report_space_count) result(execution_time)
+    function execute_autotune(plans, comm, backend, platform, helper, stream, buffer_size, is_hybrid, report_space_count) result(execution_time)
     !! Executes autotuning for given plans and returns execution time in milliseconds
         type(reshape_container),    intent(inout) :: plans(:)       !! Allocated plans
         TYPE_MPI_COMM,              intent(in)    :: comm           !! Communicator
@@ -731,6 +776,7 @@ contains
         type(backend_helper),       intent(inout) :: helper         !! Helper to use
         type(dtfft_stream_t),       intent(in)    :: stream         !! Stream to use
         integer(int64),             intent(in)    :: buffer_size        !!
+        logical,                    intent(in)    :: is_hybrid
         integer(int32), optional,   intent(in)    :: report_space_count
         real(real32)                              :: execution_time !! Execution time
         type(execute_args) :: execute_kwargs
@@ -744,23 +790,24 @@ contains
         integer(int32) :: i, iter, ierr
         integer(int64) :: float_buffer_size
         ! character(len=:), allocatable :: testing_phase
-        logical :: is_aux_alloc
+        logical :: is_aux_alloc, use_wall_clock
         integer(int32) :: n_warmup_iters, n_iters
         real(real64) :: ts, te
 
         n_warmup_iters = get_conf_measure_warmup_iters()
         n_iters = get_conf_measure_iters()
+        use_wall_clock = is_hybrid .or. platform == DTFFT_PLATFORM_HOST
 
 #ifdef DTFFT_WITH_CUDA
-        if ( platform == DTFFT_PLATFORM_CUDA ) then
+        if ( .not. use_wall_clock ) then
             CUDA_CALL( cudaEventCreate(timer_start) )
             CUDA_CALL( cudaEventCreate(timer_stop) )
         endif
 #endif
         float_buffer_size = buffer_size / FLOAT_STORAGE_SIZE
 
-        call alloc_mem(platform, helper, backend, comm, buffer_size, in, ierr); DTFFT_CHECK(ierr)
-        call alloc_mem(platform, helper, backend, comm, buffer_size, out, ierr); DTFFT_CHECK(ierr)
+        call alloc_mem(platform, helper, backend, comm, buffer_size, is_hybrid, in, ierr); DTFFT_CHECK(ierr)
+        call alloc_mem(platform, helper, backend, comm, buffer_size, is_hybrid, out, ierr); DTFFT_CHECK(ierr)
 
         ! call c_f_pointer(in, pin, [float_buffer_size])
         ! pin(:) = 0.0
@@ -770,7 +817,7 @@ contains
         ! REGION_BEGIN(testing_phase, COLOR_AUTOTUNE2)
         ! WRITE_INFO(testing_phase)
 
-        call alloc_and_set_aux(platform, helper, backend, comm, aux, plans, is_aux_alloc)
+        call alloc_and_set_aux(platform, helper, backend, comm, is_hybrid, aux, plans, is_aux_alloc)
         execute_kwargs%p1 = aux
         ! if( is_aux_alloc ) then
         !     execute_kwargs%p1 => paux
@@ -791,8 +838,9 @@ contains
         endif
 #endif
 
+        ! Start each candidate together after warmup and use the same clock type on hybrid ranks.
         call MPI_Barrier(comm, ierr)
-        if ( platform == DTFFT_PLATFORM_HOST ) then
+        if ( use_wall_clock ) then
             ts = MPI_Wtime()
 #ifdef DTFFT_WITH_CUDA
         else
@@ -804,7 +852,13 @@ contains
                 call plans(i)%p%execute(in, out, execute_kwargs, ierr)
             enddo
         enddo
-        if ( platform == DTFFT_PLATFORM_HOST ) then
+        if ( use_wall_clock ) then
+#ifdef DTFFT_WITH_CUDA
+            ! Include queued device work in the local wall-clock measurement.
+            if ( platform == DTFFT_PLATFORM_CUDA ) then
+                CUDA_CALL( cudaStreamSynchronize(stream) )
+            endif
+#endif
             te = MPI_Wtime()
             execution_time = 1000._real32 * real(te - ts, real32)
 #ifdef DTFFT_WITH_CUDA
@@ -818,7 +872,7 @@ contains
         execution_time = report_timings(comm, execution_time, n_iters, report_space_count)
 
 #ifdef DTFFT_WITH_CUDA
-        if ( platform == DTFFT_PLATFORM_CUDA ) then
+        if ( .not. use_wall_clock ) then
             CUDA_CALL( cudaEventDestroy(timer_start) )
             CUDA_CALL( cudaEventDestroy(timer_stop) )
         endif
@@ -860,12 +914,13 @@ contains
         WRITE_INFO(repeat(" ", space_count_)//"avg: "//to_str(real(avg_time, real64))//" [ms]")
     end function report_timings
 
-    subroutine alloc_and_set_aux(platform, helper, backend, cart_comm, aux, plans, is_aux_alloc)
+    subroutine alloc_and_set_aux(platform, helper, backend, cart_comm, is_hybrid, aux, plans, is_aux_alloc)
     !! Allocates auxiliary memory according to the backend and sets it to the plans
         type(dtfft_platform_t),       intent(in)                :: platform
         type(backend_helper),         intent(inout)             :: helper       !! Backend helper
         type(dtfft_backend_t),        intent(in)                :: backend      !! GPU backend
         TYPE_MPI_COMM,                intent(in)                :: cart_comm    !! Cartesian communicator
+        logical,                      intent(in)                :: is_hybrid
         type(c_ptr),                  intent(inout)             :: aux          !! Allocatable auxiliary memory
         ! real(real32),     pointer,    intent(inout)             :: paux(:)      !! Pointer to auxiliary memory
         type(reshape_container),      intent(in)                :: plans(:)
@@ -882,7 +937,7 @@ contains
         ! paux => null()
         if ( max_work_size_global > 0 ) then
             backend_ = backend; if ( is_nvshmem_generic(plans, backend_) ) backend_ = DTFFT_BACKEND_CUFFTMP
-            call alloc_mem(platform, helper, backend_, cart_comm, max_work_size_global, aux, alloc_ierr)
+            call alloc_mem(platform, helper, backend_, cart_comm, max_work_size_global, is_hybrid, aux, alloc_ierr)
             DTFFT_CHECK(alloc_ierr)
             ! call c_f_pointer(aux, paux, [max_work_size_global / 4_int64])
             is_aux_alloc = .true.

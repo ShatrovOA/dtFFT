@@ -63,7 +63,7 @@
     <div class="container">
   <div class="row">
     <h1>init
-      <small>Subroutine</small>
+      <small>Function</small>
       
     </h1>
       <div class="container p-2 mb-4 bg-light border rounded-3">
@@ -73,20 +73,20 @@
 
             <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
               <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
-                 title=" 0.1% of total for procedures.">42 statements</a>
+                 title=" 0.3% of total for procedures.">112 statements</a>
             </li>
 
             <li class="list-inline-item" id="source-file">
               <i class="fa fa-code"></i>
-              <a href="../src/dtfft_compressor_zfp.F90"> Source File</a>
+              <a href="../src/dtfft_abstract_reshape_plan.F90"> Source File</a>
             </li>
         </ul>
       </div>
       <div class="col">
         <nav aria-label="breadcrumb">
           <ol class="breadcrumb justify-content-end mb-0">
-                <li class="breadcrumb-item"><a href='../sourcefile/dtfft_compressor_zfp.f90.html'>dtfft_compressor_zfp.F90</a></li>
-                <li class="breadcrumb-item"><a href='../module/dtfft_compressor_zfp.html'>dtfft_compressor_zfp</a></li>
+                <li class="breadcrumb-item"><a href='../sourcefile/dtfft_abstract_reshape_plan.f90.html'>dtfft_abstract_reshape_plan.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/dtfft_abstract_reshape_plan.html'>dtfft_abstract_reshape_plan</a></li>
             <li class="breadcrumb-item active" aria-current="page">init</li>
           </ol>
         </nav>
@@ -132,14 +132,14 @@
     </div>
     
     <div class="col-md-9" id='text'>
-    <h2>private  subroutine init(self, uncompressed_ptr, dims, is_decompression, zfp, field)  
+    <h2>private  function init(self, plan_type, platform, effort, backend, autotune_effort, is_hybrid, comm, compression_config, base_dtype) result(error_code)  
 </h2>
     
 
-    <p>Initializes ZFP stream and field for compression/decompression</p>
+    <p>Initializes reshape plan base</p>
 
     <h3>Type Bound</h3>
-    <p><a href='../type/compressor_zfp.html'>compressor_zfp</a></p>
+    <p><a href='../type/abstract_reshape_plan.html'>abstract_reshape_plan</a></p>
 
     <h3>Arguments</h3>
         <table class="table table-striped varlist">
@@ -154,8 +154,8 @@
     <tbody>
         <tr>
             <td>
-              <span class="anchor" id="variable-self~83"></span>
-              class(<a href='../type/compressor_zfp.html'>compressor_zfp</a>),
+              <span class="anchor" id="variable-self~212"></span>
+              class(<a href='../type/abstract_reshape_plan.html'>abstract_reshape_plan</a>),
             </td>
 <td>intent(inout)</td>
               <td></td>            <td>
@@ -164,42 +164,87 @@
             <td>::</td>
             <td><strong>self</strong></td>
             <td>
-                <p>Compressor instance</p>
+                <p>Reshape class</p>
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-uncompressed_ptr"></span>
-              type(c_ptr),
+              <span class="anchor" id="variable-plan_type~2"></span>
+              character(len=*),
             </td>
 <td>intent(in)</td>
               <td></td>            <td>
               
             </td>
             <td>::</td>
-            <td><strong>uncompressed_ptr</strong></td>
+            <td><strong>plan_type</strong></td>
             <td>
-                <p>Pointer to uncompressed data</p>
+                
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-dims~207"></span>
-              integer(kind=int32),
+              <span class="anchor" id="variable-platform~18"></span>
+              type(<a href='../type/dtfft_platform_t.html'>dtfft_platform_t</a>),
             </td>
 <td>intent(in)</td>
               <td></td>            <td>
               
             </td>
             <td>::</td>
-            <td><strong>dims</strong>(:)</td>
+            <td><strong>platform</strong></td>
             <td>
-                <p>Array dimensions</p>
+                <p>Execution platform</p>
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-is_decompression"></span>
+              <span class="anchor" id="variable-effort~16"></span>
+              type(<a href='../type/dtfft_effort_t.html'>dtfft_effort_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>effort</strong></td>
+            <td>
+                <p>Effort level</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-backend~16"></span>
+              type(<a href='../type/dtfft_backend_t.html'>dtfft_backend_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>backend</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-autotune_effort"></span>
+              type(<a href='../type/dtfft_effort_t.html'>dtfft_effort_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>autotune_effort</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is_hybrid~3"></span>
               logical,
             </td>
 <td>intent(in)</td>
@@ -207,44 +252,66 @@
               
             </td>
             <td>::</td>
-            <td><strong>is_decompression</strong></td>
+            <td><strong>is_hybrid</strong></td>
             <td>
-                <p>Decompression flag. Used only in omp build</p>
+                <p>Is hybrid execution enabled</p>
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-zfp"></span>
-              type(<a href='../type/zfp_stream.html'>zfp_stream</a>),
+              <span class="anchor" id="variable-comm~31"></span>
+              type(MPI_Comm),
             </td>
-<td>intent(out)</td>
+<td>intent(in)</td>
               <td></td>            <td>
               
             </td>
             <td>::</td>
-            <td><strong>zfp</strong></td>
+            <td><strong>comm</strong></td>
             <td>
-                <p>ZFP stream</p>
+                
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-field"></span>
-              type(<a href='../type/zfp_field.html'>zfp_field</a>),
+              <span class="anchor" id="variable-compression_config~2"></span>
+              type(<a href='../type/dtfft_compression_config_t.html'>dtfft_compression_config_t</a>),
             </td>
-<td>intent(out)</td>
+<td>intent(in)</td>
               <td></td>            <td>
               
             </td>
             <td>::</td>
-            <td><strong>field</strong></td>
+            <td><strong>compression_config</strong></td>
             <td>
-                <p>ZFP field</p>
+                <p>Compression configuration</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-base_dtype~2"></span>
+              type(MPI_Datatype),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>base_dtype</strong></td>
+            <td>
+                <p>Base datatype</p>
             </td>
         </tr>
     </tbody>
   </table>
 
+      <h3>Return Value
+        <small>
+          <span class="anchor" id="variable-error_code~99"></span>
+          integer(kind=int32)
+        </small>
+      </h3>
+      <p>Error code</p>
     <br>
     <div class="card">
       <div class="card-header">
@@ -257,281 +324,1038 @@
 <!-- Generated by graphviz version 14.1.2 (0)
  -->
 <!-- Title: proc~~init~~CallsGraph Pages: 1 -->
-<svg id="procinitCallsGraph" width="547pt" height="389pt"
- viewBox="0.00 0.00 547.00 389.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<g id="proc~~init~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 385.27)">
+<svg id="procinitCallsGraph" width="641pt" height="530pt"
+ viewBox="0.00 0.00 641.00 530.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~init~~CallsGraph" class="graph" transform="scale(0.453995 0.453995) rotate(0) translate(4 1162.82)">
 <title>proc~~init~~CallsGraph</title>
-<polygon fill="white" stroke="none" points="-4,4 -4,-385.27 542.56,-385.27 542.56,4 -4,4"/>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1162.82 1407.91,-1162.82 1407.91,4 -4,4"/>
 <!-- proc~init -->
 <g id="proc~~init~~CallsGraph_node1" class="node">
 <title>proc~init</title>
-<polygon fill="none" stroke="black" points="121.02,-234.27 0,-234.27 0,-210 121.02,-210 121.02,-234.27"/>
-<text xml:space="preserve" text-anchor="middle" x="60.51" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50">compressor_zfp%init</text>
+<polygon fill="none" stroke="black" points="157.77,-680.7 0,-680.7 0,-656.43 157.77,-656.43 157.77,-680.7"/>
+<text xml:space="preserve" text-anchor="middle" x="78.88" y="-664.96" font-family="Helvetica,sans-Serif" font-size="10.50">abstract_reshape_plan%init</text>
 </g>
-<!-- interface~zfp_stream_open -->
+<!-- destroy -->
 <g id="proc~~init~~CallsGraph_node2" class="node">
-<title>interface~zfp_stream_open</title>
-<g id="a_proc~~init~~CallsGraph_node2"><a xlink:href="../interface/zfp_stream_open.html" xlink:title="zfp_stream_open">
-<polygon fill="#a7506f" stroke="#a7506f" points="281.79,-381.27 180.27,-381.27 180.27,-357 281.79,-357 281.79,-381.27"/>
-<text xml:space="preserve" text-anchor="middle" x="231.03" y="-365.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_stream_open</text>
-</a>
+<title>destroy</title>
+<polygon fill="#777777" stroke="#777777" points="526.05,-1012.7 472.05,-1012.7 472.05,-988.43 526.05,-988.43 526.05,-1012.7"/>
+<text xml:space="preserve" text-anchor="middle" x="499.05" y="-996.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">destroy</text>
 </g>
-</g>
-<!-- proc~init&#45;&gt;interface~zfp_stream_open -->
+<!-- proc~init&#45;&gt;destroy -->
 <g id="proc~~init~~CallsGraph_edge1" class="edge">
-<title>proc~init&#45;&gt;interface~zfp_stream_open</title>
-<path fill="none" stroke="#ff0000" d="M67.48,-234.64C80.24,-260.01 112.65,-317.71 157.02,-348.13 160.87,-350.78 165.06,-353.09 169.41,-355.12"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="167.81,-358.24 178.39,-358.77 170.45,-351.76 167.81,-358.24"/>
+<title>proc~init&#45;&gt;destroy</title>
+<path fill="none" stroke="#ff0000" d="M80.04,-681.05C81.38,-729.07 93.24,-902.85 193.77,-978.56 272.67,-1037.98 398.08,-1022.5 460.38,-1009.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="461.09,-1013.15 470.12,-1007.62 459.61,-1006.3 461.09,-1013.15"/>
 </g>
-<!-- interface~zfp_stream_set_execution -->
+<!-- get_loaded_backend -->
 <g id="proc~~init~~CallsGraph_node3" class="node">
-<title>interface~zfp_stream_set_execution</title>
-<g id="a_proc~~init~~CallsGraph_node3"><a xlink:href="../interface/zfp_stream_set_execution.html" xlink:title="zfp_stream_set_execution">
-<polygon fill="#a7506f" stroke="#a7506f" points="304.66,-339.27 157.39,-339.27 157.39,-315 304.66,-315 304.66,-339.27"/>
-<text xml:space="preserve" text-anchor="middle" x="231.03" y="-323.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_stream_set_execution</text>
-</a>
+<title>get_loaded_backend</title>
+<polygon fill="#777777" stroke="#777777" points="347.79,-1105.7 226.02,-1105.7 226.02,-1081.43 347.79,-1081.43 347.79,-1105.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-1089.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_loaded_backend</text>
 </g>
-</g>
-<!-- proc~init&#45;&gt;interface~zfp_stream_set_execution -->
+<!-- proc~init&#45;&gt;get_loaded_backend -->
 <g id="proc~~init~~CallsGraph_edge2" class="edge">
-<title>proc~init&#45;&gt;interface~zfp_stream_set_execution</title>
-<path fill="none" stroke="#ff0000" d="M72.27,-234.6C88.73,-252.9 121.96,-286.95 157.02,-306.13 159.69,-307.6 162.48,-308.97 165.34,-310.25"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="163.92,-313.45 174.51,-313.95 166.54,-306.96 163.92,-313.45"/>
+<title>proc~init&#45;&gt;get_loaded_backend</title>
+<path fill="none" stroke="#ff0000" d="M79.4,-681.09C78.02,-735.56 80.01,-954.14 193.77,-1067.56 199.83,-1073.6 207.17,-1078.26 215.04,-1081.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="213.62,-1085.06 224.21,-1085.44 216.17,-1078.54 213.62,-1085.06"/>
 </g>
-<!-- interface~zfp_stream_set_reversible -->
+<!-- interface~is_same_value -->
 <g id="proc~~init~~CallsGraph_node4" class="node">
-<title>interface~zfp_stream_set_reversible</title>
-<g id="a_proc~~init~~CallsGraph_node4"><a xlink:href="../interface/zfp_stream_set_reversible.html" xlink:title="zfp_stream_set_reversible">
-<polygon fill="#a7506f" stroke="#a7506f" points="305.04,-297.27 157.02,-297.27 157.02,-273 305.04,-273 305.04,-297.27"/>
-<text xml:space="preserve" text-anchor="middle" x="231.03" y="-281.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_stream_set_reversible</text>
+<title>interface~is_same_value</title>
+<g id="a_proc~~init~~CallsGraph_node4"><a xlink:href="../interface/is_same_value.html" xlink:title="is_same_value">
+<polygon fill="#a7506f" stroke="#a7506f" points="543.43,-809.7 454.66,-809.7 454.66,-785.43 543.43,-785.43 543.43,-809.7"/>
+<text xml:space="preserve" text-anchor="middle" x="499.05" y="-793.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_same_value</text>
 </a>
 </g>
 </g>
-<!-- proc~init&#45;&gt;interface~zfp_stream_set_reversible -->
+<!-- proc~init&#45;&gt;interface~is_same_value -->
 <g id="proc~~init~~CallsGraph_edge3" class="edge">
-<title>proc~init&#45;&gt;interface~zfp_stream_set_reversible</title>
-<path fill="none" stroke="#ff0000" d="M87.48,-234.69C106.47,-243.59 133,-255.44 157.02,-264.13 161.95,-265.92 167.12,-267.66 172.32,-269.32"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="170.96,-272.56 181.55,-272.17 173.02,-265.87 170.96,-272.56"/>
+<title>proc~init&#45;&gt;interface~is_same_value</title>
+<path fill="none" stroke="#ff0000" d="M80.98,-680.98C85.47,-723.58 106.64,-864.32 193.77,-920.56 263.33,-965.46 303.89,-953.03 380.04,-920.56 428.25,-900 466.24,-849.01 485.07,-819.54"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="487.84,-821.73 490.13,-811.39 481.88,-818.05 487.84,-821.73"/>
 </g>
-<!-- proc~zfp_create_field -->
+<!-- mpi_allreduce -->
 <g id="proc~~init~~CallsGraph_node5" class="node">
-<title>proc~zfp_create_field</title>
-<g id="a_proc~~init~~CallsGraph_node5"><a xlink:href="../proc/zfp_create_field.html" xlink:title="zfp_create_field">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="278.41,-255.27 183.64,-255.27 183.64,-231 278.41,-231 278.41,-255.27"/>
-<text xml:space="preserve" text-anchor="middle" x="231.03" y="-239.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_create_field</text>
-</a>
+<title>mpi_allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="974.47,-893.7 887.95,-893.7 887.95,-869.43 974.47,-869.43 974.47,-893.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-877.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_allreduce</text>
 </g>
-</g>
-<!-- proc~init&#45;&gt;proc~zfp_create_field -->
+<!-- proc~init&#45;&gt;mpi_allreduce -->
 <g id="proc~~init~~CallsGraph_edge4" class="edge">
-<title>proc~init&#45;&gt;proc~zfp_create_field</title>
-<path fill="none" stroke="#ff0000" d="M121.4,-229.6C137.92,-231.66 155.82,-233.89 172.23,-235.93"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="171.45,-239.36 181.81,-237.13 172.32,-232.42 171.45,-239.36"/>
+<title>proc~init&#45;&gt;mpi_allreduce</title>
+<path fill="none" stroke="#ff0000" d="M79.44,-681.1C78.4,-732.68 82.04,-929.68 193.77,-1013.56 272.82,-1072.91 317.21,-1019.78 416.04,-1021.56 489.81,-1022.89 509.53,-1035.1 582.06,-1021.56 701.99,-999.18 725.42,-969.37 838.08,-922.56 856.12,-915.07 875.93,-906.32 892.55,-898.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="893.91,-902.06 901.58,-894.74 891.02,-895.68 893.91,-902.06"/>
 </g>
-<!-- proc~zfp_field_set_stride -->
+<!-- proc~create_compressor -->
 <g id="proc~~init~~CallsGraph_node6" class="node">
-<title>proc~zfp_field_set_stride</title>
-<g id="a_proc~~init~~CallsGraph_node6"><a xlink:href="../proc/zfp_field_set_stride.html" xlink:title="zfp_field_set_stride">
-<polygon fill="#d9534f" stroke="#d9534f" points="287.04,-171.27 175.02,-171.27 175.02,-147 287.04,-147 287.04,-171.27"/>
-<text xml:space="preserve" text-anchor="middle" x="231.03" y="-155.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_field_set_stride</text>
+<title>proc~create_compressor</title>
+<g id="a_proc~~init~~CallsGraph_node6"><a xlink:href="../proc/create_compressor.html" xlink:title="create_compressor">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="343.29,-491.7 230.52,-491.7 230.52,-467.43 343.29,-467.43 343.29,-491.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-475.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">create_compressor</text>
 </a>
 </g>
 </g>
-<!-- proc~init&#45;&gt;proc~zfp_field_set_stride -->
+<!-- proc~init&#45;&gt;proc~create_compressor -->
 <g id="proc~~init~~CallsGraph_edge5" class="edge">
-<title>proc~init&#45;&gt;proc~zfp_field_set_stride</title>
-<path fill="none" stroke="#ff0000" d="M87.48,-209.58C106.47,-200.68 133,-188.83 157.02,-180.13 161.95,-178.35 167.12,-176.61 172.32,-174.95"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="173.02,-178.4 181.55,-172.1 170.96,-171.71 173.02,-178.4"/>
+<title>proc~init&#45;&gt;proc~create_compressor</title>
+<path fill="none" stroke="#ff0000" d="M84.54,-656.07C96.98,-624.53 134.13,-541.32 193.77,-500.56 201.38,-495.36 210.08,-491.43 219.03,-488.47"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="219.92,-491.85 228.57,-485.72 217.99,-485.13 219.92,-491.85"/>
 </g>
-<!-- proc~zfp_stream_set_accuracy -->
+<!-- proc~dtfft_get_error_string -->
 <g id="proc~~init~~CallsGraph_node7" class="node">
-<title>proc~zfp_stream_set_accuracy</title>
-<g id="a_proc~~init~~CallsGraph_node7"><a xlink:href="../proc/zfp_stream_set_accuracy.html" xlink:title="zfp_stream_set_accuracy">
-<polygon fill="#d9534f" stroke="#d9534f" points="303.16,-119.27 158.89,-119.27 158.89,-95 303.16,-95 303.16,-119.27"/>
-<text xml:space="preserve" text-anchor="middle" x="231.03" y="-103.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_stream_set_accuracy</text>
+<title>proc~dtfft_get_error_string</title>
+<g id="a_proc~~init~~CallsGraph_node7"><a xlink:href="../proc/dtfft_get_error_string.html" xlink:title="dtfft_get_error_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="560.31,-945.7 437.79,-945.7 437.79,-921.43 560.31,-921.43 560.31,-945.7"/>
+<text xml:space="preserve" text-anchor="middle" x="499.05" y="-929.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dtfft_get_error_string</text>
 </a>
 </g>
 </g>
-<!-- proc~init&#45;&gt;proc~zfp_stream_set_accuracy -->
+<!-- proc~init&#45;&gt;proc~dtfft_get_error_string -->
 <g id="proc~~init~~CallsGraph_edge6" class="edge">
-<title>proc~init&#45;&gt;proc~zfp_stream_set_accuracy</title>
-<path fill="none" stroke="#ff0000" d="M73.15,-209.62C90.2,-191.86 123.56,-159.18 157.02,-138.13 165.31,-132.92 174.64,-128.21 183.78,-124.12"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="185.13,-127.35 192.96,-120.22 182.39,-120.91 185.13,-127.35"/>
+<title>proc~init&#45;&gt;proc~dtfft_get_error_string</title>
+<path fill="none" stroke="#ff0000" d="M80.38,-681.06C82.93,-726.76 98.6,-885.44 193.77,-949.56 273.85,-1003.51 394.44,-972.39 457.05,-950.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="458.07,-953.44 466.26,-946.7 455.66,-946.87 458.07,-953.44"/>
 </g>
-<!-- proc~zfp_stream_set_precision -->
+<!-- proc~get_conf_compression_enabled -->
 <g id="proc~~init~~CallsGraph_node8" class="node">
-<title>proc~zfp_stream_set_precision</title>
-<g id="a_proc~~init~~CallsGraph_node8"><a xlink:href="../proc/zfp_stream_set_precision.html" xlink:title="zfp_stream_set_precision">
-<polygon fill="#d9534f" stroke="#d9534f" points="302.79,-56.27 159.27,-56.27 159.27,-32 302.79,-32 302.79,-56.27"/>
-<text xml:space="preserve" text-anchor="middle" x="231.03" y="-40.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_stream_set_precision</text>
+<title>proc~get_conf_compression_enabled</title>
+<g id="a_proc~~init~~CallsGraph_node8"><a xlink:href="../proc/get_conf_compression_enabled.html" xlink:title="get_conf_compression_enabled">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="376.29,-911.7 197.52,-911.7 197.52,-887.43 376.29,-887.43 376.29,-911.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-895.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_compression_enabled</text>
 </a>
 </g>
 </g>
-<!-- proc~init&#45;&gt;proc~zfp_stream_set_precision -->
+<!-- proc~init&#45;&gt;proc~get_conf_compression_enabled -->
 <g id="proc~~init~~CallsGraph_edge7" class="edge">
-<title>proc~init&#45;&gt;proc~zfp_stream_set_precision</title>
-<path fill="none" stroke="#ff0000" d="M67.91,-209.51C81.46,-183.74 115.27,-124.28 157.02,-86.14 167.21,-76.83 179.8,-68.68 191.65,-62.09"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="193.25,-65.2 200.45,-57.43 189.97,-59.02 193.25,-65.2"/>
+<title>proc~init&#45;&gt;proc~get_conf_compression_enabled</title>
+<path fill="none" stroke="#ff0000" d="M82.81,-681.1C92.05,-717.82 124.22,-825.8 193.77,-878.56 195.12,-879.58 196.51,-880.56 197.93,-881.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.02,-884.43 206.46,-886.23 199.43,-878.31 196.02,-884.43"/>
 </g>
-<!-- proc~zfp_stream_set_rate -->
+<!-- proc~get_conf_datatype_enabled -->
 <g id="proc~~init~~CallsGraph_node9" class="node">
-<title>proc~zfp_stream_set_rate</title>
-<g id="a_proc~~init~~CallsGraph_node9"><a xlink:href="../proc/zfp_stream_set_rate.html" xlink:title="zfp_stream_set_rate">
-<polygon fill="#d9534f" stroke="#d9534f" points="289.66,-213.27 172.39,-213.27 172.39,-189 289.66,-189 289.66,-213.27"/>
-<text xml:space="preserve" text-anchor="middle" x="231.03" y="-197.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_stream_set_rate</text>
+<title>proc~get_conf_datatype_enabled</title>
+<g id="a_proc~~init~~CallsGraph_node9"><a xlink:href="../proc/get_conf_datatype_enabled.html" xlink:title="get_conf_datatype_enabled">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="366.16,-869.7 207.64,-869.7 207.64,-845.43 366.16,-845.43 366.16,-869.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-853.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_datatype_enabled</text>
 </a>
 </g>
 </g>
-<!-- proc~init&#45;&gt;proc~zfp_stream_set_rate -->
+<!-- proc~init&#45;&gt;proc~get_conf_datatype_enabled -->
 <g id="proc~~init~~CallsGraph_edge8" class="edge">
-<title>proc~init&#45;&gt;proc~zfp_stream_set_rate</title>
-<path fill="none" stroke="#ff0000" d="M121.4,-214.67C134.13,-213.09 147.67,-211.4 160.72,-209.77"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="161.04,-213.26 170.53,-208.55 160.17,-206.31 161.04,-213.26"/>
+<title>proc~init&#45;&gt;proc~get_conf_datatype_enabled</title>
+<path fill="none" stroke="#ff0000" d="M84.54,-681.05C96.98,-712.59 134.13,-795.8 193.77,-836.56 195.6,-837.81 197.49,-838.99 199.43,-840.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="197.65,-843.12 208.17,-844.4 200.75,-836.84 197.65,-843.12"/>
 </g>
-<!-- interface~zfp_field_2d -->
+<!-- proc~get_conf_fused_enabled -->
 <g id="proc~~init~~CallsGraph_node10" class="node">
-<title>interface~zfp_field_2d</title>
-<g id="a_proc~~init~~CallsGraph_node10"><a xlink:href="../interface/zfp_field_2d.html" xlink:title="zfp_field_2d">
-<polygon fill="#a7506f" stroke="#a7506f" points="477.06,-360.27 402.54,-360.27 402.54,-336 477.06,-336 477.06,-360.27"/>
-<text xml:space="preserve" text-anchor="middle" x="439.8" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_field_2d</text>
+<title>proc~get_conf_fused_enabled</title>
+<g id="a_proc~~init~~CallsGraph_node10"><a xlink:href="../proc/get_conf_fused_enabled.html" xlink:title="get_conf_fused_enabled">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="357.16,-827.7 216.64,-827.7 216.64,-803.43 357.16,-803.43 357.16,-827.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-811.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_fused_enabled</text>
 </a>
 </g>
 </g>
-<!-- proc~zfp_create_field&#45;&gt;interface~zfp_field_2d -->
+<!-- proc~init&#45;&gt;proc~get_conf_fused_enabled -->
 <g id="proc~~init~~CallsGraph_edge9" class="edge">
-<title>proc~zfp_create_field&#45;&gt;interface~zfp_field_2d</title>
-<path fill="none" stroke="#00ff3f" d="M278.63,-250.74C288.03,-253.81 297.36,-258.11 305.04,-264.13 330.4,-284.06 315.01,-308.09 341.04,-327.13 355.52,-337.73 374.24,-343.19 391.42,-345.94"/>
-<polygon fill="#00ff3f" stroke="#00ff3f" points="390.56,-349.36 400.93,-347.18 391.47,-342.42 390.56,-349.36"/>
+<title>proc~init&#45;&gt;proc~get_conf_fused_enabled</title>
+<path fill="none" stroke="#ff0000" d="M87.26,-680.87C103.23,-706.41 143.65,-765.2 193.77,-794.56 197.56,-796.78 201.57,-798.77 205.71,-800.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="204.2,-803.72 214.79,-804.01 206.69,-797.18 204.2,-803.72"/>
 </g>
-<!-- interface~zfp_field_3d -->
+<!-- proc~get_conf_measure_iters -->
 <g id="proc~~init~~CallsGraph_node11" class="node">
-<title>interface~zfp_field_3d</title>
-<g id="a_proc~~init~~CallsGraph_node11"><a xlink:href="../interface/zfp_field_3d.html" xlink:title="zfp_field_3d">
-<polygon fill="#a7506f" stroke="#a7506f" points="477.06,-318.27 402.54,-318.27 402.54,-294 477.06,-294 477.06,-318.27"/>
-<text xml:space="preserve" text-anchor="middle" x="439.8" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_field_3d</text>
+<title>proc~get_conf_measure_iters</title>
+<g id="a_proc~~init~~CallsGraph_node11"><a xlink:href="../proc/get_conf_measure_iters.html" xlink:title="get_conf_measure_iters">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="355.66,-785.7 218.14,-785.7 218.14,-761.43 355.66,-761.43 355.66,-785.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-769.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_measure_iters</text>
 </a>
 </g>
 </g>
-<!-- proc~zfp_create_field&#45;&gt;interface~zfp_field_3d -->
+<!-- proc~init&#45;&gt;proc~get_conf_measure_iters -->
 <g id="proc~~init~~CallsGraph_edge10" class="edge">
-<title>proc~zfp_create_field&#45;&gt;interface~zfp_field_3d</title>
-<path fill="none" stroke="#00ff3f" d="M278.59,-254.65C287.51,-257.38 296.67,-260.56 305.04,-264.13 322.07,-271.42 323.77,-278.44 341.04,-285.13 356.95,-291.3 375.06,-295.83 391.33,-299.07"/>
-<polygon fill="#00ff3f" stroke="#00ff3f" points="390.29,-302.44 400.77,-300.83 391.58,-295.55 390.29,-302.44"/>
+<title>proc~init&#45;&gt;proc~get_conf_measure_iters</title>
+<path fill="none" stroke="#ff0000" d="M93.07,-681.19C113.15,-699.71 153.35,-734.03 193.77,-752.56 198.05,-754.52 202.52,-756.31 207.1,-757.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="205.88,-761.22 216.48,-760.97 208.04,-754.56 205.88,-761.22"/>
 </g>
-<!-- interface~zfp_field_dimensionality -->
+<!-- proc~get_conf_measure_warmup_iters -->
 <g id="proc~~init~~CallsGraph_node12" class="node">
-<title>interface~zfp_field_dimensionality</title>
-<g id="a_proc~~init~~CallsGraph_node12"><a xlink:href="../interface/zfp_field_dimensionality.html" xlink:title="zfp_field_dimensionality">
-<polygon fill="#a7506f" stroke="#a7506f" points="509.31,-192.27 370.29,-192.27 370.29,-168 509.31,-168 509.31,-192.27"/>
-<text xml:space="preserve" text-anchor="middle" x="439.8" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_field_dimensionality</text>
+<title>proc~get_conf_measure_warmup_iters</title>
+<g id="a_proc~~init~~CallsGraph_node12"><a xlink:href="../proc/get_conf_measure_warmup_iters.html" xlink:title="get_conf_measure_warmup_iters">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="380.04,-743.7 193.77,-743.7 193.77,-719.43 380.04,-719.43 380.04,-743.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-727.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_measure_warmup_iters</text>
 </a>
 </g>
 </g>
-<!-- proc~zfp_field_set_stride&#45;&gt;interface~zfp_field_dimensionality -->
+<!-- proc~init&#45;&gt;proc~get_conf_measure_warmup_iters -->
 <g id="proc~~init~~CallsGraph_edge11" class="edge">
-<title>proc~zfp_field_set_stride&#45;&gt;interface~zfp_field_dimensionality</title>
-<path fill="none" stroke="#00ffff" d="M287.44,-164.76C309.33,-166.99 334.91,-169.58 358.75,-172"/>
-<polygon fill="#00ffff" stroke="#00ffff" points="358.11,-175.46 368.42,-172.99 358.82,-168.49 358.11,-175.46"/>
+<title>proc~init&#45;&gt;proc~get_conf_measure_warmup_iters</title>
+<path fill="none" stroke="#ff0000" d="M110.46,-681.06C133.18,-690.05 165.08,-702.04 193.77,-710.56 200.48,-712.55 207.51,-714.46 214.57,-716.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="213.63,-719.64 224.17,-718.64 215.31,-712.84 213.63,-719.64"/>
 </g>
-<!-- interface~zfp_field_set_stride_2d -->
+<!-- proc~get_conf_mpi_enabled -->
 <g id="proc~~init~~CallsGraph_node13" class="node">
-<title>interface~zfp_field_set_stride_2d</title>
-<g id="a_proc~~init~~CallsGraph_node13"><a xlink:href="../interface/zfp_field_set_stride_2d.html" xlink:title="zfp_field_set_stride_2d">
-<polygon fill="#a7506f" stroke="#a7506f" points="505.18,-150.27 374.41,-150.27 374.41,-126 505.18,-126 505.18,-150.27"/>
-<text xml:space="preserve" text-anchor="middle" x="439.8" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_field_set_stride_2d</text>
+<title>proc~get_conf_mpi_enabled</title>
+<g id="a_proc~~init~~CallsGraph_node13"><a xlink:href="../proc/get_conf_mpi_enabled.html" xlink:title="get_conf_mpi_enabled">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="352.66,-701.7 221.14,-701.7 221.14,-677.43 352.66,-677.43 352.66,-701.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-685.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_mpi_enabled</text>
 </a>
 </g>
 </g>
-<!-- proc~zfp_field_set_stride&#45;&gt;interface~zfp_field_set_stride_2d -->
+<!-- proc~init&#45;&gt;proc~get_conf_mpi_enabled -->
 <g id="proc~~init~~CallsGraph_edge12" class="edge">
-<title>proc~zfp_field_set_stride&#45;&gt;interface~zfp_field_set_stride_2d</title>
-<path fill="none" stroke="#00ffff" d="M287.44,-153.51C310.57,-151.16 337.82,-148.39 362.78,-145.86"/>
-<polygon fill="#00ffff" stroke="#00ffff" points="362.96,-149.36 372.56,-144.86 362.26,-142.39 362.96,-149.36"/>
+<title>proc~init&#45;&gt;proc~get_conf_mpi_enabled</title>
+<path fill="none" stroke="#ff0000" d="M158.07,-676.53C174.9,-678.25 192.67,-680.06 209.44,-681.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="209.05,-685.24 219.36,-682.78 209.76,-678.28 209.05,-685.24"/>
 </g>
-<!-- interface~zfp_field_set_stride_3d -->
+<!-- proc~get_conf_nccl_enabled -->
 <g id="proc~~init~~CallsGraph_node14" class="node">
-<title>interface~zfp_field_set_stride_3d</title>
-<g id="a_proc~~init~~CallsGraph_node14"><a xlink:href="../interface/zfp_field_set_stride_3d.html" xlink:title="zfp_field_set_stride_3d">
-<polygon fill="#a7506f" stroke="#a7506f" points="505.18,-108.27 374.41,-108.27 374.41,-84 505.18,-84 505.18,-108.27"/>
-<text xml:space="preserve" text-anchor="middle" x="439.8" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_field_set_stride_3d</text>
+<title>proc~get_conf_nccl_enabled</title>
+<g id="a_proc~~init~~CallsGraph_node14"><a xlink:href="../proc/get_conf_nccl_enabled.html" xlink:title="get_conf_nccl_enabled">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="353.41,-659.7 220.39,-659.7 220.39,-635.43 353.41,-635.43 353.41,-659.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-643.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_nccl_enabled</text>
 </a>
 </g>
 </g>
-<!-- proc~zfp_field_set_stride&#45;&gt;interface~zfp_field_set_stride_3d -->
+<!-- proc~init&#45;&gt;proc~get_conf_nccl_enabled -->
 <g id="proc~~init~~CallsGraph_edge13" class="edge">
-<title>proc~zfp_field_set_stride&#45;&gt;interface~zfp_field_set_stride_3d</title>
-<path fill="none" stroke="#00ffff" d="M260.75,-146.65C282.49,-137.55 313.25,-125.42 341.04,-117.14 348.14,-115.02 355.58,-113.03 363.07,-111.17"/>
-<polygon fill="#00ffff" stroke="#00ffff" points="363.63,-114.64 372.55,-108.91 362.01,-107.83 363.63,-114.64"/>
+<title>proc~init&#45;&gt;proc~get_conf_nccl_enabled</title>
+<path fill="none" stroke="#ff0000" d="M158.07,-660.59C174.71,-658.89 192.28,-657.1 208.89,-655.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="209.1,-658.91 218.7,-654.41 208.39,-651.94 209.1,-658.91"/>
 </g>
-<!-- interface~zfp_stream_set_accuracy_interface -->
-<g id="proc~~init~~CallsGraph_node16" class="node">
-<title>interface~zfp_stream_set_accuracy_interface</title>
-<g id="a_proc~~init~~CallsGraph_node16"><a xlink:href="../interface/zfp_stream_set_accuracy_interface.html" xlink:title="zfp_stream_set_accuracy_interface">
-<polygon fill="#a7506f" stroke="#a7506f" points="538.56,-66.27 341.04,-66.27 341.04,-42 538.56,-42 538.56,-66.27"/>
-<text xml:space="preserve" text-anchor="middle" x="439.8" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_stream_set_accuracy_interface</text>
-</a>
-</g>
-</g>
-<!-- proc~zfp_stream_set_accuracy&#45;&gt;interface~zfp_stream_set_accuracy_interface -->
-<g id="proc~~init~~CallsGraph_edge14" class="edge">
-<title>proc~zfp_stream_set_accuracy&#45;&gt;interface~zfp_stream_set_accuracy_interface</title>
-<path fill="none" stroke="#003fff" d="M272.21,-94.57C292.71,-88.35 318.1,-80.96 341.04,-75.14 349.05,-73.1 357.47,-71.1 365.86,-69.18"/>
-<polygon fill="#003fff" stroke="#003fff" points="366.37,-72.65 375.36,-67.05 364.84,-65.82 366.37,-72.65"/>
-</g>
-<!-- interface~zfp_stream_set_precision_interface -->
-<g id="proc~~init~~CallsGraph_node17" class="node">
-<title>interface~zfp_stream_set_precision_interface</title>
-<g id="a_proc~~init~~CallsGraph_node17"><a xlink:href="../interface/zfp_stream_set_precision_interface.html" xlink:title="zfp_stream_set_precision_interface">
-<polygon fill="#a7506f" stroke="#a7506f" points="538.18,-24.27 341.41,-24.27 341.41,0 538.18,0 538.18,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="439.8" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_stream_set_precision_interface</text>
-</a>
-</g>
-</g>
-<!-- proc~zfp_stream_set_precision&#45;&gt;interface~zfp_stream_set_precision_interface -->
-<g id="proc~~init~~CallsGraph_edge15" class="edge">
-<title>proc~zfp_stream_set_precision&#45;&gt;interface~zfp_stream_set_precision_interface</title>
-<path fill="none" stroke="#7f00ff" d="M303.19,-33.12C317.06,-30.98 331.79,-28.7 346.23,-26.46"/>
-<polygon fill="#7f00ff" stroke="#7f00ff" points="346.36,-29.98 355.71,-24.99 345.29,-23.06 346.36,-29.98"/>
-</g>
-<!-- proc~zfp_stream_set_rate&#45;&gt;interface~zfp_field_dimensionality -->
-<g id="proc~~init~~CallsGraph_edge16" class="edge">
-<title>proc~zfp_stream_set_rate&#45;&gt;interface~zfp_field_dimensionality</title>
-<path fill="none" stroke="#ff00bf" d="M289.9,-195.26C311.16,-193.1 335.63,-190.61 358.5,-188.29"/>
-<polygon fill="#ff00bf" stroke="#ff00bf" points="358.84,-191.77 368.43,-187.28 358.13,-184.81 358.84,-191.77"/>
-</g>
-<!-- interface~zfp_field_type -->
+<!-- proc~get_conf_nvshmem_enabled -->
 <g id="proc~~init~~CallsGraph_node15" class="node">
-<title>interface~zfp_field_type</title>
-<g id="a_proc~~init~~CallsGraph_node15"><a xlink:href="../interface/zfp_field_type.html" xlink:title="zfp_field_type">
-<polygon fill="#a7506f" stroke="#a7506f" points="481.93,-276.27 397.66,-276.27 397.66,-252 481.93,-252 481.93,-276.27"/>
-<text xml:space="preserve" text-anchor="middle" x="439.8" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_field_type</text>
+<title>proc~get_conf_nvshmem_enabled</title>
+<g id="a_proc~~init~~CallsGraph_node15"><a xlink:href="../proc/get_conf_nvshmem_enabled.html" xlink:title="get_conf_nvshmem_enabled">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="368.79,-617.7 205.02,-617.7 205.02,-593.43 368.79,-593.43 368.79,-617.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-601.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_nvshmem_enabled</text>
 </a>
 </g>
 </g>
-<!-- proc~zfp_stream_set_rate&#45;&gt;interface~zfp_field_type -->
-<g id="proc~~init~~CallsGraph_edge17" class="edge">
-<title>proc~zfp_stream_set_rate&#45;&gt;interface~zfp_field_type</title>
-<path fill="none" stroke="#ff00bf" d="M282.09,-213.74C289.89,-216.22 297.76,-219.02 305.04,-222.13 322.07,-229.42 323.77,-236.44 341.04,-243.13 355.36,-248.69 371.45,-252.91 386.39,-256.06"/>
-<polygon fill="#ff00bf" stroke="#ff00bf" points="385.56,-259.46 396.05,-257.97 386.91,-252.59 385.56,-259.46"/>
+<!-- proc~init&#45;&gt;proc~get_conf_nvshmem_enabled -->
+<g id="proc~~init~~CallsGraph_edge14" class="edge">
+<title>proc~init&#45;&gt;proc~get_conf_nvshmem_enabled</title>
+<path fill="none" stroke="#ff0000" d="M110.46,-656.06C133.18,-647.07 165.08,-635.08 193.77,-626.56 200.48,-624.57 207.51,-622.66 214.57,-620.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="215.31,-624.28 224.17,-618.48 213.63,-617.48 215.31,-624.28"/>
 </g>
-<!-- interface~zfp_stream_set_rate_interface -->
+<!-- proc~get_conf_pipelined_enabled -->
+<g id="proc~~init~~CallsGraph_node16" class="node">
+<title>proc~get_conf_pipelined_enabled</title>
+<g id="a_proc~~init~~CallsGraph_node16"><a xlink:href="../proc/get_conf_pipelined_enabled.html" xlink:title="get_conf_pipelined_enabled">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="367.29,-575.7 206.52,-575.7 206.52,-551.43 367.29,-551.43 367.29,-575.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-559.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_pipelined_enabled</text>
+</a>
+</g>
+</g>
+<!-- proc~init&#45;&gt;proc~get_conf_pipelined_enabled -->
+<g id="proc~~init~~CallsGraph_edge15" class="edge">
+<title>proc~init&#45;&gt;proc~get_conf_pipelined_enabled</title>
+<path fill="none" stroke="#ff0000" d="M93.07,-655.93C113.15,-637.41 153.35,-603.09 193.77,-584.56 197.57,-582.82 201.53,-581.21 205.58,-579.74"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="206.63,-583.08 215.01,-576.6 204.42,-576.43 206.63,-583.08"/>
+</g>
+<!-- proc~get_conf_rma_enabled -->
+<g id="proc~~init~~CallsGraph_node17" class="node">
+<title>proc~get_conf_rma_enabled</title>
+<g id="a_proc~~init~~CallsGraph_node17"><a xlink:href="../proc/get_conf_rma_enabled.html" xlink:title="get_conf_rma_enabled">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="353.41,-533.7 220.39,-533.7 220.39,-509.43 353.41,-509.43 353.41,-533.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-517.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_rma_enabled</text>
+</a>
+</g>
+</g>
+<!-- proc~init&#45;&gt;proc~get_conf_rma_enabled -->
+<g id="proc~~init~~CallsGraph_edge16" class="edge">
+<title>proc~init&#45;&gt;proc~get_conf_rma_enabled</title>
+<path fill="none" stroke="#ff0000" d="M87.26,-656.25C103.23,-630.71 143.65,-571.92 193.77,-542.56 198.69,-539.68 203.97,-537.19 209.42,-535.05"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="210.35,-538.43 218.64,-531.83 208.04,-531.82 210.35,-538.43"/>
+</g>
+<!-- proc~get_conf_stream -->
 <g id="proc~~init~~CallsGraph_node18" class="node">
-<title>interface~zfp_stream_set_rate_interface</title>
-<g id="a_proc~~init~~CallsGraph_node18"><a xlink:href="../interface/zfp_stream_set_rate_interface.html" xlink:title="zfp_stream_set_rate_interface">
-<polygon fill="#a7506f" stroke="#a7506f" points="525.06,-234.27 354.54,-234.27 354.54,-210 525.06,-210 525.06,-234.27"/>
-<text xml:space="preserve" text-anchor="middle" x="439.8" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfp_stream_set_rate_interface</text>
+<title>proc~get_conf_stream</title>
+<g id="a_proc~~init~~CallsGraph_node18"><a xlink:href="../proc/get_conf_stream.html" xlink:title="get_conf_stream">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="777.7,-325.7 678.43,-325.7 678.43,-301.43 777.7,-301.43 777.7,-325.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-309.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_conf_stream</text>
 </a>
 </g>
 </g>
-<!-- proc~zfp_stream_set_rate&#45;&gt;interface~zfp_stream_set_rate_interface -->
+<!-- proc~init&#45;&gt;proc~get_conf_stream -->
+<g id="proc~~init~~CallsGraph_edge17" class="edge">
+<title>proc~init&#45;&gt;proc~get_conf_stream</title>
+<path fill="none" stroke="#ff0000" d="M81.65,-656.11C90.44,-595.98 131.61,-336.76 193.77,-290.56 267.07,-236.09 543.62,-279.13 667,-301.82"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="666.14,-305.22 676.61,-303.6 667.42,-298.33 666.14,-305.22"/>
+</g>
+<!-- proc~is_backend_compressed -->
+<g id="proc~~init~~CallsGraph_node19" class="node">
+<title>proc~is_backend_compressed</title>
+<g id="a_proc~~init~~CallsGraph_node19"><a xlink:href="../proc/is_backend_compressed.html" xlink:title="is_backend_compressed">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="357.16,-449.7 216.64,-449.7 216.64,-425.43 357.16,-425.43 357.16,-449.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-433.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_backend_compressed</text>
+</a>
+</g>
+</g>
+<!-- proc~init&#45;&gt;proc~is_backend_compressed -->
 <g id="proc~~init~~CallsGraph_edge18" class="edge">
-<title>proc~zfp_stream_set_rate&#45;&gt;interface~zfp_stream_set_rate_interface</title>
-<path fill="none" stroke="#ff00bf" d="M289.9,-207.01C306.42,-208.69 324.88,-210.57 343.03,-212.41"/>
-<polygon fill="#ff00bf" stroke="#ff00bf" points="342.46,-215.87 352.76,-213.4 343.17,-208.9 342.46,-215.87"/>
+<title>proc~init&#45;&gt;proc~is_backend_compressed</title>
+<path fill="none" stroke="#ff0000" d="M82.81,-656.02C92.05,-619.3 124.22,-511.33 193.77,-458.56 197.59,-455.66 201.75,-453.15 206.1,-450.97"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="207.37,-454.24 215.19,-447.09 204.62,-447.8 207.37,-454.24"/>
+</g>
+<!-- proc~is_backend_mpi -->
+<g id="proc~~init~~CallsGraph_node20" class="node">
+<title>proc~is_backend_mpi</title>
+<g id="a_proc~~init~~CallsGraph_node20"><a xlink:href="../proc/is_backend_mpi.html" xlink:title="is_backend_mpi">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="335.04,-407.7 238.77,-407.7 238.77,-383.43 335.04,-383.43 335.04,-407.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-391.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_backend_mpi</text>
+</a>
+</g>
+</g>
+<!-- proc~init&#45;&gt;proc~is_backend_mpi -->
+<g id="proc~~init~~CallsGraph_edge19" class="edge">
+<title>proc~init&#45;&gt;proc~is_backend_mpi</title>
+<path fill="none" stroke="#ff0000" d="M81.61,-655.98C87.96,-614.61 114.03,-481.73 193.77,-416.56 203.4,-408.69 215.4,-403.64 227.53,-400.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="228.15,-403.88 237.16,-398.3 226.64,-397.04 228.15,-403.88"/>
+</g>
+<!-- proc~is_backend_nccl -->
+<g id="proc~~init~~CallsGraph_node21" class="node">
+<title>proc~is_backend_nccl</title>
+<g id="a_proc~~init~~CallsGraph_node21"><a xlink:href="../proc/is_backend_nccl.html" xlink:title="is_backend_nccl">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="335.79,-365.7 238.02,-365.7 238.02,-341.43 335.79,-341.43 335.79,-365.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-349.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_backend_nccl</text>
+</a>
+</g>
+</g>
+<!-- proc~init&#45;&gt;proc~is_backend_nccl -->
+<g id="proc~~init~~CallsGraph_edge20" class="edge">
+<title>proc~init&#45;&gt;proc~is_backend_nccl</title>
+<path fill="none" stroke="#ff0000" d="M80.7,-656.21C84.38,-610.92 103.48,-452.58 193.77,-374.56 203.08,-366.51 214.85,-361.38 226.84,-358.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="227.37,-361.61 236.36,-356 225.84,-354.78 227.37,-361.61"/>
+</g>
+<!-- proc~is_backend_nvshmem -->
+<g id="proc~~init~~CallsGraph_node22" class="node">
+<title>proc~is_backend_nvshmem</title>
+<g id="a_proc~~init~~CallsGraph_node22"><a xlink:href="../proc/is_backend_nvshmem.html" xlink:title="is_backend_nvshmem">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="351.16,-323.7 222.64,-323.7 222.64,-299.43 351.16,-299.43 351.16,-323.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-307.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_backend_nvshmem</text>
+</a>
+</g>
+</g>
+<!-- proc~init&#45;&gt;proc~is_backend_nvshmem -->
+<g id="proc~~init~~CallsGraph_edge21" class="edge">
+<title>proc~init&#45;&gt;proc~is_backend_nvshmem</title>
+<path fill="none" stroke="#ff0000" d="M80.03,-656.22C81.31,-607.07 92.93,-423.54 193.77,-332.56 199.05,-327.8 205.17,-324.05 211.71,-321.1"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="212.74,-324.46 220.85,-317.64 210.26,-317.91 212.74,-324.46"/>
+</g>
+<!-- proc~load_cuda -->
+<g id="proc~~init~~CallsGraph_node23" class="node">
+<title>proc~load_cuda</title>
+<g id="a_proc~~init~~CallsGraph_node23"><a xlink:href="../proc/load_cuda.html" xlink:title="load_cuda">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="320.04,-243.7 253.77,-243.7 253.77,-219.43 320.04,-219.43 320.04,-243.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-227.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">load_cuda</text>
+</a>
+</g>
+</g>
+<!-- proc~init&#45;&gt;proc~load_cuda -->
+<g id="proc~~init~~CallsGraph_edge22" class="edge">
+<title>proc~init&#45;&gt;proc~load_cuda</title>
+<path fill="none" stroke="#ff0000" d="M81.66,-656.23C90.79,-594.21 134.49,-317.13 193.77,-257.56 206.56,-244.71 225.18,-238.09 242.35,-234.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="242.53,-238.24 251.84,-233.19 241.41,-231.33 242.53,-238.24"/>
+</g>
+<!-- proc~load_nvrtc -->
+<g id="proc~~init~~CallsGraph_node24" class="node">
+<title>proc~load_nvrtc</title>
+<g id="a_proc~~init~~CallsGraph_node24"><a xlink:href="../proc/load_nvrtc.html" xlink:title="load_nvrtc">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="320.41,-201.7 253.39,-201.7 253.39,-177.43 320.41,-177.43 320.41,-201.7"/>
+<text xml:space="preserve" text-anchor="middle" x="286.9" y="-185.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">load_nvrtc</text>
+</a>
+</g>
+</g>
+<!-- proc~init&#45;&gt;proc~load_nvrtc -->
+<g id="proc~~init~~CallsGraph_edge23" class="edge">
+<title>proc~init&#45;&gt;proc~load_nvrtc</title>
+<path fill="none" stroke="#ff0000" d="M81.23,-656.11C88.68,-589.53 126.93,-276.1 193.77,-210.56 206.55,-198.03 225.17,-192.36 242.33,-189.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="242.23,-193.52 251.82,-189.02 241.52,-186.56 242.23,-193.52"/>
+</g>
+<!-- proc~write_message -->
+<g id="proc~~init~~CallsGraph_node25" class="node">
+<title>proc~write_message</title>
+<g id="a_proc~~init~~CallsGraph_node25"><a xlink:href="../proc/write_message.html" xlink:title="write_message">
+<polygon fill="#d9534f" stroke="#d9534f" points="1132.62,-590.7 1041.6,-590.7 1041.6,-566.43 1132.62,-566.43 1132.62,-590.7"/>
+<text xml:space="preserve" text-anchor="middle" x="1087.11" y="-574.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">write_message</text>
+</a>
+</g>
+</g>
+<!-- proc~init&#45;&gt;proc~write_message -->
+<g id="proc~~init~~CallsGraph_edge24" class="edge">
+<title>proc~init&#45;&gt;proc~write_message</title>
+<path fill="none" stroke="#ff0000" d="M81.11,-680.88C87.93,-746.72 123.44,-1056.33 193.77,-1114.56 298.14,-1200.98 362.55,-1133.56 498.05,-1133.56 498.05,-1133.56 498.05,-1133.56 729.07,-1133.56 985.59,-1133.56 1066.51,-709.02 1082.78,-602.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1086.23,-603.1 1084.23,-592.69 1079.31,-602.08 1086.23,-603.1"/>
+</g>
+<!-- proc~is_same_int_array -->
+<g id="proc~~init~~CallsGraph_node38" class="node">
+<title>proc~is_same_int_array</title>
+<g id="a_proc~~init~~CallsGraph_node38"><a xlink:href="../proc/is_same_int_array.html" xlink:title="is_same_int_array">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="781.45,-851.7 674.68,-851.7 674.68,-827.43 781.45,-827.43 781.45,-851.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-835.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_same_int_array</text>
+</a>
+</g>
+</g>
+<!-- interface~is_same_value&#45;&gt;proc~is_same_int_array -->
+<g id="proc~~init~~CallsGraph_edge25" class="edge">
+<title>interface~is_same_value&#45;&gt;proc~is_same_int_array</title>
+<path fill="none" stroke="#ff7f00" stroke-dasharray="5,2" d="M543.82,-805.66C577.71,-811.93 625.15,-820.7 663.26,-827.76"/>
+<polygon fill="#ff7f00" stroke="#ff7f00" points="662.3,-831.14 672.77,-829.51 663.57,-824.25 662.3,-831.14"/>
+</g>
+<!-- proc~is_same_scalar -->
+<g id="proc~~init~~CallsGraph_node39" class="node">
+<title>proc~is_same_scalar</title>
+<g id="a_proc~~init~~CallsGraph_node39"><a xlink:href="../proc/is_same_scalar.html" xlink:title="is_same_scalar">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="773.95,-767.7 682.18,-767.7 682.18,-743.43 773.95,-743.43 773.95,-767.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-751.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_same_scalar</text>
+</a>
+</g>
+</g>
+<!-- interface~is_same_value&#45;&gt;proc~is_same_scalar -->
+<g id="proc~~init~~CallsGraph_edge26" class="edge">
+<title>interface~is_same_value&#45;&gt;proc~is_same_scalar</title>
+<path fill="none" stroke="#ff7f00" stroke-dasharray="5,2" d="M543.82,-789.46C579.94,-782.78 631.44,-773.25 670.65,-766"/>
+<polygon fill="#ff7f00" stroke="#ff7f00" points="671.19,-769.46 680.39,-764.2 669.92,-762.57 671.19,-769.46"/>
+</g>
+<!-- proc~create_compressor&#45;&gt;destroy -->
+<g id="proc~~init~~CallsGraph_edge27" class="edge">
+<title>proc~create_compressor&#45;&gt;destroy</title>
+<path fill="none" stroke="#ffff00" d="M343.62,-480.92C357.39,-484.02 370.81,-489.89 380.04,-500.56 446.23,-577.12 361.48,-869.32 416.04,-954.56 426.36,-970.69 444.45,-981.7 461.01,-988.89"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="459.58,-992.09 470.17,-992.52 462.16,-985.58 459.58,-992.09"/>
+</g>
+<!-- proc~create_compressor&#45;&gt;interface~is_same_value -->
+<g id="proc~~init~~CallsGraph_edge29" class="edge">
+<title>proc~create_compressor&#45;&gt;interface~is_same_value</title>
+<path fill="none" stroke="#ffff00" d="M343.37,-481.71C356.96,-484.83 370.37,-490.52 380.04,-500.56 439.96,-562.79 380.63,-612.77 416.04,-691.56 431,-724.84 458.4,-757.12 477.39,-777.14"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="474.67,-779.36 484.14,-784.1 479.69,-774.48 474.67,-779.36"/>
+</g>
+<!-- proc~create_compressor&#45;&gt;mpi_allreduce -->
+<g id="proc~~init~~CallsGraph_edge31" class="edge">
+<title>proc~create_compressor&#45;&gt;mpi_allreduce</title>
+<path fill="none" stroke="#ffff00" d="M343.39,-481.13C357.15,-484.22 370.63,-490.04 380.04,-500.56 474.86,-606.58 320.21,-713.45 416.04,-818.56 534.13,-948.09 770.43,-916.91 876.51,-894.64"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="877.06,-898.11 886.09,-892.57 875.58,-891.26 877.06,-898.11"/>
+</g>
+<!-- proc~create_compressor&#45;&gt;proc~dtfft_get_error_string -->
+<g id="proc~~init~~CallsGraph_edge35" class="edge">
+<title>proc~create_compressor&#45;&gt;proc~dtfft_get_error_string</title>
+<path fill="none" stroke="#ffff00" d="M343.54,-481C357.3,-484.09 370.75,-489.94 380.04,-500.56 437.94,-566.72 365.74,-822.45 416.04,-894.56 422.33,-903.58 431.29,-910.58 440.98,-915.99"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="439.4,-919.12 449.92,-920.41 442.5,-912.84 439.4,-919.12"/>
+</g>
+<!-- proc~create_compressor&#45;&gt;proc~write_message -->
+<g id="proc~~init~~CallsGraph_edge36" class="edge">
+<title>proc~create_compressor&#45;&gt;proc~write_message</title>
+<path fill="none" stroke="#ffff00" d="M343.56,-483.36C356.69,-486.52 369.81,-491.82 380.04,-500.56 412.79,-528.55 383.75,-562.04 416.04,-590.56 485.62,-652.01 526,-631.69 618.06,-643.56 715.04,-656.07 741.1,-656.06 838.08,-643.56 909.7,-634.33 990.16,-610.7 1039.49,-594.62"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="1040.29,-598.04 1048.69,-591.59 1038.1,-591.39 1040.29,-598.04"/>
+</g>
+<!-- get_supported_modes -->
+<g id="proc~~init~~CallsGraph_node27" class="node">
+<title>get_supported_modes</title>
+<polygon fill="#777777" stroke="#777777" points="792.7,-451.7 663.43,-451.7 663.43,-427.43 792.7,-427.43 792.7,-451.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-435.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_supported_modes</text>
+</g>
+<!-- proc~create_compressor&#45;&gt;get_supported_modes -->
+<g id="proc~~init~~CallsGraph_edge28" class="edge">
+<title>proc~create_compressor&#45;&gt;get_supported_modes</title>
+<path fill="none" stroke="#ffff00" d="M343.59,-477.28C402.82,-474.55 499.22,-469.22 582.06,-460.56 604.79,-458.18 629.42,-454.89 651.82,-451.62"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="652.09,-455.11 661.46,-450.18 651.06,-448.19 652.09,-455.11"/>
+</g>
+<!-- mpi_abort -->
+<g id="proc~~init~~CallsGraph_node29" class="node">
+<title>mpi_abort</title>
+<polygon fill="#777777" stroke="#777777" points="963.97,-571.7 898.45,-571.7 898.45,-547.43 963.97,-547.43 963.97,-571.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-555.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_abort</text>
+</g>
+<!-- proc~create_compressor&#45;&gt;mpi_abort -->
+<g id="proc~~init~~CallsGraph_edge30" class="edge">
+<title>proc~create_compressor&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#ffff00" d="M343.59,-486.5C356.14,-489.6 369.01,-494.08 380.04,-500.56 400.66,-512.67 396.4,-526.91 416.04,-540.56 495.33,-595.69 523.2,-602.46 618.06,-620.56 714.11,-638.89 744.44,-648.75 838.08,-620.56 864.83,-612.51 890.96,-593.88 908.52,-579.31"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="910.42,-582.29 915.73,-573.13 905.86,-576.98 910.42,-582.29"/>
+</g>
+<!-- proc~allocate_compressor -->
+<g id="proc~~init~~CallsGraph_node32" class="node">
+<title>proc~allocate_compressor</title>
+<g id="a_proc~~init~~CallsGraph_node32"><a xlink:href="../proc/allocate_compressor.html" xlink:title="allocate_compressor">
+<polygon fill="#d9534f" stroke="#d9534f" points="559.93,-451.7 438.16,-451.7 438.16,-427.43 559.93,-427.43 559.93,-451.7"/>
+<text xml:space="preserve" text-anchor="middle" x="499.05" y="-435.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">allocate_compressor</text>
+</a>
+</g>
+</g>
+<!-- proc~create_compressor&#45;&gt;proc~allocate_compressor -->
+<g id="proc~~init~~CallsGraph_edge32" class="edge">
+<title>proc~create_compressor&#45;&gt;proc~allocate_compressor</title>
+<path fill="none" stroke="#ffff00" d="M343.67,-468.95C369.21,-464.08 399.78,-458.27 426.95,-453.09"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="427.31,-456.59 436.48,-451.28 426,-449.71 427.31,-456.59"/>
+</g>
+<!-- proc~check_compression_config -->
+<g id="proc~~init~~CallsGraph_node33" class="node">
+<title>proc~check_compression_config</title>
+<g id="a_proc~~init~~CallsGraph_node33"><a xlink:href="../proc/check_compression_config.html" xlink:title="check_compression_config">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="576.06,-409.7 422.04,-409.7 422.04,-385.43 576.06,-385.43 576.06,-409.7"/>
+<text xml:space="preserve" text-anchor="middle" x="499.05" y="-393.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">check_compression_config</text>
+</a>
+</g>
+</g>
+<!-- proc~create_compressor&#45;&gt;proc~check_compression_config -->
+<g id="proc~~init~~CallsGraph_edge33" class="edge">
+<title>proc~create_compressor&#45;&gt;proc~check_compression_config</title>
+<path fill="none" stroke="#ffff00" d="M343.59,-472.62C356.14,-469.52 369.01,-465.04 380.04,-458.56 400.66,-446.45 395.58,-430.95 416.04,-418.56 418.32,-417.18 420.69,-415.89 423.12,-414.68"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="424.28,-418 432.05,-410.79 421.48,-411.58 424.28,-418"/>
+</g>
+<!-- proc~create~9 -->
+<g id="proc~~init~~CallsGraph_node34" class="node">
+<title>proc~create~9</title>
+<g id="a_proc~~init~~CallsGraph_node34"><a xlink:href="../proc/create~9.html" xlink:title="abstract_compressor%create">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="582.06,-531.7 416.04,-531.7 416.04,-507.43 582.06,-507.43 582.06,-531.7"/>
+<text xml:space="preserve" text-anchor="middle" x="499.05" y="-515.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">abstract_compressor%create</text>
+</a>
+</g>
+</g>
+<!-- proc~create_compressor&#45;&gt;proc~create~9 -->
+<g id="proc~~init~~CallsGraph_edge34" class="edge">
+<title>proc~create_compressor&#45;&gt;proc~create~9</title>
+<path fill="none" stroke="#ffff00" d="M343.67,-490.17C367.29,-494.67 395.21,-499.99 420.76,-504.85"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="419.97,-508.26 430.45,-506.69 421.28,-501.38 419.97,-508.26"/>
+</g>
+<!-- fname -->
+<g id="proc~~init~~CallsGraph_node26" class="node">
+<title>fname</title>
+<polygon fill="#777777" stroke="#777777" points="958.21,-451.7 904.21,-451.7 904.21,-427.43 958.21,-427.43 958.21,-451.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-435.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fname</text>
+</g>
+<!-- proc~get_conf_stream&#45;&gt;fname -->
+<g id="proc~~init~~CallsGraph_edge37" class="edge">
+<title>proc~get_conf_stream&#45;&gt;fname</title>
+<path fill="none" stroke="#0000ff" d="M778.06,-313.19C798.51,-315.36 821.34,-321.08 838.08,-334.56 869.71,-360.04 844.69,-390.52 874.08,-418.56 879.42,-423.65 886.1,-427.53 892.98,-430.48"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="891.76,-433.77 902.35,-433.88 894.14,-427.18 891.76,-433.77"/>
+</g>
+<!-- interface~cudastreamcreate -->
+<g id="proc~~init~~CallsGraph_node28" class="node">
+<title>interface~cudastreamcreate</title>
+<g id="a_proc~~init~~CallsGraph_node28"><a xlink:href="../interface/cudastreamcreate.html" xlink:title="cudaStreamCreate">
+<polygon fill="#a7506f" stroke="#a7506f" points="986.85,-409.7 875.58,-409.7 875.58,-385.43 986.85,-385.43 986.85,-409.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-393.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cudaStreamCreate</text>
+</a>
+</g>
+</g>
+<!-- proc~get_conf_stream&#45;&gt;interface~cudastreamcreate -->
+<g id="proc~~init~~CallsGraph_edge38" class="edge">
+<title>proc~get_conf_stream&#45;&gt;interface~cudastreamcreate</title>
+<path fill="none" stroke="#0000ff" d="M778.15,-316.63C797.7,-319.45 819.85,-324.72 838.08,-334.56 858.27,-345.45 855.36,-358.3 874.08,-371.56 878.4,-374.62 883.14,-377.47 887.97,-380.07"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="886.06,-383.02 896.57,-384.37 889.19,-376.76 886.06,-383.02"/>
+</g>
+<!-- proc~get_conf_stream&#45;&gt;mpi_abort -->
+<g id="proc~~init~~CallsGraph_edge39" class="edge">
+<title>proc~get_conf_stream&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#0000ff" d="M778.08,-312.13C798.9,-314.04 822.02,-319.85 838.08,-334.56 881.03,-373.89 851.56,-406.85 874.08,-460.56 885.67,-488.21 903.24,-517.86 915.63,-537.43"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="912.57,-539.14 920.93,-545.66 918.46,-535.35 912.57,-539.14"/>
+</g>
+<!-- proc~cudageterrorstring -->
+<g id="proc~~init~~CallsGraph_node35" class="node">
+<title>proc~cudageterrorstring</title>
+<g id="a_proc~~init~~CallsGraph_node35"><a xlink:href="../proc/cudageterrorstring.html" xlink:title="cudaGetErrorString">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="988.35,-329.7 874.08,-329.7 874.08,-305.43 988.35,-305.43 988.35,-329.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-313.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cudaGetErrorString</text>
+</a>
+</g>
+</g>
+<!-- proc~get_conf_stream&#45;&gt;proc~cudageterrorstring -->
+<g id="proc~~init~~CallsGraph_edge40" class="edge">
+<title>proc~get_conf_stream&#45;&gt;proc~cudageterrorstring</title>
+<path fill="none" stroke="#0000ff" d="M778.02,-314.53C803.47,-315.04 834.97,-315.67 862.7,-316.22"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="862.34,-319.71 872.4,-316.41 862.48,-312.71 862.34,-319.71"/>
+</g>
+<!-- proc~destroy_strings -->
+<g id="proc~~init~~CallsGraph_node36" class="node">
+<title>proc~destroy_strings</title>
+<g id="a_proc~~init~~CallsGraph_node36"><a xlink:href="../proc/destroy_strings.html" xlink:title="destroy_strings">
+<polygon fill="#d9534f" stroke="#d9534f" points="544.56,-243.7 453.54,-243.7 453.54,-219.43 544.56,-219.43 544.56,-243.7"/>
+<text xml:space="preserve" text-anchor="middle" x="499.05" y="-227.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">destroy_strings</text>
+</a>
+</g>
+</g>
+<!-- proc~load_cuda&#45;&gt;proc~destroy_strings -->
+<g id="proc~~init~~CallsGraph_edge41" class="edge">
+<title>proc~load_cuda&#45;&gt;proc~destroy_strings</title>
+<path fill="none" stroke="#ff00bf" d="M320.28,-231.56C352.59,-231.56 402.89,-231.56 441.75,-231.56"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="441.64,-235.06 451.64,-231.56 441.64,-228.06 441.64,-235.06"/>
+</g>
+<!-- proc~dynamic_load -->
+<g id="proc~~init~~CallsGraph_node37" class="node">
+<title>proc~dynamic_load</title>
+<g id="a_proc~~init~~CallsGraph_node37"><a xlink:href="../proc/dynamic_load.html" xlink:title="dynamic_load">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="541.93,-191.7 456.16,-191.7 456.16,-167.43 541.93,-167.43 541.93,-191.7"/>
+<text xml:space="preserve" text-anchor="middle" x="499.05" y="-175.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dynamic_load</text>
+</a>
+</g>
+</g>
+<!-- proc~load_cuda&#45;&gt;proc~dynamic_load -->
+<g id="proc~~init~~CallsGraph_edge42" class="edge">
+<title>proc~load_cuda&#45;&gt;proc~dynamic_load</title>
+<path fill="none" stroke="#ff00bf" d="M320.37,-224.43C338.05,-220.48 360.28,-215.41 380.04,-210.56 401.3,-205.35 424.64,-199.29 444.9,-193.92"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="445.58,-197.36 454.34,-191.41 443.78,-190.59 445.58,-197.36"/>
+</g>
+<!-- proc~load_nvrtc&#45;&gt;proc~destroy_strings -->
+<g id="proc~~init~~CallsGraph_edge43" class="edge">
+<title>proc~load_nvrtc&#45;&gt;proc~destroy_strings</title>
+<path fill="none" stroke="#ff007f" d="M320.74,-196.12C353.21,-202.61 403.5,-212.66 442.25,-220.41"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="441.38,-223.8 451.87,-222.33 442.75,-216.94 441.38,-223.8"/>
+</g>
+<!-- proc~load_nvrtc&#45;&gt;proc~dynamic_load -->
+<g id="proc~~init~~CallsGraph_edge44" class="edge">
+<title>proc~load_nvrtc&#45;&gt;proc~dynamic_load</title>
+<path fill="none" stroke="#ff007f" d="M320.74,-188C353.87,-186.42 405.57,-183.96 444.61,-182.1"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="444.69,-185.6 454.52,-181.63 444.36,-178.61 444.69,-185.6"/>
+</g>
+<!-- mpi_comm_rank -->
+<g id="proc~~init~~CallsGraph_node30" class="node">
+<title>mpi_comm_rank</title>
+<polygon fill="#777777" stroke="#777777" points="1285.89,-611.7 1185.87,-611.7 1185.87,-587.43 1285.89,-587.43 1285.89,-611.7"/>
+<text xml:space="preserve" text-anchor="middle" x="1235.88" y="-595.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_rank</text>
+</g>
+<!-- proc~write_message&#45;&gt;mpi_comm_rank -->
+<g id="proc~~init~~CallsGraph_edge45" class="edge">
+<title>proc~write_message&#45;&gt;mpi_comm_rank</title>
+<path fill="none" stroke="#ff003f" d="M1132.94,-584.98C1145.92,-586.83 1160.3,-588.89 1174.08,-590.86"/>
+<polygon fill="#ff003f" stroke="#ff003f" points="1173.57,-594.32 1183.96,-592.28 1174.56,-587.39 1173.57,-594.32"/>
+</g>
+<!-- mpi_finalized -->
+<g id="proc~~init~~CallsGraph_node31" class="node">
+<title>mpi_finalized</title>
+<polygon fill="#777777" stroke="#777777" points="1276.89,-569.7 1194.87,-569.7 1194.87,-545.43 1276.89,-545.43 1276.89,-569.7"/>
+<text xml:space="preserve" text-anchor="middle" x="1235.88" y="-553.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_finalized</text>
+</g>
+<!-- proc~write_message&#45;&gt;mpi_finalized -->
+<g id="proc~~init~~CallsGraph_edge46" class="edge">
+<title>proc~write_message&#45;&gt;mpi_finalized</title>
+<path fill="none" stroke="#ff003f" d="M1132.94,-572.15C1148.97,-569.85 1167.15,-567.25 1183.68,-564.89"/>
+<polygon fill="#ff003f" stroke="#ff003f" points="1183.9,-568.39 1193.31,-563.51 1182.91,-561.46 1183.9,-568.39"/>
+</g>
+<!-- proc~is_valid_compression_lib -->
+<g id="proc~~init~~CallsGraph_node48" class="node">
+<title>proc~is_valid_compression_lib</title>
+<g id="a_proc~~init~~CallsGraph_node48"><a xlink:href="../proc/is_valid_compression_lib.html" xlink:title="is_valid_compression_lib">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="798.7,-367.7 657.43,-367.7 657.43,-343.43 798.7,-343.43 798.7,-367.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-351.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_valid_compression_lib</text>
+</a>
+</g>
+</g>
+<!-- proc~check_compression_config&#45;&gt;proc~is_valid_compression_lib -->
+<g id="proc~~init~~CallsGraph_edge47" class="edge">
+<title>proc~check_compression_config&#45;&gt;proc~is_valid_compression_lib</title>
+<path fill="none" stroke="#00ffff" d="M568.16,-384.96C593.31,-380.31 622,-375 648.03,-370.18"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="648.32,-373.69 657.52,-368.43 647.05,-366.81 648.32,-373.69"/>
+</g>
+<!-- proc~is_valid_compression_mode -->
+<g id="proc~~init~~CallsGraph_node49" class="node">
+<title>proc~is_valid_compression_mode</title>
+<g id="a_proc~~init~~CallsGraph_node49"><a xlink:href="../proc/is_valid_compression_mode.html" xlink:title="is_valid_compression_mode">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="807.7,-409.7 648.43,-409.7 648.43,-385.43 807.7,-385.43 807.7,-409.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-393.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_valid_compression_mode</text>
+</a>
+</g>
+</g>
+<!-- proc~check_compression_config&#45;&gt;proc~is_valid_compression_mode -->
+<g id="proc~~init~~CallsGraph_edge48" class="edge">
+<title>proc~check_compression_config&#45;&gt;proc~is_valid_compression_mode</title>
+<path fill="none" stroke="#00ffff" d="M576.28,-397.56C595.64,-397.56 616.63,-397.56 636.63,-397.56"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="636.43,-401.06 646.43,-397.56 636.43,-394.06 636.43,-401.06"/>
+</g>
+<!-- proc~create~9&#45;&gt;proc~write_message -->
+<g id="proc~~init~~CallsGraph_edge53" class="edge">
+<title>proc~create~9&#45;&gt;proc~write_message</title>
+<path fill="none" stroke="#0091ff" d="M559.21,-506.93C577.94,-503.5 598.78,-500.26 618.06,-498.56 782.95,-484 831.45,-485.82 988.35,-538.56 1008.21,-545.24 1029.83,-553.92 1047.67,-561.5"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="1046.28,-564.71 1056.85,-565.44 1049.04,-558.28 1046.28,-564.71"/>
+</g>
+<!-- proc~create~9&#45;&gt;get_supported_modes -->
+<g id="proc~~init~~CallsGraph_edge50" class="edge">
+<title>proc~create~9&#45;&gt;get_supported_modes</title>
+<path fill="none" stroke="#0091ff" d="M549.33,-507.05C560.4,-503.4 571.88,-498.91 582.06,-493.56 600,-484.13 599.79,-474.33 618.06,-465.56 628.63,-460.49 640.26,-456.36 651.87,-453.02"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="652.74,-456.41 661.49,-450.44 650.93,-449.65 652.74,-456.41"/>
+</g>
+<!-- proc~create~9&#45;&gt;mpi_abort -->
+<g id="proc~~init~~CallsGraph_edge51" class="edge">
+<title>proc~create~9&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#0091ff" d="M563.24,-532.19C580.92,-535.35 600.19,-538.43 618.06,-540.56 713.59,-551.93 826.42,-556.66 886.84,-558.5"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="886.59,-561.99 896.69,-558.79 886.79,-555 886.59,-561.99"/>
+</g>
+<!-- create_private -->
+<g id="proc~~init~~CallsGraph_node40" class="node">
+<title>create_private</title>
+<polygon fill="#777777" stroke="#777777" points="772.08,-531.7 684.06,-531.7 684.06,-507.43 772.08,-507.43 772.08,-531.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-515.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">create_private</text>
+</g>
+<!-- proc~create~9&#45;&gt;create_private -->
+<g id="proc~~init~~CallsGraph_edge49" class="edge">
+<title>proc~create~9&#45;&gt;create_private</title>
+<path fill="none" stroke="#0091ff" d="M582.33,-519.56C612.31,-519.56 645.44,-519.56 672.43,-519.56"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="672.08,-523.06 682.08,-519.56 672.08,-516.06 672.08,-523.06"/>
+</g>
+<!-- proc~check_tolerance -->
+<g id="proc~~init~~CallsGraph_node46" class="node">
+<title>proc~check_tolerance</title>
+<g id="a_proc~~init~~CallsGraph_node46"><a xlink:href="../proc/check_tolerance.html" xlink:title="abstract_compressor%check_tolerance">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="838.08,-611.7 618.06,-611.7 618.06,-587.43 838.08,-587.43 838.08,-611.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-595.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">abstract_compressor%check_tolerance</text>
+</a>
+</g>
+</g>
+<!-- proc~create~9&#45;&gt;proc~check_tolerance -->
+<g id="proc~~init~~CallsGraph_edge52" class="edge">
+<title>proc~create~9&#45;&gt;proc~check_tolerance</title>
+<path fill="none" stroke="#0091ff" d="M523.89,-532.15C547.34,-544.12 584.4,-561.97 618.06,-573.56 629.54,-577.51 641.9,-581.08 654.03,-584.22"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="653.05,-587.59 663.6,-586.62 654.75,-580.8 653.05,-587.59"/>
+</g>
+<!-- interface~cudageterrorstring_c -->
+<g id="proc~~init~~CallsGraph_node41" class="node">
+<title>interface~cudageterrorstring_c</title>
+<g id="a_proc~~init~~CallsGraph_node41"><a xlink:href="../interface/cudageterrorstring_c.html" xlink:title="cudaGetErrorString_c">
+<polygon fill="#a7506f" stroke="#a7506f" points="1149.87,-329.7 1024.35,-329.7 1024.35,-305.43 1149.87,-305.43 1149.87,-329.7"/>
+<text xml:space="preserve" text-anchor="middle" x="1087.11" y="-313.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cudaGetErrorString_c</text>
+</a>
+</g>
+</g>
+<!-- proc~cudageterrorstring&#45;&gt;interface~cudageterrorstring_c -->
+<g id="proc~~init~~CallsGraph_edge54" class="edge">
+<title>proc~cudageterrorstring&#45;&gt;interface~cudageterrorstring_c</title>
+<path fill="none" stroke="#0024ff" d="M988.65,-317.56C996.46,-317.56 1004.58,-317.56 1012.64,-317.56"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1012.46,-321.06 1022.46,-317.56 1012.46,-314.06 1012.46,-321.06"/>
+</g>
+<!-- proc~string_c2f -->
+<g id="proc~~init~~CallsGraph_node52" class="node">
+<title>proc~string_c2f</title>
+<g id="a_proc~~init~~CallsGraph_node52"><a xlink:href="../proc/string_c2f.html" xlink:title="string_c2f">
+<polygon fill="#d9534f" stroke="#d9534f" points="1118.74,-249.7 1055.47,-249.7 1055.47,-225.43 1118.74,-225.43 1118.74,-249.7"/>
+<text xml:space="preserve" text-anchor="middle" x="1087.11" y="-233.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">string_c2f</text>
+</a>
+</g>
+</g>
+<!-- proc~cudageterrorstring&#45;&gt;proc~string_c2f -->
+<g id="proc~~init~~CallsGraph_edge55" class="edge">
+<title>proc~cudageterrorstring&#45;&gt;proc~string_c2f</title>
+<path fill="none" stroke="#0024ff" d="M956.26,-305.06C981.94,-291.71 1022.84,-270.45 1051.87,-255.36"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1053.38,-258.52 1060.64,-250.8 1050.15,-252.31 1053.38,-258.52"/>
+</g>
+<!-- proc~destroy_string -->
+<g id="proc~~init~~CallsGraph_node47" class="node">
+<title>proc~destroy_string</title>
+<g id="a_proc~~init~~CallsGraph_node47"><a xlink:href="../proc/destroy_string.html" xlink:title="string%destroy_string">
+<polygon fill="#d9534f" stroke="#d9534f" points="790.83,-275.7 665.31,-275.7 665.31,-251.43 790.83,-251.43 790.83,-275.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-259.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">string%destroy_string</text>
+</a>
+</g>
+</g>
+<!-- proc~destroy_strings&#45;&gt;proc~destroy_string -->
+<g id="proc~~init~~CallsGraph_edge56" class="edge">
+<title>proc~destroy_strings&#45;&gt;proc~destroy_string</title>
+<path fill="none" stroke="#4800ff" d="M544.9,-237.88C575.92,-242.25 617.89,-248.17 653.73,-253.22"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="653.24,-256.69 663.63,-254.62 654.21,-249.76 653.24,-256.69"/>
+</g>
+<!-- interface~is_null_ptr -->
+<g id="proc~~init~~CallsGraph_node42" class="node">
+<title>interface~is_null_ptr</title>
+<g id="a_proc~~init~~CallsGraph_node42"><a xlink:href="../interface/is_null_ptr.html" xlink:title="is_null_ptr">
+<polygon fill="#a7506f" stroke="#a7506f" points="1268.26,-166.7 1203.49,-166.7 1203.49,-142.43 1268.26,-142.43 1268.26,-166.7"/>
+<text xml:space="preserve" text-anchor="middle" x="1235.88" y="-150.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_null_ptr</text>
+</a>
+</g>
+</g>
+<!-- proc~dynamic_load&#45;&gt;interface~is_null_ptr -->
+<g id="proc~~init~~CallsGraph_edge57" class="edge">
+<title>proc~dynamic_load&#45;&gt;interface~is_null_ptr</title>
+<path fill="none" stroke="#b600ff" d="M518.25,-166.98C540.93,-151.66 581.2,-125.6 618.06,-107.56 727.36,-54.09 754.39,-32.47 874.08,-10.56 997.2,11.98 1044.37,-0.22 1149.87,-67.56 1177.58,-85.25 1203.03,-113.6 1218.72,-133.11"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="1215.94,-135.24 1224.86,-140.95 1221.45,-130.92 1215.94,-135.24"/>
+</g>
+<!-- proc~load_library -->
+<g id="proc~~init~~CallsGraph_node50" class="node">
+<title>proc~load_library</title>
+<g id="a_proc~~init~~CallsGraph_node50"><a xlink:href="../proc/load_library.html" xlink:title="load_library">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="765.33,-182.7 690.81,-182.7 690.81,-158.43 765.33,-158.43 765.33,-182.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-166.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">load_library</text>
+</a>
+</g>
+</g>
+<!-- proc~dynamic_load&#45;&gt;proc~load_library -->
+<g id="proc~~init~~CallsGraph_edge58" class="edge">
+<title>proc~dynamic_load&#45;&gt;proc~load_library</title>
+<path fill="none" stroke="#b600ff" d="M542.22,-177.89C580.97,-176.35 638.36,-174.08 678.9,-172.47"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="679.01,-175.97 688.87,-172.08 678.74,-168.97 679.01,-175.97"/>
+</g>
+<!-- proc~load_symbol -->
+<g id="proc~~init~~CallsGraph_node51" class="node">
+<title>proc~load_symbol</title>
+<g id="a_proc~~init~~CallsGraph_node51"><a xlink:href="../proc/load_symbol.html" xlink:title="load_symbol">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="767.2,-233.7 688.93,-233.7 688.93,-209.43 767.2,-209.43 767.2,-233.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-217.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">load_symbol</text>
+</a>
+</g>
+</g>
+<!-- proc~dynamic_load&#45;&gt;proc~load_symbol -->
+<g id="proc~~init~~CallsGraph_edge59" class="edge">
+<title>proc~dynamic_load&#45;&gt;proc~load_symbol</title>
+<path fill="none" stroke="#b600ff" d="M542.22,-187.36C580.46,-194.44 636.88,-204.87 677.32,-212.36"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="676.57,-215.78 687.04,-214.16 677.85,-208.89 676.57,-215.78"/>
+</g>
+<!-- proc~unload_library -->
+<g id="proc~~init~~CallsGraph_node53" class="node">
+<title>proc~unload_library</title>
+<g id="a_proc~~init~~CallsGraph_node53"><a xlink:href="../proc/unload_library.html" xlink:title="unload_library">
+<polygon fill="#d9534f" stroke="#d9534f" points="772.08,-140.7 684.06,-140.7 684.06,-116.43 772.08,-116.43 772.08,-140.7"/>
+<text xml:space="preserve" text-anchor="middle" x="728.07" y="-124.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unload_library</text>
+</a>
+</g>
+</g>
+<!-- proc~dynamic_load&#45;&gt;proc~unload_library -->
+<g id="proc~~init~~CallsGraph_edge60" class="edge">
+<title>proc~dynamic_load&#45;&gt;proc~unload_library</title>
+<path fill="none" stroke="#b600ff" d="M542.24,-168.2C564.68,-162.31 592.79,-155.2 618.06,-149.56 635.73,-145.62 655.11,-141.74 672.56,-138.41"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="673.05,-141.88 682.23,-136.59 671.75,-135 673.05,-141.88"/>
+</g>
+<!-- proc~is_same_int_array&#45;&gt;mpi_allreduce -->
+<g id="proc~~init~~CallsGraph_edge61" class="edge">
+<title>proc~is_same_int_array&#45;&gt;mpi_allreduce</title>
+<path fill="none" stroke="#ff00da" d="M781.92,-850.6C811,-856.67 847.01,-864.19 876.26,-870.3"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="875.54,-873.72 886.04,-872.34 876.97,-866.87 875.54,-873.72"/>
+</g>
+<!-- mpi_bcast -->
+<g id="proc~~init~~CallsGraph_node44" class="node">
+<title>mpi_bcast</title>
+<polygon fill="#777777" stroke="#777777" points="963.97,-851.7 898.45,-851.7 898.45,-827.43 963.97,-827.43 963.97,-851.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-835.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_bcast</text>
+</g>
+<!-- proc~is_same_int_array&#45;&gt;mpi_bcast -->
+<g id="proc~~init~~CallsGraph_edge62" class="edge">
+<title>proc~is_same_int_array&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#ff00da" d="M781.92,-839.56C814.64,-839.56 856.13,-839.56 886.9,-839.56"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="886.61,-843.06 896.61,-839.56 886.61,-836.06 886.61,-843.06"/>
+</g>
+<!-- proc~is_same_scalar&#45;&gt;proc~write_message -->
+<g id="proc~~init~~CallsGraph_edge66" class="edge">
+<title>proc~is_same_scalar&#45;&gt;proc~write_message</title>
+<path fill="none" stroke="#ff006d" d="M774.38,-747.8C838.72,-736.21 952.72,-713.39 988.35,-691.56 1025.87,-668.57 1056.59,-626.43 1073.05,-600.62"/>
+<polygon fill="#ff006d" stroke="#ff006d" points="1075.94,-602.6 1078.22,-592.26 1069.98,-598.92 1075.94,-602.6"/>
+</g>
+<!-- proc~is_same_scalar&#45;&gt;mpi_abort -->
+<g id="proc~~init~~CallsGraph_edge63" class="edge">
+<title>proc~is_same_scalar&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#ff006d" d="M742.67,-743.18C763.48,-724.17 804.34,-686.53 838.08,-653.56 863.59,-628.63 892.25,-599.16 910.73,-579.95"/>
+<polygon fill="#ff006d" stroke="#ff006d" points="913.01,-582.63 917.41,-572.99 907.96,-577.78 913.01,-582.63"/>
+</g>
+<!-- mpi_allgather -->
+<g id="proc~~init~~CallsGraph_node43" class="node">
+<title>mpi_allgather</title>
+<polygon fill="#777777" stroke="#777777" points="973.72,-809.7 888.7,-809.7 888.7,-785.43 973.72,-785.43 973.72,-809.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-793.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_allgather</text>
+</g>
+<!-- proc~is_same_scalar&#45;&gt;mpi_allgather -->
+<g id="proc~~init~~CallsGraph_edge64" class="edge">
+<title>proc~is_same_scalar&#45;&gt;mpi_allgather</title>
+<path fill="none" stroke="#ff006d" d="M774.21,-764.99C804.78,-771.37 845.28,-779.82 877.35,-786.52"/>
+<polygon fill="#ff006d" stroke="#ff006d" points="876.33,-789.88 886.83,-788.5 877.76,-783.03 876.33,-789.88"/>
+</g>
+<!-- mpi_comm_size -->
+<g id="proc~~init~~CallsGraph_node45" class="node">
+<title>mpi_comm_size</title>
+<polygon fill="#777777" stroke="#777777" points="979.35,-767.7 883.08,-767.7 883.08,-743.43 979.35,-743.43 979.35,-767.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-751.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_size</text>
+</g>
+<!-- proc~is_same_scalar&#45;&gt;mpi_comm_size -->
+<g id="proc~~init~~CallsGraph_edge65" class="edge">
+<title>proc~is_same_scalar&#45;&gt;mpi_comm_size</title>
+<path fill="none" stroke="#ff006d" d="M774.21,-755.56C802.99,-755.56 840.58,-755.56 871.65,-755.56"/>
+<polygon fill="#ff006d" stroke="#ff006d" points="871.26,-759.06 881.26,-755.56 871.26,-752.06 871.26,-759.06"/>
+</g>
+<!-- interface~is_null_ptr&#45;&gt;interface~is_null_ptr -->
+<g id="proc~~init~~CallsGraph_edge67" class="edge">
+<title>interface~is_null_ptr&#45;&gt;interface~is_null_ptr</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1214.63,-166.94C1207.71,-175.84 1214.79,-184.7 1235.88,-184.7 1247.41,-184.7 1254.76,-182.05 1257.91,-178.19"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="1261.42,-178.19 1257.24,-168.45 1254.44,-178.67 1261.42,-178.19"/>
+</g>
+<!-- proc~is_null_funptr -->
+<g id="proc~~init~~CallsGraph_node59" class="node">
+<title>proc~is_null_funptr</title>
+<g id="a_proc~~init~~CallsGraph_node59"><a xlink:href="../proc/is_null_funptr.html" xlink:title="is_null_funptr">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1403.91,-166.7 1321.89,-166.7 1321.89,-142.43 1403.91,-142.43 1403.91,-166.7"/>
+<text xml:space="preserve" text-anchor="middle" x="1362.9" y="-150.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_null_funptr</text>
+</a>
+</g>
+</g>
+<!-- interface~is_null_ptr&#45;&gt;proc~is_null_funptr -->
+<g id="proc~~init~~CallsGraph_edge68" class="edge">
+<title>interface~is_null_ptr&#45;&gt;proc~is_null_funptr</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1268.75,-154.56C1281.42,-154.56 1296.33,-154.56 1310.45,-154.56"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="1310.05,-158.06 1320.05,-154.56 1310.05,-151.06 1310.05,-158.06"/>
+</g>
+<!-- proc~load_library&#45;&gt;interface~is_null_ptr -->
+<g id="proc~~init~~CallsGraph_edge70" class="edge">
+<title>proc~load_library&#45;&gt;interface~is_null_ptr</title>
+<path fill="none" stroke="#4800ff" d="M765.8,-170.8C788.42,-169.27 817.02,-164.17 838.08,-149.56 863.32,-132.05 847.29,-105.6 874.08,-90.56 983.65,-29.06 1138.91,-100.55 1204.14,-136.43"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="1202.42,-139.48 1212.85,-141.32 1205.84,-133.38 1202.42,-139.48"/>
+</g>
+<!-- interface~dlopen -->
+<g id="proc~~init~~CallsGraph_node55" class="node">
+<title>interface~dlopen</title>
+<g id="a_proc~~init~~CallsGraph_node55"><a xlink:href="../interface/dlopen.html" xlink:title="dlopen">
+<polygon fill="#a7506f" stroke="#a7506f" points="958.21,-123.7 904.21,-123.7 904.21,-99.43 958.21,-99.43 958.21,-123.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-107.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dlopen</text>
+</a>
+</g>
+</g>
+<!-- proc~load_library&#45;&gt;interface~dlopen -->
+<g id="proc~~init~~CallsGraph_edge69" class="edge">
+<title>proc~load_library&#45;&gt;interface~dlopen</title>
+<path fill="none" stroke="#4800ff" d="M765.49,-165.88C786.95,-162.55 814.45,-157.28 838.08,-149.56 854.9,-144.07 857.78,-139.44 874.08,-132.56 880.22,-129.97 886.8,-127.36 893.22,-124.9"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="894.22,-128.27 902.35,-121.47 891.75,-121.71 894.22,-128.27"/>
+</g>
+<!-- proc~astring_f2c -->
+<g id="proc~~init~~CallsGraph_node57" class="node">
+<title>proc~astring_f2c</title>
+<g id="a_proc~~init~~CallsGraph_node57"><a xlink:href="../proc/astring_f2c.html" xlink:title="astring_f2c">
+<polygon fill="#d9534f" stroke="#d9534f" points="966.22,-207.7 896.2,-207.7 896.2,-183.43 966.22,-183.43 966.22,-207.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-191.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">astring_f2c</text>
+</a>
+</g>
+</g>
+<!-- proc~load_library&#45;&gt;proc~astring_f2c -->
+<g id="proc~~init~~CallsGraph_edge71" class="edge">
+<title>proc~load_library&#45;&gt;proc~astring_f2c</title>
+<path fill="none" stroke="#4800ff" d="M765.5,-175.09C798.9,-179.24 848.51,-185.41 884.55,-189.89"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="883.88,-193.33 894.24,-191.09 884.75,-186.38 883.88,-193.33"/>
+</g>
+<!-- proc~dl_error -->
+<g id="proc~~init~~CallsGraph_node58" class="node">
+<title>proc~dl_error</title>
+<g id="a_proc~~init~~CallsGraph_node58"><a xlink:href="../proc/dl_error.html" xlink:title="dl_error">
+<polygon fill="#d9534f" stroke="#d9534f" points="958.21,-165.7 904.21,-165.7 904.21,-141.43 958.21,-141.43 958.21,-165.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-149.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dl_error</text>
+</a>
+</g>
+</g>
+<!-- proc~load_library&#45;&gt;proc~dl_error -->
+<g id="proc~~init~~CallsGraph_edge72" class="edge">
+<title>proc~load_library&#45;&gt;proc~dl_error</title>
+<path fill="none" stroke="#4800ff" d="M765.5,-167.48C801.56,-164.43 856.5,-159.79 892.88,-156.72"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="892.81,-160.23 902.48,-155.9 892.22,-153.26 892.81,-160.23"/>
+</g>
+<!-- proc~load_symbol&#45;&gt;proc~write_message -->
+<g id="proc~~init~~CallsGraph_edge78" class="edge">
+<title>proc~load_symbol&#45;&gt;proc~write_message</title>
+<path fill="none" stroke="#b600ff" d="M767.6,-220.03C790.48,-221.12 818.71,-226.21 838.08,-242.56 872.9,-271.96 841.26,-306.95 874.08,-338.56 912.63,-375.69 948.13,-341.25 988.35,-376.56 1044.04,-425.46 1070.95,-513.22 1081.09,-555.09"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="1077.63,-555.63 1083.28,-564.59 1084.45,-554.06 1077.63,-555.63"/>
+</g>
+<!-- proc~load_symbol&#45;&gt;mpi_abort -->
+<g id="proc~~init~~CallsGraph_edge75" class="edge">
+<title>proc~load_symbol&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#b600ff" d="M767.47,-218.72C791.04,-219.17 820.06,-224.06 838.08,-242.56 906.59,-312.92 841.36,-367.97 874.08,-460.56 884.07,-488.83 901.94,-518.36 914.84,-537.74"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="911.86,-539.58 920.38,-545.88 917.64,-535.64 911.86,-539.58"/>
+</g>
+<!-- proc~load_symbol&#45;&gt;interface~is_null_ptr -->
+<g id="proc~~init~~CallsGraph_edge74" class="edge">
+<title>proc~load_symbol&#45;&gt;interface~is_null_ptr</title>
+<path fill="none" stroke="#b600ff" d="M767.69,-226.8C788.78,-230.21 815.19,-235.37 838.08,-242.56 854.78,-247.81 856.95,-254.93 874.08,-258.56 993.98,-284.01 1039.12,-311.08 1149.87,-258.56 1185.3,-241.76 1210.85,-202.17 1224.23,-176.97"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="1227.28,-178.7 1228.67,-168.2 1221.03,-175.54 1227.28,-178.7"/>
+</g>
+<!-- interface~dlsym -->
+<g id="proc~~init~~CallsGraph_node56" class="node">
+<title>interface~dlsym</title>
+<g id="a_proc~~init~~CallsGraph_node56"><a xlink:href="../interface/dlsym.html" xlink:title="dlsym">
+<polygon fill="#a7506f" stroke="#a7506f" points="958.21,-249.7 904.21,-249.7 904.21,-225.43 958.21,-225.43 958.21,-249.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-233.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dlsym</text>
+</a>
+</g>
+</g>
+<!-- proc~load_symbol&#45;&gt;interface~dlsym -->
+<g id="proc~~init~~CallsGraph_edge73" class="edge">
+<title>proc~load_symbol&#45;&gt;interface~dlsym</title>
+<path fill="none" stroke="#b600ff" d="M767.38,-224.61C803.32,-227.47 856.76,-231.72 892.51,-234.56"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="892.15,-238.04 902.4,-235.35 892.71,-231.07 892.15,-238.04"/>
+</g>
+<!-- proc~load_symbol&#45;&gt;proc~astring_f2c -->
+<g id="proc~~init~~CallsGraph_edge76" class="edge">
+<title>proc~load_symbol&#45;&gt;proc~astring_f2c</title>
+<path fill="none" stroke="#b600ff" d="M767.38,-216.61C800.8,-212.29 849.36,-206.01 884.75,-201.44"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="884.77,-204.96 894.24,-200.21 883.87,-198.02 884.77,-204.96"/>
+</g>
+<!-- proc~load_symbol&#45;&gt;proc~dl_error -->
+<g id="proc~~init~~CallsGraph_edge77" class="edge">
+<title>proc~load_symbol&#45;&gt;proc~dl_error</title>
+<path fill="none" stroke="#b600ff" d="M767.67,-212.67C788.76,-207.38 815.16,-200.05 838.08,-191.56 854.67,-185.41 857.78,-181.44 874.08,-174.56 880.22,-171.97 886.8,-169.36 893.22,-166.9"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="894.22,-170.27 902.35,-163.47 891.75,-163.71 894.22,-170.27"/>
+</g>
+<!-- proc~string_c2f&#45;&gt;interface~is_null_ptr -->
+<g id="proc~~init~~CallsGraph_edge79" class="edge">
+<title>proc~string_c2f&#45;&gt;interface~is_null_ptr</title>
+<path fill="none" stroke="#ff00da" d="M1119.02,-229.08C1129.12,-225.78 1140.22,-221.57 1149.87,-216.56 1172.37,-204.88 1195.45,-187.64 1211.88,-174.31"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="1214.09,-177.02 1219.56,-167.95 1209.63,-171.63 1214.09,-177.02"/>
+</g>
+<!-- interface~dlclose -->
+<g id="proc~~init~~CallsGraph_node54" class="node">
+<title>interface~dlclose</title>
+<g id="a_proc~~init~~CallsGraph_node54"><a xlink:href="../interface/dlclose.html" xlink:title="dlclose">
+<polygon fill="#a7506f" stroke="#a7506f" points="958.21,-43.7 904.21,-43.7 904.21,-19.43 958.21,-19.43 958.21,-43.7"/>
+<text xml:space="preserve" text-anchor="middle" x="931.21" y="-27.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dlclose</text>
+</a>
+</g>
+</g>
+<!-- proc~unload_library&#45;&gt;interface~dlclose -->
+<g id="proc~~init~~CallsGraph_edge80" class="edge">
+<title>proc~unload_library&#45;&gt;interface~dlclose</title>
+<path fill="none" stroke="#ff006d" d="M754.4,-115.95C783.28,-101.63 831.94,-77.63 874.08,-57.56 880.44,-54.53 887.23,-51.34 893.81,-48.28"/>
+<polygon fill="#ff006d" stroke="#ff006d" points="894.91,-51.63 902.51,-44.25 891.97,-45.28 894.91,-51.63"/>
+</g>
+<!-- proc~unload_library&#45;&gt;proc~dl_error -->
+<g id="proc~~init~~CallsGraph_edge81" class="edge">
+<title>proc~unload_library&#45;&gt;proc~dl_error</title>
+<path fill="none" stroke="#ff006d" d="M772.22,-133.92C807.95,-138.36 858.22,-144.61 892.39,-148.86"/>
+<polygon fill="#ff006d" stroke="#ff006d" points="891.9,-152.33 902.25,-150.09 892.76,-145.38 891.9,-152.33"/>
+</g>
+<!-- proc~string_f2c -->
+<g id="proc~~init~~CallsGraph_node61" class="node">
+<title>proc~string_f2c</title>
+<g id="a_proc~~init~~CallsGraph_node61"><a xlink:href="../proc/string_f2c.html" xlink:title="string_f2c">
+<polygon fill="#d9534f" stroke="#d9534f" points="1118.74,-207.7 1055.47,-207.7 1055.47,-183.43 1118.74,-183.43 1118.74,-207.7"/>
+<text xml:space="preserve" text-anchor="middle" x="1087.11" y="-191.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">string_f2c</text>
+</a>
+</g>
+</g>
+<!-- proc~astring_f2c&#45;&gt;proc~string_f2c -->
+<g id="proc~~init~~CallsGraph_edge82" class="edge">
+<title>proc~astring_f2c&#45;&gt;proc~string_f2c</title>
+<path fill="none" stroke="#00ffff" d="M966.37,-195.56C989.2,-195.56 1019.4,-195.56 1043.76,-195.56"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1043.67,-199.06 1053.67,-195.56 1043.67,-192.06 1043.67,-199.06"/>
+</g>
+<!-- proc~dl_error&#45;&gt;proc~write_message -->
+<g id="proc~~init~~CallsGraph_edge85" class="edge">
+<title>proc~dl_error&#45;&gt;proc~write_message</title>
+<path fill="none" stroke="#0000ff" d="M958.56,-157.74C969.22,-160.73 980.78,-165.84 988.35,-174.56 1037.24,-230.94 1007.05,-265.97 1024.35,-338.56 1043.37,-418.34 1068.31,-512.39 1079.81,-555.21"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1076.37,-555.9 1082.34,-564.65 1083.12,-554.08 1076.37,-555.9"/>
+</g>
+<!-- proc~dl_error&#45;&gt;proc~string_c2f -->
+<g id="proc~~init~~CallsGraph_edge84" class="edge">
+<title>proc~dl_error&#45;&gt;proc~string_c2f</title>
+<path fill="none" stroke="#0000ff" d="M958.7,-160.42C968.55,-163.73 979.48,-168.36 988.35,-174.56 1008.5,-188.65 1003.99,-202.78 1024.35,-216.56 1030.38,-220.64 1037.28,-224 1044.23,-226.74"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1043.05,-230.03 1053.65,-230.04 1045.37,-223.43 1043.05,-230.03"/>
+</g>
+<!-- interface~dlerror -->
+<g id="proc~~init~~CallsGraph_node60" class="node">
+<title>interface~dlerror</title>
+<g id="a_proc~~init~~CallsGraph_node60"><a xlink:href="../interface/dlerror.html" xlink:title="dlerror">
+<polygon fill="#a7506f" stroke="#a7506f" points="1114.11,-165.7 1060.11,-165.7 1060.11,-141.43 1114.11,-141.43 1114.11,-165.7"/>
+<text xml:space="preserve" text-anchor="middle" x="1087.11" y="-149.96" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dlerror</text>
+</a>
+</g>
+</g>
+<!-- proc~dl_error&#45;&gt;interface~dlerror -->
+<g id="proc~~init~~CallsGraph_edge83" class="edge">
+<title>proc~dl_error&#45;&gt;interface~dlerror</title>
+<path fill="none" stroke="#0000ff" d="M958.67,-153.56C983.41,-153.56 1020.62,-153.56 1048.45,-153.56"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1048.23,-157.06 1058.23,-153.56 1048.23,-150.06 1048.23,-157.06"/>
 </g>
 </g>
 </svg>
-</div>          <div>
+</div>                <script>
+                  var panprocinitCallsGraph = svgPanZoom('#procinitCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
             <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
           </div>
           <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
@@ -623,46 +1447,46 @@ large graphs.</div>
 <!-- Generated by graphviz version 14.1.2 (0)
  -->
 <!-- Title: proc~~init~~CalledByGraph Pages: 1 -->
-<svg id="procinitCalledByGraph" width="334pt" height="74pt"
- viewBox="0.00 0.00 334.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<svg id="procinitCalledByGraph" width="338pt" height="74pt"
+ viewBox="0.00 0.00 338.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
 <g id="proc~~init~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 70.27)">
 <title>proc~~init~~CalledByGraph</title>
-<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 330.04,-70.27 330.04,4 -4,4"/>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 333.79,-70.27 333.79,4 -4,4"/>
 <!-- proc~init -->
 <g id="proc~~init~~CalledByGraph_node1" class="node">
 <title>proc~init</title>
-<polygon fill="none" stroke="black" points="326.04,-45.27 205.02,-45.27 205.02,-21 326.04,-21 326.04,-45.27"/>
-<text xml:space="preserve" text-anchor="middle" x="265.53" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">compressor_zfp%init</text>
+<polygon fill="none" stroke="black" points="329.79,-45.27 172.02,-45.27 172.02,-21 329.79,-21 329.79,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="250.91" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">abstract_reshape_plan%init</text>
 </g>
-<!-- proc~compress~4 -->
+<!-- proc~create~11 -->
 <g id="proc~~init~~CalledByGraph_node2" class="node">
-<title>proc~compress~4</title>
-<g id="a_proc~~init~~CalledByGraph_node2"><a xlink:href="../proc/compress~4.html" xlink:title="compressor_zfp%compress">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="162.27,-66.27 6.75,-66.27 6.75,-42 162.27,-42 162.27,-66.27"/>
-<text xml:space="preserve" text-anchor="middle" x="84.51" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">compressor_zfp%compress</text>
+<title>proc~create~11</title>
+<g id="a_proc~~init~~CalledByGraph_node2"><a xlink:href="../proc/create~11.html" xlink:title="transpose_plan%create">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="136.02,-66.27 0,-66.27 0,-42 136.02,-42 136.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="68.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transpose_plan%create</text>
 </a>
 </g>
 </g>
-<!-- proc~compress~4&#45;&gt;proc~init -->
+<!-- proc~create~11&#45;&gt;proc~init -->
 <g id="proc~~init~~CalledByGraph_edge1" class="edge">
-<title>proc~compress~4&#45;&gt;proc~init</title>
-<path fill="none" stroke="#ff0000" d="M162.73,-45.08C172.91,-43.88 183.3,-42.66 193.37,-41.48"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="193.54,-44.99 203.06,-40.35 192.72,-38.03 193.54,-44.99"/>
+<title>proc~create~11&#45;&gt;proc~init</title>
+<path fill="none" stroke="#ff0000" d="M136.37,-46.32C144.22,-45.4 152.32,-44.46 160.41,-43.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="160.78,-47 170.31,-42.37 159.97,-40.05 160.78,-47"/>
 </g>
-<!-- proc~decompress~4 -->
+<!-- proc~create~24 -->
 <g id="proc~~init~~CalledByGraph_node3" class="node">
-<title>proc~decompress~4</title>
-<g id="a_proc~~init~~CalledByGraph_node3"><a xlink:href="../proc/decompress~4.html" xlink:title="compressor_zfp%decompress">
-<polygon fill="#d9534f" stroke="#d9534f" points="169.02,-24.27 0,-24.27 0,0 169.02,0 169.02,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="84.51" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">compressor_zfp%decompress</text>
+<title>proc~create~24</title>
+<g id="a_proc~~init~~CalledByGraph_node3"><a xlink:href="../proc/create~24.html" xlink:title="reshape_plan%create">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="131.14,-24.27 4.87,-24.27 4.87,0 131.14,0 131.14,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="68.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reshape_plan%create</text>
 </a>
 </g>
 </g>
-<!-- proc~decompress~4&#45;&gt;proc~init -->
+<!-- proc~create~24&#45;&gt;proc~init -->
 <g id="proc~~init~~CalledByGraph_edge2" class="edge">
-<title>proc~decompress~4&#45;&gt;proc~init</title>
-<path fill="none" stroke="#ff0000" d="M169.52,-21.99C177.51,-22.93 185.57,-23.87 193.42,-24.79"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="192.92,-28.26 203.26,-25.95 193.74,-21.31 192.92,-28.26"/>
+<title>proc~create~24&#45;&gt;proc~init</title>
+<path fill="none" stroke="#ff0000" d="M131.52,-19.39C140.84,-20.47 150.6,-21.61 160.35,-22.74"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="159.92,-26.21 170.25,-23.89 160.72,-19.26 159.92,-26.21"/>
 </g>
 </g>
 </svg>

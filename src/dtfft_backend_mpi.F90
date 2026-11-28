@@ -57,6 +57,9 @@ public :: backend_mpi
         logical                     :: is_rma               !! Using RMA backend
         TYPE_MPI_WIN                :: win                  !! MPI Window for RMA backend
         logical                     :: is_request_created   !! Request created flag. Used for persistent functions
+#ifdef ENABLE_PERSISTENT_COLLECTIVES
+        logical                     :: use_persistent_a2av  !! Whether all ranks can use persistent all-to-all-v
+#endif
         integer(int32), allocatable :: schedule(:)          !! Communication schedule for all-to-all
 #if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
         logical                     :: staging_allocated = .false.  !! If staging buffers are allocated
@@ -147,6 +150,14 @@ contains
         if (self%backend == DTFFT_BACKEND_MPI_A2A) then
             call self%send%create(self%send_floats, self%send_displs - 1, 1)
             call self%recv%create(self%recv_floats, self%recv_displs - 1, 0)
+#ifdef ENABLE_PERSISTENT_COLLECTIVES
+            self%use_persistent_a2av = .false.
+            if (.not. self%use_alltoall) then
+                ! The Open MPI Fortran wrapper can overwrite an empty request from MPI_Alltoallv_init.
+                self%use_persistent_a2av = any(self%send%counts > 0) .or. any(self%recv%counts > 0)
+                call MPI_Allreduce(MPI_IN_PLACE, self%use_persistent_a2av, 1, MPI_LOGICAL, MPI_LAND, self%comm, mpi_err)
+            end if
+#endif
         else if ( self%backend == DTFFT_BACKEND_MPI_P2P_SCHEDULED ) then
             call self%send%create(self%send_floats, self%send_displs, 0)
             call self%recv%create(self%recv_floats, self%recv_displs, 0)
@@ -383,7 +394,7 @@ contains
 
         OPTVAL(source_rank_, VARIABLE_NOT_SET, source_rank)
 
-        if ( self%backend == DTFFT_BACKEND_MPI_A2A .and. self%is_even) then
+        if ( self%use_alltoall ) then
             CUDA_CALL(cudaMemcpyAsync(self%staging_output, self%host_recv, int(self%staging_bytes, c_size_t), cudaMemcpyHostToDevice, stream))
             return
         endif
@@ -510,15 +521,9 @@ contains
         real(real32),       intent(in)    :: in(:)  !! Data to be sent
         real(real32),       intent(inout) :: out(:) !! Data to be received
         integer(int32) :: mpi_ierr
-        logical :: use_alltoall
-
         associate( recv => self%recv, send => self%send )
 
-        use_alltoall = self%is_even .and. self%platform /= DTFFT_PLATFORM_CUDA
-#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
-        if (self%platform == DTFFT_PLATFORM_CUDA) use_alltoall = self%is_even
-#endif
-        if ( use_alltoall ) then
+        if ( self%use_alltoall ) then
 #if defined(ENABLE_PERSISTENT_COLLECTIVES)
             if ( .not. self%is_request_created ) then
                 call MPI_Alltoall_init(in, send%counts(0), MPI_REAL, out, recv%counts(0), MPI_REAL, self%comm, MPI_INFO_NULL, send%requests(1), mpi_ierr)
@@ -530,13 +535,17 @@ contains
 #endif
         else
 #if defined(ENABLE_PERSISTENT_COLLECTIVES)
-            if (.not. self%is_request_created) then
-                call MPI_Alltoallv_init(in, send%counts, send%displs, MPI_REAL, out, recv%counts, recv%displs, MPI_REAL, self%comm, MPI_INFO_NULL, send%requests(1), mpi_ierr)
-                self%is_request_created = .true.
+            if (self%use_persistent_a2av) then
+                if (.not. self%is_request_created) then
+                    call MPI_Alltoallv_init(in, send%counts, send%displs, MPI_REAL, out, recv%counts, recv%displs, MPI_REAL, self%comm, MPI_INFO_NULL, send%requests(1), mpi_ierr)
+                    self%is_request_created = .true.
+                end if
+                call MPI_Start(send%requests(1), mpi_ierr)
+            else
+#endif
+                call MPI_Ialltoallv(in, send%counts, send%displs, MPI_REAL, out, recv%counts, recv%displs, MPI_REAL, self%comm, send%requests(1), mpi_ierr)
+#if defined(ENABLE_PERSISTENT_COLLECTIVES)
             end if
-            call MPI_Start(send%requests(1), mpi_ierr)
-#else
-        call MPI_Ialltoallv(in, send%counts, send%displs, MPI_REAL, out, recv%counts, recv%displs, MPI_REAL, self%comm, send%requests(1), mpi_ierr)
 #endif
         endif
 

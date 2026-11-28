@@ -125,6 +125,7 @@ public :: operator(/=)
         procedure,                    pass(self)  :: execute          !! Executes kernel
         procedure,                    pass(self)  :: destroy          !! Destroys kernel
         procedure,                    pass(self)  :: set_compressor
+        procedure, non_overridable :: get_largest_neighbor
         procedure(create_interface),                deferred    :: create_private   !! Creates underlying kernel
         procedure(execute_interface),               deferred    :: execute_private  !! Executes underlying kernel
         procedure(destroy_interface),               deferred    :: destroy_private  !! Destroys underlying kernel
@@ -331,6 +332,25 @@ contains
         if ( .not. self%is_dummy_compressed ) call self%create_private(effort, base_storage, options, force_effort)
         self%is_created = .true.
     end subroutine create
+
+    pure integer(int32) function get_largest_neighbor(self) result(neighbor)
+    !! Returns the first neighbor with the largest nonempty block, or zero if there is none.
+        class(abstract_kernel), intent(in) :: self
+        integer(int32) :: i, ndims
+        integer(int64) :: volume, largest_volume
+
+        neighbor = 0
+        if ( .not. allocated(self%neighbor_data) ) return
+        ndims = size(self%dims)
+        largest_volume = 0_int64
+        do i = 1, size(self%neighbor_data, dim=2)
+            volume = product(int(self%neighbor_data(1:ndims, i), int64))
+            if ( volume > largest_volume ) then
+                largest_volume = volume
+                neighbor = i
+            endif
+        enddo
+    end function get_largest_neighbor
 
 #if defined(DTFFT_WITH_CUDA) && defined(DTFFT_WITH_MOCK_ENABLED)
     recursive   &

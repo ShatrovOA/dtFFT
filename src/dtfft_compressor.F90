@@ -204,26 +204,47 @@ contains
         endselect
     end subroutine allocate_compressor
 
-    function create_compressor(config, ndims, platform, base_type, dims_permutation, compressor) result(error_code)
+    function create_compressor(config, ndims, platform, base_type, dims_permutation, comm, is_hybrid, compressor) result(error_code)
     !! Allocates and initializes compressor of a dynamic type that corresponds to `config%compression_lib`
         type(dtfft_compression_config_t),           intent(in)  :: config       !! Compression configuration
         integer(int8),                              intent(in)  :: ndims            !! Number of dimensions
         type(dtfft_platform_t),                     intent(in)  :: platform         !! Target platform
         TYPE_MPI_DATATYPE,                          intent(in)  :: base_type        !! MPI data type
         integer(int32),                             intent(in)  :: dims_permutation !! Dimension permutation flag
+        TYPE_MPI_COMM,                              intent(in)  :: comm         !! MPI communicator
+        logical,                                    intent(in)  :: is_hybrid    !! Is hybrid execution enabled
         class(abstract_compressor), allocatable,    intent(out) :: compressor   !! Compressor to allocate
         integer(int32)                                          :: error_code   !! Error code
-        logical :: m1(4), m2(4)
+        logical :: host_modes(4), cuda_modes(4)
         logical :: use_tolerance
         real(real64) :: rate_or_tolerance
+        integer(int32) :: local_error, ierr
 
-        error_code = DTFFT_SUCCESS
+        error_code = check_compression_config(config)
+        CHECK_ERROR_AND_RETURN_AGG(comm)
+
+        if (.not. is_same_value(config%compression_lib%val, comm) ) then
+            CHECK_CALL( DTFFT_ERROR_COMPRESSION_INVALID_LIBRARY, error_code )
+        endif
         call allocate_compressor(config%compression_lib, compressor)
+#ifdef DTFFT_DEBUG
         if (.not. allocated(compressor)) then
-            error_code = DTFFT_ERROR_COMPRESSION_INVALID_LIBRARY
-            return
+            INTERNAL_ERROR("create_compressor: .not. allocated(compressor)")
         end if
-        call compressor%get_supported_modes(m1, m2, use_tolerance)
+#endif
+        call compressor%get_supported_modes(host_modes, cuda_modes, use_tolerance)
+
+        if (.not. is_same_value(config%compression_mode%val, comm) ) then
+            deallocate(compressor)
+            CHECK_CALL( DTFFT_ERROR_COMPRESSION_INVALID_MODE, error_code )
+        endif
+
+        if ( is_hybrid ) then
+            if ( .not. (host_modes(config%compression_mode%val) .and. cuda_modes(config%compression_mode%val)) ) then
+                deallocate(compressor)
+                CHECK_CALL( DTFFT_ERROR_COMPRESSION_INVALID_MODE, error_code )
+            endif
+        endif
 
         rate_or_tolerance = config%rate
         if ( (config%compression_mode == DTFFT_COMPRESSION_MODE_FIXED_PRECISION .and. use_tolerance)   &
@@ -231,8 +252,26 @@ contains
             rate_or_tolerance = config%tolerance
         end if
 
-        error_code = compressor%create(ndims, config%compression_mode, rate_or_tolerance, config%precision, platform, base_type, dims_permutation)
+        if ( config%compression_mode == DTFFT_COMPRESSION_MODE_FIXED_PRECISION .and. .not. use_tolerance ) then
+            if ( .not. is_same_value(config%precision, comm) ) then
+                deallocate(compressor)
+                CHECK_CALL( DTFFT_ERROR_COMPRESSION_INVALID_PRECISION, error_code )
+            endif
+        else if ( config%compression_mode /= DTFFT_COMPRESSION_MODE_LOSSLESS ) then
+            if ( .not. is_same_value(rate_or_tolerance, comm) ) then
+                deallocate(compressor)
+                if ( config%compression_mode == DTFFT_COMPRESSION_MODE_FIXED_RATE ) then
+                    CHECK_CALL( DTFFT_ERROR_COMPRESSION_INVALID_RATE, error_code )
+                else
+                    CHECK_CALL( DTFFT_ERROR_COMPRESSION_INVALID_TOLERANCE, error_code )
+                endif
+            endif
+        endif
+
+        local_error = compressor%create(ndims, config%compression_mode, rate_or_tolerance, config%precision, platform, base_type, dims_permutation)
+        call MPI_Allreduce(local_error, error_code, 1, MPI_INTEGER, MPI_MAX, comm, ierr)
         if ( error_code /= DTFFT_SUCCESS ) then
+            if ( local_error == DTFFT_SUCCESS ) call compressor%destroy()
             deallocate(compressor)
         endif
     end function create_compressor

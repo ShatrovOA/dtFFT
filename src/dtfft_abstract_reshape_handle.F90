@@ -99,13 +99,14 @@ public :: execute_args
     end type reshape_container
 
     abstract interface
-        subroutine create_interface(self, comm, send, recv, kwargs)
+        subroutine create_interface(self, comm, send, recv, is_hybrid, kwargs)
         !! Creates reshape handle
         import
             class(abstract_reshape_handle),   intent(inout) :: self           !! Abstract reshape handle
             TYPE_MPI_COMM,                    intent(in)    :: comm           !! MPI Communicator
             type(pencil),                     intent(in)    :: send           !! Send pencil
             type(pencil),                     intent(in)    :: recv           !! Recv pencil
+            logical,                          intent(in)    :: is_hybrid      !! Is hybrid execution enabled
             type(create_args),                intent(in)    :: kwargs         !! Additional arguments
         end subroutine create_interface
 
@@ -172,11 +173,12 @@ contains
     !     unpack_decision = kernel_decision()
     ! end subroutine get_kernel_decisions
 
-    subroutine create(self, send, recv, kwargs)
+    subroutine create(self, send, recv, is_hybrid, kwargs)
     !! Creates reshape handle
         class(abstract_reshape_handle),   intent(inout) :: self           !! Abstract reshape handle
         type(pencil),                     intent(in)    :: send           !! Send pencil
         type(pencil),                     intent(in)    :: recv           !! Recv pencil
+        logical,                          intent(in)    :: is_hybrid      !! Is hybrid execution enabled
         type(create_args),                intent(inout) :: kwargs         !! Additional arguments
         type(dtfft_transpose_t)           :: transpose_type
         type(dtfft_reshape_t)             :: reshape_type
@@ -237,7 +239,7 @@ contains
 
 !         endblock
 ! #endif
-        call self%create_private(comm, send, recv, kwargs)
+        call self%create_private(comm, send, recv, is_hybrid, kwargs)
         self%is_created = .true.
     end subroutine create
 

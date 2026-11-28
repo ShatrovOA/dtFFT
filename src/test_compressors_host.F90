@@ -204,7 +204,7 @@ contains
         class(abstract_compressor), allocatable :: compressor
         integer(int32) :: error_code
 
-        error_code = create_compressor(config, 3_int8, platform, base_type, DIMS_PERMUTE_NONE, compressor)
+        error_code = create_compressor(config, 3_int8, platform, base_type, DIMS_PERMUTE_NONE, MPI_COMM_WORLD, .false., compressor)
         call test%assert_false(message//": compressor accepted unsupported configuration, mode = "//to_str(config%compression_mode%val), error_code == DTFFT_SUCCESS)
         call test%assert_true("any(error_code == expected)", any(error_code == expected))
         if ( error_code == DTFFT_SUCCESS ) then
@@ -280,7 +280,7 @@ contains
         class(abstract_compressor), allocatable :: compressor
         integer(int32) :: error_code
 
-        error_code = create_compressor(config, 3_int8, platform, base_type, DIMS_PERMUTE_NONE, compressor)
+        error_code = create_compressor(config, 3_int8, platform, base_type, DIMS_PERMUTE_NONE, MPI_COMM_WORLD, .false., compressor)
         call test%check(message//", mode = "//to_str(config%compression_mode%val), error_code, expected)
         if ( error_code == DTFFT_SUCCESS ) then
             call compressor%destroy()
@@ -360,7 +360,7 @@ contains
         call name%destroy()
 
         call test%check("create for round trip", &
-            create_compressor(config_for_mode(mode, is_float), ndims, DTFFT_PLATFORM_HOST, base_type, permutation, compressor), &
+            create_compressor(config_for_mode(mode, is_float), ndims, DTFFT_PLATFORM_HOST, base_type, permutation, MPI_COMM_WORLD, .false., compressor), &
             DTFFT_SUCCESS &
         )
 

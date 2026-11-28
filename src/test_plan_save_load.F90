@@ -17,6 +17,9 @@
 ! along with this program.  If not, see <https://www.gnu.org/licenses/>.
 !------------------------------------------------------------------------------------------------
 #include "dtfft_config.h"
+#if defined(DTFFT_WITH_CUDA) && defined(DTFFT_WITH_FFTW) && (defined(DTFFT_WITH_MOCK_ENABLED) || defined(DTFFT_WITH_CUFFT))
+#define TEST_HYBRID_FFT_SAVE_LOAD
+#endif
 program test_plan_save_load
 !! Checks that a plan written with `plan%save` can be rebuilt with `plan%load` and that the
 !! rebuilt plan is indistinguishable from the tuned one -- without running any autotuning.
@@ -30,8 +33,11 @@ use dtfft_pencil,      only: dtfft_pencil_t
 use dtfft_parameters,  only: plan_kind_t, PLAN_C2C, PLAN_R2C, PLAN_R2R, DTFFT_PLATFORM_CUDA
 use dtfft_plan,        only: get_plan_kind_from_file
 use dtfft_config,      only: get_conf_platform
+#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_WITH_MOCK_ENABLED)
+use dtfft_interface_cuda_runtime, only: cudaGetDeviceCount, cudaSetDevice, cudaSuccess
+#endif
 use dtfft_utils
-use test_suite,  only: test_suite_t
+use test_suite,  only: test_suite_t, copy_test_buffer, plan_uses_device_memory
 #include "_dtfft_mpi.h"
 implicit none
     integer(int32), parameter :: DIMS_3D(3) = [16, 12, 10]
@@ -52,8 +58,12 @@ implicit none
     call test_adaptive_roundtrip(DIMS_3D, .false.)
     call test_r2c_roundtrip(DIMS_3D)
     call test_pencil_roundtrip(DIMS_3D)
-    call test_pencil_reshape_roundtrip(DIMS_3D)
+    call test_pencil_reshape_roundtrip(DIMS_3D, .false.)
+    if ( comm_size == 4 ) call test_pencil_reshape_roundtrip(DIMS_3D, .true.)
     call test_config_ignored_on_load(DIMS_3D)
+#ifdef DTFFT_WITH_CUDA
+    if ( comm_size > 1 ) call test_hybrid_roundtrip(DIMS_3D)
+#endif
 #if defined(DTFFT_WITH_COMPRESSION) && defined(DTFFT_WITH_ZFP)
     call test_compressed_roundtrip(DIMS_3D)
 #endif
@@ -383,17 +393,28 @@ contains
         call delete_file(filename)
     end subroutine test_pencil_roundtrip
 
-    subroutine test_pencil_reshape_roundtrip(dims)
+    subroutine test_pencil_reshape_roundtrip(dims, with_fourier_reshape)
     !! Distributing the explicit pencil in one direction must preserve the reshape plan too.
         integer(int32),  intent(in) :: dims(:)
+        logical,         intent(in) :: with_fourier_reshape
         type(dtfft_plan_c2c_t)  :: tuned, loaded
         type(dtfft_pencil_t)    :: user_pencil
+        type(dtfft_config_t)    :: load_config
+        integer(int32)         :: config_ierr, counts(3)
         character(len=*), parameter :: filename = "test_save_load_pencil_reshape.dtfft"
 
         if ( comm_size == 1 .or. comm_size > dims(1) ) return
-        call make_x_pencil(dims, user_pencil)
+        if ( with_fourier_reshape ) then
+            counts = [dims(1) / 2, dims(2), dims(3) / 2]
+            user_pencil = dtfft_pencil_t([comm_rank / 2, 0, mod(comm_rank, 2)] * counts, counts)
+        else
+            call make_x_pencil(dims, user_pencil)
+        endif
         if ( .not. allocated(user_pencil%starts) ) return
 
+        load_config = dtfft_config_t(enable_fourier_reshape=with_fourier_reshape)
+        call dtfft_set_config(load_config, config_ierr)
+        call test%check("pencil reshape: set saved config", config_ierr, DTFFT_SUCCESS)
         call tuned%create(user_pencil, MPI_COMM_WORLD, DTFFT_DOUBLE, DTFFT_ESTIMATE, &
                           DTFFT_EXECUTOR_NONE, ierr)
         call test%check("pencil reshape: create", ierr, DTFFT_SUCCESS)
@@ -406,16 +427,29 @@ contains
 
         call tuned%save(filename, ierr)
         call test%check("pencil reshape: save", ierr, DTFFT_SUCCESS)
+        load_config%enable_fourier_reshape = comm_rank == 0
+        call dtfft_set_config(load_config, config_ierr)
+        call test%check("pencil reshape: set rank-specific load config", config_ierr, DTFFT_SUCCESS)
         call loaded%load(filename, MPI_COMM_WORLD, ierr)
         call test%check("pencil reshape: load", ierr, DTFFT_SUCCESS)
+        call dtfft_set_config(dtfft_config_t(), config_ierr)
+        call test%check("pencil reshape: restore default config", config_ierr, DTFFT_SUCCESS)
         if ( all_ok(ierr) ) then
             block
             type(dtfft_backend_t) :: tuned_reshape_backend, loaded_reshape_backend
+            integer(int32) :: tuned_starts(3), loaded_starts(3), tuned_counts(3), loaded_counts(3)
 
             tuned_reshape_backend = tuned%get_reshape_backend(ierr)
             loaded_reshape_backend = loaded%get_reshape_backend(ierr)
             call compare_plans("pencil reshape", size(dims), tuned, loaded)
             call test%check("pencil reshape: backend", loaded_reshape_backend%val, tuned_reshape_backend%val)
+            if ( with_fourier_reshape ) then
+                call tuned%get_local_sizes(out_starts=tuned_starts, out_counts=tuned_counts)
+                call loaded%get_local_sizes(out_starts=loaded_starts, out_counts=loaded_counts)
+                call test%check("pencil reshape: saved output uses bricks", tuned_counts(1) < dims(3))
+                call test%check("pencil reshape: restored output starts", all(loaded_starts == tuned_starts))
+                call test%check("pencil reshape: restored output counts", all(loaded_counts == tuned_counts))
+            endif
             call check_transpose_roundtrip("pencil reshape-tuned", size(dims), tuned)
             call check_transpose_roundtrip("pencil reshape", size(dims), loaded)
             call check_resave_identical("pencil reshape", filename, loaded)
@@ -488,6 +522,170 @@ contains
         call test%check("config ignored: restore config", ierr, DTFFT_SUCCESS)
         call delete_file(filename)
     end subroutine test_config_ignored_on_load
+
+#ifdef DTFFT_WITH_CUDA
+    subroutine test_hybrid_roundtrip(dims)
+        integer(int32), intent(in) :: dims(:)
+        integer(int32) :: platform_override
+#ifdef TEST_HYBRID_FFT_SAVE_LOAD
+        type(dtfft_executor_t) :: executor
+#endif
+#ifndef DTFFT_WITH_MOCK_ENABLED
+        integer(int32) :: device_count
+        logical :: have_cuda
+#endif
+
+        call get_environment_variable("DTFFT_PLATFORM", length=platform_override)
+        if ( .not. all_ok(merge(DTFFT_SUCCESS, DTFFT_ERROR_INVALID_USAGE, platform_override == 0)) ) then
+            call report("  skip hybrid: DTFFT_PLATFORM overrides rank-local configuration")
+            return
+        endif
+#ifndef DTFFT_WITH_MOCK_ENABLED
+        if ( comm_rank == 0 ) then
+            device_count = 0
+            ierr = cudaGetDeviceCount(device_count)
+            have_cuda = ierr == cudaSuccess .and. device_count > 0
+            if ( have_cuda ) have_cuda = cudaSetDevice(0) == cudaSuccess
+        endif
+        call MPI_Bcast(have_cuda, 1, MPI_LOGICAL, 0, MPI_COMM_WORLD, ierr)
+        if ( .not. have_cuda ) then
+            call report("  skip hybrid: rank 0 has no usable CUDA device")
+            return
+        endif
+#endif
+
+        call check_hybrid_save_load(dims, "hybrid", "test_save_load_hybrid.dtfft", DTFFT_EXECUTOR_NONE)
+#ifdef TEST_HYBRID_FFT_SAVE_LOAD
+        executor = DTFFT_EXECUTOR_FFTW3
+#ifndef DTFFT_WITH_MOCK_ENABLED
+        if ( comm_rank == 0 ) executor = DTFFT_EXECUTOR_CUFFT
+#endif
+        call check_hybrid_save_load(dims, "hybrid FFT", "test_save_load_hybrid_fft.dtfft", executor)
+#endif
+    end subroutine test_hybrid_roundtrip
+
+    subroutine check_hybrid_save_load(dims, tag, filename, executor)
+        integer(int32), intent(in) :: dims(:)
+        character(len=*), intent(in) :: tag, filename
+        type(dtfft_executor_t), intent(in) :: executor
+        type(dtfft_plan_c2c_t) :: original, loaded
+        type(dtfft_config_t) :: conf
+        type(dtfft_platform_t) :: expected_platform, saved_platform, loaded_platform
+        type(dtfft_executor_t) :: saved_executor, loaded_executor
+
+        expected_platform = DTFFT_PLATFORM_HOST
+        if ( comm_rank == 0 ) expected_platform = DTFFT_PLATFORM_CUDA
+        conf = dtfft_config_t(platform=expected_platform, backend=DTFFT_BACKEND_MPI_P2P)
+
+        roundtrip: block
+            call dtfft_set_config(conf, ierr)
+            call test%check(tag//": set mixed platform config", ierr, DTFFT_SUCCESS)
+            if ( .not. all_ok(ierr) ) exit roundtrip
+            call original%create(dims, precision=DTFFT_DOUBLE, effort=DTFFT_ESTIMATE, executor=executor, error_code=ierr)
+            call test%check(tag//": create", ierr, DTFFT_SUCCESS)
+            if ( .not. all_ok(ierr) ) exit roundtrip
+            saved_platform = original%get_platform(ierr)
+            call test%check(tag//": original platform", int(saved_platform%val, int32), int(expected_platform%val, int32))
+            saved_executor = original%get_executor(ierr)
+            call test%check(tag//": original executor", saved_executor%val, executor%val)
+            call original%save(filename, ierr)
+            call test%check(tag//": save", ierr, DTFFT_SUCCESS)
+            if ( .not. all_ok(ierr) ) exit roundtrip
+            call original%destroy(ierr)
+            call test%check(tag//": destroy original", ierr, DTFFT_SUCCESS)
+
+            ! Force HOST on all ranks so a load that consults the current config cannot pass.
+            conf%platform = DTFFT_PLATFORM_HOST
+            call dtfft_set_config(conf, ierr)
+            call test%check(tag//": set HOST load config", ierr, DTFFT_SUCCESS)
+            if ( .not. all_ok(ierr) ) exit roundtrip
+            call loaded%load(filename, MPI_COMM_WORLD, ierr)
+            call test%check(tag//": load", ierr, DTFFT_SUCCESS)
+            if ( .not. all_ok(ierr) ) exit roundtrip
+            loaded_platform = loaded%get_platform(ierr)
+            call test%check(tag//": restored platform", int(loaded_platform%val, int32), int(saved_platform%val, int32))
+            loaded_executor = loaded%get_executor(ierr)
+            call test%check(tag//": restored executor", loaded_executor%val, saved_executor%val)
+#ifdef TEST_HYBRID_FFT_SAVE_LOAD
+            if ( executor /= DTFFT_EXECUTOR_NONE ) then
+                call check_hybrid_fft_roundtrip(tag, dims, loaded)
+            else
+#endif
+                call check_transpose_roundtrip(tag, size(dims), loaded)
+#ifdef TEST_HYBRID_FFT_SAVE_LOAD
+            endif
+#endif
+            call check_resave_identical(tag, filename, loaded)
+        end block roundtrip
+
+        call original%destroy(ierr)
+        call loaded%destroy(ierr)
+        call dtfft_set_config(dtfft_config_t(), ierr)
+        call test%check(tag//": restore default config", ierr, DTFFT_SUCCESS)
+        call delete_file(filename)
+    end subroutine check_hybrid_save_load
+#endif
+
+#ifdef TEST_HYBRID_FFT_SAVE_LOAD
+    subroutine check_hybrid_fft_roundtrip(tag, dims, plan)
+        character(len=*), intent(in) :: tag
+        integer(int32), intent(in) :: dims(:)
+        type(dtfft_plan_c2c_t), intent(inout) :: plan
+        complex(real64), parameter :: SAMPLE = (1.0_real64, -0.5_real64)
+        real(real64), parameter :: TOLERANCE = 1.0e-11_real64
+        complex(real64), allocatable, target :: input(:), spectrum(:)
+        type(c_ptr) :: in_ptr, out_ptr
+        integer(int32) :: in_counts(size(dims)), out_counts(size(dims)), out_starts(size(dims)), failures
+        integer(int64) :: alloc_size
+        real(real64) :: scale
+        logical :: on_device, spectrum_ok
+
+        failures = test%failure_count()
+        call plan%get_local_sizes(in_counts=in_counts, out_starts=out_starts, out_counts=out_counts, &
+                                  alloc_size=alloc_size, error_code=ierr)
+        call test%check(tag//": get FFT layout", ierr, DTFFT_SUCCESS)
+        if ( test%failure_count() /= failures ) return
+        in_ptr = plan%mem_alloc_ptr(alloc_size * c_sizeof(SAMPLE), ierr)
+        call test%check(tag//": allocate FFT input", ierr, DTFFT_SUCCESS)
+        out_ptr = plan%mem_alloc_ptr(alloc_size * c_sizeof(SAMPLE), ierr)
+        call test%check(tag//": allocate FFT output", ierr, DTFFT_SUCCESS)
+
+        fft: block
+            if ( test%failure_count() /= failures ) exit fft
+            on_device = plan_uses_device_memory(plan)
+            scale = real(product(dims), real64)
+            allocate(input(product(in_counts)), source=SAMPLE)
+            allocate(spectrum(product(out_counts)))
+            ierr = copy_test_buffer(in_ptr, c_loc(input), size(input, kind=c_size_t) * c_sizeof(SAMPLE), on_device, to_plan=.true.)
+            call test%check(tag//": initialize FFT input", ierr, DTFFT_SUCCESS)
+            if ( test%failure_count() /= failures ) exit fft
+            call plan%execute_ptr(in_ptr, out_ptr, DTFFT_EXECUTE_FORWARD, c_null_ptr, ierr)
+            call test%check(tag//": forward FFT", ierr, DTFFT_SUCCESS)
+            if ( test%failure_count() /= failures ) exit fft
+            ierr = copy_test_buffer(out_ptr, c_loc(spectrum), size(spectrum, kind=c_size_t) * c_sizeof(SAMPLE), &
+                                    on_device, to_plan=.false.)
+            call test%check(tag//": read spectrum", ierr, DTFFT_SUCCESS)
+            if ( test%failure_count() /= failures ) exit fft
+
+            ! The transform of a constant field has only a DC coefficient.
+            if ( size(spectrum) > 0 .and. all(out_starts == 0) ) then
+                spectrum_ok = abs(spectrum(1) / scale - SAMPLE) <= TOLERANCE .and. &
+                              all(abs(spectrum(2:) / scale) <= TOLERANCE)
+            else
+                spectrum_ok = all(abs(spectrum / scale) <= TOLERANCE)
+            endif
+            call test%check(tag//": constant-field spectrum", spectrum_ok)
+            call plan%execute_ptr(out_ptr, in_ptr, DTFFT_EXECUTE_BACKWARD, c_null_ptr, ierr)
+            call test%check(tag//": backward FFT", ierr, DTFFT_SUCCESS)
+            if ( .not. all_ok(ierr) ) exit fft
+            ierr = copy_test_buffer(in_ptr, c_loc(input), size(input, kind=c_size_t) * c_sizeof(SAMPLE), on_device, to_plan=.false.)
+            call test%check(tag//": read inverse result", ierr, DTFFT_SUCCESS)
+            if ( all_ok(ierr) ) call test%check(tag//": normalized FFT roundtrip", all(abs(input / scale - SAMPLE) <= TOLERANCE))
+        end block fft
+        if ( c_associated(out_ptr) ) call plan%mem_free_ptr(out_ptr, ierr)
+        if ( c_associated(in_ptr) ) call plan%mem_free_ptr(in_ptr, ierr)
+    end subroutine check_hybrid_fft_roundtrip
+#endif
 
 #if defined(DTFFT_WITH_COMPRESSION) && defined(DTFFT_WITH_ZFP)
     subroutine test_compressed_roundtrip(dims)
@@ -817,11 +1015,13 @@ contains
         integer(int32),         intent(in)    :: ndims    !! Number of dimensions of the plan
         class(dtfft_plan_t),    intent(inout) :: plan     !! Plan to exercise
 
-        real(real32), pointer :: in(:), out(:)
+        real(real32), allocatable, target :: in(:), out(:)
         type(c_ptr) :: in_ptr, out_ptr, aux_ptr
         integer(int64) :: n_bytes, aux_bytes, n_floats, n_data_floats, i
+        integer(c_size_t) :: data_bytes
         integer(int32) :: n_bad
         integer(int32) :: in_counts(3)
+        logical :: on_device
 
         n_bytes = plan%get_alloc_bytes(ierr)
         aux_bytes = plan%get_aux_bytes(ierr)
@@ -839,13 +1039,18 @@ contains
         aux_ptr = c_null_ptr
         if ( aux_bytes > 0_int64 ) aux_ptr = plan%mem_alloc_ptr(aux_bytes, ierr)
 
-        call c_f_pointer(in_ptr, in, [n_floats])
-        call c_f_pointer(out_ptr, out, [n_floats])
+        on_device = plan_uses_device_memory(plan)
+        data_bytes = int(n_data_floats, c_size_t) * c_sizeof(0.0_real32)
+        allocate(in(max(1_int64, n_data_floats)), out(max(1_int64, n_floats)))
 
         do i = 1, n_data_floats
             in(i) = reference_value(i)
         enddo
         out(:) = -1.0_real32
+        ierr = copy_test_buffer(in_ptr, c_loc(in), data_bytes, on_device, to_plan=.true.)
+        call test%check(tag//": initialize input", ierr, DTFFT_SUCCESS)
+        ierr = copy_test_buffer(out_ptr, c_loc(out), int(n_bytes, c_size_t), on_device, to_plan=.true.)
+        call test%check(tag//": initialize output", ierr, DTFFT_SUCCESS)
 
         ! With DTFFT_EXECUTOR_NONE this is pure data movement, so forward followed by
         ! backward has to reproduce the input bit for bit
@@ -853,6 +1058,8 @@ contains
         call test%check(tag//": forward execute", ierr, DTFFT_SUCCESS)
         call plan%execute_ptr(out_ptr, in_ptr, DTFFT_EXECUTE_BACKWARD, aux_ptr, ierr)
         call test%check(tag//": backward execute", ierr, DTFFT_SUCCESS)
+        ierr = copy_test_buffer(in_ptr, c_loc(in), data_bytes, on_device, to_plan=.false.)
+        call test%check(tag//": read backward result", ierr, DTFFT_SUCCESS)
 
         ! With DTFFT_EXECUTOR_NONE nothing but data movement happens, so the comparison is
         ! bit-exact by design. Comparing the bit patterns says that outright and keeps the

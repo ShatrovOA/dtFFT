@@ -67,7 +67,7 @@ contains
         class(transpose_plan),   intent(inout) :: self
     end subroutine destroy
 
-    function create(self, platform, dims, base_comm, effort, base_dtype, base_storage, cart_comm, comms, pencils, ipencil) result(error_code)
+    function create(self, platform, dims, base_comm, effort, base_dtype, base_storage, is_hybrid, cart_comm, comms, pencils, ipencil) result(error_code)
     !! Creates transposition plan
         class(transpose_plan),          intent(inout) :: self           !! Transposition class
         type(dtfft_platform_t),         intent(in)    :: platform       !! Platform to create plan for
@@ -76,6 +76,7 @@ contains
         type(dtfft_effort_t),           intent(in)    :: effort         !! ``dtFFT`` planner type of effort
         TYPE_MPI_DATATYPE,              intent(in)    :: base_dtype     !! Base MPI_Datatype
         integer(int64),                 intent(in)    :: base_storage   !! Number of bytes needed to store single element
+        logical,                        intent(in)    :: is_hybrid      !! Is hybrid execution enabled
         TYPE_MPI_COMM,                  intent(out)   :: cart_comm      !! Cartesian communicator
         TYPE_MPI_COMM,                  intent(out)   :: comms(:)       !! Array of 1d communicators
         type(pencil),                   intent(out)   :: pencils(:)     !! Data distributing meta
@@ -111,9 +112,9 @@ contains
         backend_to_use = get_conf_backend()
 
 #ifdef DTFFT_WITH_COMPRESSION
-        CHECK_CALL( self%init(TRANSPOSE_PLAN_TYPE, platform, effort, backend_to_use, DTFFT_PATIENT, get_conf_transpose(), base_dtype), error_code )
+        CHECK_CALL( self%init(TRANSPOSE_PLAN_TYPE, platform, effort, backend_to_use, DTFFT_PATIENT, is_hybrid, base_comm, get_conf_transpose(), base_dtype), error_code )
 #else
-        CHECK_CALL( self%init(TRANSPOSE_PLAN_TYPE, platform, effort, backend_to_use, DTFFT_PATIENT), error_code )
+        CHECK_CALL( self%init(TRANSPOSE_PLAN_TYPE, platform, effort, backend_to_use, DTFFT_PATIENT, is_hybrid, base_comm), error_code )
 #endif
 
         call MPI_Comm_size(base_comm, comm_size, ierr)
@@ -196,7 +197,7 @@ contains
                 cond1 = comm_size <= dims(ndims)
                 cond2 = comm_size <= dims(1) .and. comm_size <= dims(2)
 #ifdef DTFFT_WITH_CUDA
-                if ( platform == DTFFT_PLATFORM_CUDA ) then
+                if ( platform == DTFFT_PLATFORM_CUDA .or. is_hybrid ) then
                     cond1 = DEF_TILE_SIZE <= dims(ndims) / comm_size
                     cond2 = DEF_TILE_SIZE <= dims(1) / comm_size .and. DEF_TILE_SIZE <= dims(2) / comm_size
                 endif
@@ -266,22 +267,22 @@ contains
             if ( self%backend == DTFFT_BACKEND_ADAPTIVE ) then
                 if ( pencils_created ) then
                     call run_autotune_backend(                                                                                                                  &
-                        platform, comms, cart_comm, effort, transpose_mode, base_dtype, pencils, base_storage, self%stream, self%is_z_slab, self%is_y_slab,     &
+                        platform, comms, cart_comm, effort, transpose_mode, base_dtype, pencils, is_hybrid, base_storage, self%stream, self%is_z_slab, self%is_y_slab,     &
                         fmodes, bmodes, backend=self%backend, fbacks=fbacks, bbacks=bbacks)
                 else
                     call autotune_grid_decomposition(                                                                                                           &
                         platform, dims, base_comm_, effort, transpose_mode, base_dtype, base_storage,                                                           &
-                        self%stream, fmodes, bmodes, best_decomposition, backend=self%backend, fbacks=fbacks, bbacks=bbacks)
+                        self%stream, is_hybrid, fmodes, bmodes, best_decomposition, backend=self%backend, fbacks=fbacks, bbacks=bbacks)
                 endif
             else
                 if ( pencils_created ) then
                     call run_autotune_backend(                                                                                                                  &
-                        platform, comms, cart_comm, effort, transpose_mode, base_dtype, pencils, base_storage, self%stream, self%is_z_slab, self%is_y_slab,     &
+                        platform, comms, cart_comm, effort, transpose_mode, base_dtype, pencils, is_hybrid, base_storage, self%stream, self%is_z_slab, self%is_y_slab,     &
                         fmodes, bmodes, best_backend=self%backend, best_transpose_mode=best_transpose_mode)
                 else
                     call autotune_grid_decomposition(                                                                                                           &
                         platform, dims, base_comm_, effort, transpose_mode, base_dtype, base_storage,                                                           &
-                        self%stream, fmodes, bmodes, best_decomposition, best_backend=self%backend, best_transpose_mode=best_transpose_mode)
+                        self%stream, is_hybrid, fmodes, bmodes, best_decomposition, best_backend=self%backend, best_transpose_mode=best_transpose_mode)
                 endif
             endif
         else if ( ndims == 3                                                                                                                                    &
@@ -293,7 +294,7 @@ contains
 
             call autotune_grid_decomposition(                                                                                                                   &
                 platform, dims, base_comm_, effort, transpose_mode, base_dtype, base_storage,                                                                   &
-                self%stream, fmodes, bmodes, best_decomposition, backend=self%backend)
+                self%stream, is_hybrid, fmodes, bmodes, best_decomposition, backend=self%backend)
         endif
 
         if ( exec_autotune .and. .not.self%is_loaded ) then
@@ -384,18 +385,18 @@ contains
             do d = 1_int8, ndims - 1_int8
                 if ( is_diff_transpose_mode ) args%transpose_mode = fmodes(d)
                 if ( is_adaptive ) args%backend = fbacks(d)
-                call self%plans(d)%p%create(pencils(d), pencils(d + 1), args)
+                call self%plans(d)%p%create(pencils(d), pencils(d + 1), is_hybrid, args)
                 if ( is_diff_transpose_mode ) args%transpose_mode = bmodes(d)
                 if ( is_adaptive ) args%backend = bbacks(d)
-                call self%plans(-d)%p%create(pencils(d + 1), pencils(d), args)
+                call self%plans(-d)%p%create(pencils(d + 1), pencils(d), is_hybrid, args)
             enddo
             if ( self%is_z_slab ) then
                 if ( is_diff_transpose_mode ) args%transpose_mode = fmodes(3)
                 if ( is_adaptive ) args%backend = fbacks(3)
-                call self%plans(3)%p%create(pencils(1), pencils(3), args)
+                call self%plans(3)%p%create(pencils(1), pencils(3), is_hybrid, args)
                 if ( is_diff_transpose_mode ) args%transpose_mode = bmodes(3)
                 if ( is_adaptive ) args%backend = bbacks(3)
-                call self%plans(-3)%p%create(pencils(3), pencils(1), args)
+                call self%plans(-3)%p%create(pencils(3), pencils(1), is_hybrid, args)
             endif
         endblock
         te = MPI_Wtime()
@@ -452,7 +453,7 @@ contains
     end function get_y_slab
 
     subroutine autotune_grid_decomposition(                                                                 &
-        platform, dims, base_comm, effort, transpose_mode, base_dtype, base_storage, stream,                &
+        platform, dims, base_comm, effort, transpose_mode, base_dtype, base_storage, stream, is_hybrid,     &
         fmodes, bmodes, best_decomposition, backend, min_execution_time, best_backend, best_transpose_mode, &
         fbacks, bbacks)
     !! Runs through all possible grid decompositions and selects the best one based on the lowest average execution time
@@ -472,6 +473,8 @@ contains
         !! Number of bytes needed to store single element
         type(dtfft_stream_t),             intent(in)    :: stream
         !! Stream to use
+        logical,                          intent(in)    :: is_hybrid
+        !! Is hybrid execution enabled
         type(dtfft_transpose_mode_t),     intent(inout) :: fmodes(:)
             !! Best transpose modes for forward plan
         type(dtfft_transpose_mode_t),     intent(inout) :: bmodes(:)
@@ -527,7 +530,7 @@ contains
             back(:) = bmodes(:)
 
             call autotune_grid(                                                                                                                         &
-                platform, dims, base_comm, effort, transpose_mode, base_dtype, [1, i, comm_size / i], base_storage, stream, forw, back,        &
+                platform, dims, base_comm, effort, transpose_mode, base_dtype, [1, i, comm_size / i], base_storage, stream, is_hybrid, forw, back,        &
                 backend=backend, best_time=current_time, best_backend=best_backend_, best_transpose_mode=best_transpose_mode_, fbacks=fbacks_local, bbacks=bbacks_local)
             if ( current_time > 0.0 ) then
                 current_timer = current_timer + 1
@@ -547,7 +550,7 @@ contains
                 back(:) = bmodes(:)
 
                 call autotune_grid(                                                                                                                     &
-                    platform, dims, base_comm, effort, transpose_mode, base_dtype, [1, comm_size / i, i], base_storage, stream, forw, back,    &
+                    platform, dims, base_comm, effort, transpose_mode, base_dtype, [1, comm_size / i, i], base_storage, stream, is_hybrid, forw, back,    &
                     backend=backend, best_time=current_time, best_backend=best_backend_, best_transpose_mode=best_transpose_mode_, fbacks=fbacks_local, bbacks=bbacks_local)
                 if ( current_time > 0.0 ) then
                     current_timer = current_timer + 1
@@ -613,7 +616,7 @@ contains
     end subroutine autotune_grid_decomposition
 
     subroutine autotune_grid(                                                                                       &
-        platform, dims, base_comm, effort, transpose_mode, base_dtype, comm_dims, base_storage, stream,             &
+        platform, dims, base_comm, effort, transpose_mode, base_dtype, comm_dims, base_storage, stream, is_hybrid,             &
         fmodes, bmodes, backend, best_time, best_backend, best_transpose_mode, fbacks, bbacks)
     !! Creates cartesian grid and runs various backends on it. Returns best backend and execution time
         type(dtfft_platform_t),           intent(in)    :: platform
@@ -634,6 +637,8 @@ contains
         !! Number of bytes needed to store single element
         type(dtfft_stream_t),             intent(in)    :: stream
         !! Stream to use
+        logical,                          intent(in)    :: is_hybrid
+        !! Is hybrid execution enabled
         type(dtfft_transpose_mode_t),     intent(inout) :: fmodes(:)
             !! Best transpose modes for forward plan
         type(dtfft_transpose_mode_t),     intent(inout) :: bmodes(:)
@@ -682,7 +687,7 @@ contains
         allocate( comms(ndims), pencils(ndims) )
         call create_pencils_and_comm(dims, base_comm, comm_dims, cart_comm, comms, pencils)
 
-        call run_autotune_backend(platform, comms, cart_comm, effort, transpose_mode, base_dtype, pencils, base_storage, stream, .false., .false.,   &
+        call run_autotune_backend(platform, comms, cart_comm, effort, transpose_mode, base_dtype, pencils, is_hybrid, base_storage, stream, .false., .false.,   &
             fmodes, bmodes, backend, best_time, best_backend, best_transpose_mode, fbacks, bbacks)
 
         do d = 1, ndims
@@ -695,7 +700,7 @@ contains
     end subroutine autotune_grid
 
     subroutine run_autotune_backend(                                                                                            &
-        platform, comms, cart_comm, effort, transpose_mode, base_dtype, pencils, base_storage, stream, is_z_slab, is_y_slab,    &
+        platform, comms, cart_comm, effort, transpose_mode, base_dtype, pencils, is_hybrid, base_storage, stream, is_z_slab, is_y_slab,    &
         fmodes, bmodes, backend, best_time, best_backend, best_transpose_mode, fbacks, bbacks)
     !! Runs autotune for all backends
         type(dtfft_platform_t),           intent(in)    :: platform         !! Platform to create plan for
@@ -705,6 +710,7 @@ contains
         type(dtfft_transpose_mode_t),     intent(in)    :: transpose_mode   !! Transpose mode to use
         TYPE_MPI_DATATYPE,                intent(in)    :: base_dtype       !! Base MPI_Datatype
         type(pencil),                     intent(in)    :: pencils(:)       !! Layouts
+        logical,                          intent(in)    :: is_hybrid        !! Is hybrid execution enabled
         integer(int64),                   intent(in)    :: base_storage     !! Number of bytes needed to store single element
         type(dtfft_stream_t),             intent(in)    :: stream           !! Stream to use
         logical,                          intent(in)    :: is_z_slab        !! Is Z-slab optimization enabled
@@ -785,13 +791,14 @@ contains
         best_backend_ = backends_to_run(1)
 
         pipe_enabled = get_conf_pipelined_enabled()
-        dtype_enabled = get_conf_datatype_enabled()
-        mpi_enabled = get_conf_mpi_enabled()
+        dtype_enabled = get_conf_datatype_enabled() .and. .not. is_hybrid
+        mpi_enabled = get_conf_mpi_enabled(is_hybrid)
         rma_enabled = get_conf_rma_enabled()
         fused_enabled = get_conf_fused_enabled()
         nccl_enabled = .false.
 #ifdef DTFFT_WITH_CUDA
-        nccl_enabled = ( platform == DTFFT_PLATFORM_CUDA .and. get_conf_nccl_enabled() ) .or. ( is_udb .and. is_backend_nccl( backends_to_run(1) ) )
+        nccl_enabled = .not. is_hybrid .and. ((platform == DTFFT_PLATFORM_CUDA .and. get_conf_nccl_enabled()) .or. &
+                       (is_udb .and. is_backend_nccl(backends_to_run(1))))
         nvshmem_enabled = get_conf_nvshmem_enabled()
 #endif
 
@@ -830,6 +837,7 @@ contains
                 if ( is_backend_fused(current_backend_id) .and. .not. fused_enabled) cycle
                 if ( is_backend_compressed(current_backend_id) .and. .not. compressed_enabled ) cycle
                 if ( current_backend_id == DTFFT_BACKEND_ADAPTIVE ) cycle
+                if ( is_hybrid .and. .not. is_backend_mpi(current_backend_id) ) cycle
 #ifdef DTFFT_WITH_CUDA
                 if ( platform == DTFFT_PLATFORM_CUDA ) then
                     if ( is_backend_nvshmem(current_backend_id) .and. .not.nvshmem_enabled ) cycle
@@ -852,7 +860,7 @@ contains
                     allocate( lftimes(n_transpose_plans), lbtimes(n_transpose_plans) )
                     allocate( lfmodes(n_transpose_plans), lbmodes(n_transpose_plans) )
 
-                    call execute_single(backend_, effort, create_kwargs, helper, pencils, is_z_slab, is_y_slab, lfmodes, lbmodes, lftimes, lbtimes)
+                    call execute_single(backend_, effort, create_kwargs, helper, pencils, is_hybrid, is_z_slab, is_y_slab, lfmodes, lbmodes, lftimes, lbtimes)
                     if ( is_z_slab ) then
                         if ( lftimes(3) < ftimes(3) ) then
                             fmodes(3) = lfmodes(3)
@@ -886,13 +894,13 @@ contains
                 if ( .not.(current_backend_id == DTFFT_BACKEND_MPI_DATATYPE .or. platform == DTFFT_PLATFORM_CUDA) .and. effort == DTFFT_EXHAUSTIVE ) then
                     do j = CONF_DTFFT_TRANSPOSE_MODE_PACK, CONF_DTFFT_TRANSPOSE_MODE_UNPACK
                         create_kwargs%transpose_mode = dtfft_transpose_mode_t(j)
-                        execution_time = execute_many(cart_comm, create_kwargs, pencils, helper, is_z_slab, is_y_slab, effort, stream, fmodes, bmodes)
+                        execution_time = execute_many(cart_comm, create_kwargs, pencils, is_hybrid, helper, is_z_slab, is_y_slab, effort, stream, fmodes, bmodes)
                         if ( execution_time < best_time_ ) then
                             best_transpose_mode_ = dtfft_transpose_mode_t(j)
                         endif
                     enddo
                 else
-                    execution_time = execute_many(cart_comm, create_kwargs, pencils, helper, is_z_slab, is_y_slab, effort, stream, fmodes, bmodes)
+                    execution_time = execute_many(cart_comm, create_kwargs, pencils, is_hybrid, helper, is_z_slab, is_y_slab, effort, stream, fmodes, bmodes)
                 endif
 
                 if ( execution_time < best_time_ ) then
@@ -917,11 +925,12 @@ contains
         if ( present(bbacks) ) bbacks(:size(bbacks_)) = bbacks_(:)
     end subroutine run_autotune_backend
 
-    real(real32) function execute_many(cart_comm, create_kwargs, pencils, helper, is_z_slab, is_y_slab, effort, stream, fmodes, bmodes)
+    real(real32) function execute_many(cart_comm, create_kwargs, pencils, is_hybrid, helper, is_z_slab, is_y_slab, effort, stream, fmodes, bmodes)
     !! 
         TYPE_MPI_COMM,                  intent(in)    :: cart_comm      !! 3D Cartesian comm
         type(create_args),              intent(inout) :: create_kwargs  !! Create arguments
         type(pencil),                   intent(in)    :: pencils(:)     !! Layouts
+        logical,                        intent(in)    :: is_hybrid      !! Is hybrid execution enabled
         type(backend_helper),           intent(inout) :: helper
         logical,                        intent(in)    :: is_z_slab      !! Is Z-slab optimization enabled
         logical,                        intent(in)    :: is_y_slab      !! Is Y-slab optimization enabled
@@ -947,7 +956,7 @@ contains
         allocate( plans(2 * n_transpose_plans) )
 
         call allocate_plans(plans, create_kwargs%backend)
-        if ( create_kwargs%backend == DTFFT_BACKEND_MPI_DATATYPE .or. create_kwargs%platform == DTFFT_PLATFORM_CUDA ) then
+        if ( create_kwargs%backend == DTFFT_BACKEND_MPI_DATATYPE .or. create_kwargs%platform == DTFFT_PLATFORM_CUDA .or. is_hybrid) then
             allocate( testing_phase, source="Testing backend "//dtfft_get_backend_string(create_kwargs%backend) )
         else
             allocate( testing_phase, source="Testing backend "//dtfft_get_backend_string(create_kwargs%backend)//", transpose mode = "//trim(TRANSPOSE_MODE_NAMES(create_kwargs%transpose_mode%val)) )
@@ -961,21 +970,21 @@ contains
         if ( create_kwargs%backend == DTFFT_BACKEND_MPI_DATATYPE .and. effort%val >= DTFFT_PATIENT%val) then
             block
                 real(real32) :: ftimes(3), btimes(3)
-                call execute_single(DTFFT_BACKEND_MPI_DATATYPE, effort, create_kwargs, helper, pencils, is_z_slab, is_y_slab, fmodes, bmodes, ftimes, btimes, .true.)
+                call execute_single(DTFFT_BACKEND_MPI_DATATYPE, effort, create_kwargs, helper, pencils, is_hybrid, is_z_slab, is_y_slab, fmodes, bmodes, ftimes, btimes, .true.)
                 execute_many = sum(ftimes) + sum(btimes)
                 WRITE_INFO("  Execution time on a grid using fastest transpositions: "//to_str(real(execute_many, real64))//" [ms]")
             endblock
         else
             if ( is_z_slab ) then
-                call plans(1)%p%create(pencils(1), pencils(3), create_kwargs)
-                call plans(2)%p%create(pencils(3), pencils(1), create_kwargs)
+                call plans(1)%p%create(pencils(1), pencils(3), is_hybrid, create_kwargs)
+                call plans(2)%p%create(pencils(3), pencils(1), is_hybrid, create_kwargs)
             else
                 do i = 1, n_transpose_plans
-                    call plans(i)%p%create(pencils(i), pencils(i + 1), create_kwargs)
-                    call plans(i + n_transpose_plans)%p%create(pencils(i + 1), pencils(i), create_kwargs)
+                    call plans(i)%p%create(pencils(i), pencils(i + 1), is_hybrid, create_kwargs)
+                    call plans(i + n_transpose_plans)%p%create(pencils(i + 1), pencils(i), is_hybrid, create_kwargs)
                 enddo
             endif
-            execute_many = execute_autotune(plans, cart_comm, create_kwargs%backend, create_kwargs%platform, helper, stream, alloc_size)
+            execute_many = execute_autotune(plans, cart_comm, create_kwargs%backend, create_kwargs%platform, helper, stream, alloc_size, is_hybrid)
         endif
 
         call destroy_plans(plans)
@@ -985,7 +994,7 @@ contains
     end function execute_many
 
     subroutine execute_single(                                                                                      &
-        base_backend, effort, create_kwargs, helper, pencils,                                                       &
+        base_backend, effort, create_kwargs, helper, pencils, is_hybrid,                                            &
         is_z_slab, is_y_slab, fmodes, bmodes, ftimes, btimes, phase_created)
     !! Executes autotuning over all single transpose plans and returns best transpose modes and their execution times
         type(dtfft_backend_t),          intent(in)    :: base_backend   !! Backend to test
@@ -993,6 +1002,7 @@ contains
         type(create_args),              intent(inout) :: create_kwargs  !! Create arguments
         type(backend_helper),           intent(inout) :: helper         !! Base MPI_Datatype
         type(pencil),                   intent(in)    :: pencils(:)     !! Pencils metadata
+        logical,                        intent(in)    :: is_hybrid      !! Is hybrid execution enabled
         logical,                        intent(in)    :: is_z_slab      !! Is Z-slab optimization enabled
         logical,                        intent(in)    :: is_y_slab      !! Is Y-slab optimization enabled
         type(dtfft_transpose_mode_t),   intent(inout) :: fmodes(:)      !! Best transpose modes for forward plan
@@ -1019,10 +1029,10 @@ contains
         endif
 
         if( is_z_slab ) then
-            call execute_single_transpose_modes(base_backend, effort, create_kwargs, helper, pencils(1), pencils(3), 3_int8, fmodes(3), bmodes(3), ftimes(3), btimes(3))
+            call execute_single_transpose_modes(base_backend, effort, create_kwargs, helper, pencils(1), pencils(3), is_hybrid, 3_int8, fmodes(3), bmodes(3), ftimes(3), btimes(3))
         else
             do dim = 1_int8, ndims - 1_int8
-                call execute_single_transpose_modes(base_backend, effort, create_kwargs, helper, pencils(dim), pencils(dim + 1), dim, fmodes(dim), bmodes(dim), ftimes(dim), btimes(dim))
+                call execute_single_transpose_modes(base_backend, effort, create_kwargs, helper, pencils(dim), pencils(dim + 1), is_hybrid, dim, fmodes(dim), bmodes(dim), ftimes(dim), btimes(dim))
             enddo
         endif
         if ( .not.phase_created_ ) then
@@ -1031,7 +1041,7 @@ contains
         endif
     end subroutine execute_single
 
-    subroutine execute_single_transpose_modes(base_backend, effort, create_kwargs, helper, from, to, transpose_name_id, fmode, bmode, forward_time, backward_time)
+    subroutine execute_single_transpose_modes(base_backend, effort, create_kwargs, helper, from, to, is_hybrid, transpose_name_id, fmode, bmode, forward_time, backward_time)
     !! Creates forward and backward transpose plans for backend, specified by `create_kwargs`, based on source and target data distributions and,
     !! executes them `DTFFT_MEASURE_ITERS` times ( 4 * `DTFFT_MEASURE_ITERS` iterations total ) + 4 * `DTFFT_MEASURE_WARMUP_ITERS` warmup iterations
     !!
@@ -1042,6 +1052,7 @@ contains
         type(backend_helper),           intent(inout)   :: helper               !! Backend helper
         type(pencil),                   intent(in)      :: from                 !! Source meta
         type(pencil),                   intent(in)      :: to                   !! Target meta
+        logical,                        intent(in)      :: is_hybrid            !! Is hybrid execution enabled
         integer(int8),                  intent(in)      :: transpose_name_id    !! ID of transpose name (from -3 to 3, except 0)
         type(dtfft_transpose_mode_t),   intent(out)     :: fmode           !! Best forward plan ID
         type(dtfft_transpose_mode_t),   intent(out)     :: bmode          !! Best backward plan ID
@@ -1059,25 +1070,25 @@ contains
                 tmode = dtfft_transpose_mode_t(transpose_mode)
                 create_kwargs%transpose_mode = tmode
 
-                time = run_execute_single(create_kwargs, helper, from, to, transpose_name_id)
+                time = run_execute_single(create_kwargs, helper, from, to, is_hybrid, transpose_name_id)
                 if ( time < forward_time ) then
                     forward_time = time
                     fmode = tmode
                 endif
 
-                time = run_execute_single(create_kwargs, helper, to, from, -1_int8 * transpose_name_id)
+                time = run_execute_single(create_kwargs, helper, to, from, is_hybrid, -1_int8 * transpose_name_id)
                 if ( time < backward_time ) then
                     backward_time = time
                     bmode = tmode
                 endif
             enddo
         else
-            forward_time = run_execute_single(create_kwargs, helper, from, to, transpose_name_id); fmode = create_kwargs%transpose_mode
-            backward_time = run_execute_single(create_kwargs, helper, to, from, -1_int8 * transpose_name_id); bmode = create_kwargs%transpose_mode
+            forward_time = run_execute_single(create_kwargs, helper, from, to, is_hybrid, transpose_name_id); fmode = create_kwargs%transpose_mode
+            backward_time = run_execute_single(create_kwargs, helper, to, from, is_hybrid, -1_int8 * transpose_name_id); bmode = create_kwargs%transpose_mode
         endif
     end subroutine execute_single_transpose_modes
 
-    function run_execute_single(create_kwargs, helper, from, to, transpose_name_id) result(elapsed_time)
+    function run_execute_single(create_kwargs, helper, from, to, is_hybrid, transpose_name_id) result(elapsed_time)
     !! Creates transpose plan for backend, specified by `create_kwargs` and executes it `DTFFT_MEASURE_WARMUP_ITERS` + `DTFFT_MEASURE_ITERS` times
     !!
     !! Returns elapsed time
@@ -1085,11 +1096,13 @@ contains
         type(backend_helper),         intent(inout) :: helper               !! Backend helper
         type(pencil),                 intent(in)    :: from                 !! Source meta
         type(pencil),                 intent(in)    :: to                   !! Target meta
+        logical,                      intent(in)    :: is_hybrid            !! Is hybrid execution enabled
         integer(int8),                intent(in)    :: transpose_name_id    !! ID of transpose name (from -3 to 3, except 0)
         real(real32)                                :: elapsed_time         !! Execution time [ms]
         character(len=:),             allocatable   :: phase_name           !! Caliper phase name
         type(reshape_container) :: plan(1)
         integer(int64)  :: buffer_size
+        type(dtfft_stream_t) :: stream
 
         allocate( phase_name, source="  Testing plan "//TRANSPOSE_NAMES(transpose_name_id)//", transpose mode = "//trim(TRANSPOSE_MODE_NAMES(create_kwargs%transpose_mode%val)) )
         REGION_BEGIN(phase_name, 0)
@@ -1097,9 +1110,14 @@ contains
 
         call allocate_plans(plan, create_kwargs%backend)
 
-        call plan(1)%p%create(from, to, create_kwargs)
+        call plan(1)%p%create(from, to, is_hybrid, create_kwargs)
         buffer_size = create_kwargs%base_storage * max( product(from%counts), product(to%counts) )
-        elapsed_time = execute_autotune(plan, helper%comms(1), create_kwargs%backend, DTFFT_PLATFORM_HOST, helper, NULL_STREAM, buffer_size, 4)
+        stream = NULL_STREAM
+#ifdef DTFFT_WITH_CUDA
+        if ( create_kwargs%platform == DTFFT_PLATFORM_CUDA ) stream = get_conf_stream()
+#endif
+        elapsed_time = execute_autotune(plan, helper%comms(1), create_kwargs%backend, create_kwargs%platform, &
+                                        helper, stream, buffer_size, is_hybrid, 4)
 
         call destroy_plans(plan)
         REGION_END(phase_name)
@@ -1160,6 +1178,8 @@ contains
         integer(int32), allocatable :: transposed_dims(:,:)
         TYPE_MPI_COMM,  allocatable :: transposed_comms(:,:)
         integer(int32), allocatable :: lstarts(:), lcounts(:)
+        integer(int64) :: weights(3)
+        integer(int32) :: ierr
 
         ndims = size(comm_dims, kind=int8)
         call create_cart_comm(old_comm, comm_dims, comm, local_comms, ipencil=ipencil)
@@ -1177,8 +1197,15 @@ contains
         if ( present(ipencil) ) then
             allocate(lstarts, source=ipencil%starts)
             allocate(lcounts, source=ipencil%counts)
+            weights = ipencil%distribution_weight
+            if ( ndims == 3 .and. ipencil%distribution_weight > 0_int64 ) then
+                ! The new split must agree across the axis carried over from the previous pencil.
+                call MPI_Allreduce(ipencil%distribution_weight, weights(2), 1, MPI_INTEGER8, MPI_SUM, local_comms(3), ierr)
+                call MPI_Allreduce(ipencil%distribution_weight, weights(3), 1, MPI_INTEGER8, MPI_SUM, local_comms(2), ierr)
+            endif
             do d = 1, ndims
-                pencils(d) = pencil(ndims, d, transposed_dims(:, d), transposed_comms(:, d), lstarts=lstarts, lcounts=lcounts)
+                pencils(d) = pencil(ndims, d, transposed_dims(:, d), transposed_comms(:, d), &
+                    lstarts=lstarts, lcounts=lcounts, distribution_weight=weights(d))
                 lcounts(:) = pencils(d)%counts(:)
                 lstarts(:) = pencils(d)%starts(:)
             enddo

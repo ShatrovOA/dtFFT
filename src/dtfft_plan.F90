@@ -157,6 +157,12 @@ public :: get_plan_kind_from_file
         type(dtfft_stream_t)                          :: stream
         !! CUDA Stream associated with current plan
 #endif
+        logical                                       :: is_hybrid
+        !! Hybrid execution flag: both GPU and CPU are doing work
+        type(dtfft_platform_t),           allocatable :: hybrid_platforms(:)
+        !! List of hybrid platforms
+        type(dtfft_executor_t),           allocatable :: hybrid_ffts(:)
+        !! List of hybrid FFT executors
         type(c_ptr)                                   :: aux_ptr
         !! Auxiliary pointer
         type(fft_executor),               allocatable :: fft(:)
@@ -165,8 +171,6 @@ public :: get_plan_kind_from_file
         !! Memory and plan creation optimization.
         !! In case same FFTs needs to be run in different dimensions
         !! only single FFT plan needs to be created
-        type(serializer)                              :: fh
-
         logical :: is_loading = .false.
     contains
     private
@@ -1221,6 +1225,8 @@ contains
 
         if ( allocated(self%dims) ) deallocate(self%dims)
         if ( allocated(self%grid_dims) ) deallocate( self%grid_dims )
+        if ( allocated(self%hybrid_platforms) ) deallocate(self%hybrid_platforms)
+        if ( allocated(self%hybrid_ffts) ) deallocate(self%hybrid_ffts)
 
         select type ( self )
         class is ( dtfft_plan_r2c_t )
@@ -1599,6 +1605,9 @@ contains
         integer(int32), optional,   intent(out) :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr                   !! Error code
+        integer(int32)  :: i
+        character(len=:), allocatable :: names
+        type(string), allocatable :: strs(:)
 
         ierr = DTFFT_SUCCESS
         if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
@@ -1625,7 +1634,18 @@ contains
         endblock
         endif
 #ifdef DTFFT_WITH_CUDA
-        WRITE_REPORT("  Execution platform   :  "//get_platform_string(self%platform))
+        if ( self%is_hybrid ) then
+            allocate(strs(size(self%hybrid_platforms)))
+            do i = 1, size(self%hybrid_platforms)
+                strs(i) = string(get_platform_string(self%hybrid_platforms(i)))
+            enddo
+            names = join(strs, ", ")
+            WRITE_REPORT("  Execution platform   :  Hybrid ("//names//")")
+            call destroy_strings(strs)
+            deallocate(names)
+        else
+            WRITE_REPORT("  Execution platform   :  "//get_platform_string(self%platform))
+        endif
 #endif
 #ifdef DTFFT_WITH_OPENMP
         if ( self%platform == DTFFT_PLATFORM_HOST ) then
@@ -1641,7 +1661,18 @@ contains
         WRITE_REPORT("  Plan type            :  Real-to-Complex")
         endselect
         WRITE_REPORT("  Plan precision       :  "//dtfft_get_precision_string(self%precision))
-        WRITE_REPORT("  FFT Executor type    :  "//dtfft_get_executor_string(self%executor))
+        if ( self%is_hybrid ) then
+            allocate(strs(size(self%hybrid_ffts)))
+            do i = 1, size(self%hybrid_ffts)
+                strs(i) = string(dtfft_get_executor_string(self%hybrid_ffts(i)))
+            enddo
+            names = join(strs, ", ")
+            WRITE_REPORT("  FFT Executor type    :  Hybrid ("//names//")")
+            call destroy_strings(strs)
+            deallocate(names)
+        else
+            WRITE_REPORT("  FFT Executor type    :  "//dtfft_get_executor_string(self%executor))
+        endif
         if ( self%ndims == 3 ) then
             if ( self%is_z_slab ) then
         WRITE_REPORT("  Z-slab enabled       :  True")
@@ -1743,7 +1774,7 @@ contains
         !! Optional error code returned to user
         integer(int32) :: ierr
         type(plan_kind_t) :: plan_kind
-        ! type(serializer) :: fh
+        type(serializer) :: fh
         integer(int16) :: marker
         integer(int8) :: d, file_version, ndims, temp
         type(dtfft_precision_t) :: precision
@@ -1754,9 +1785,12 @@ contains
         TYPE_MPI_COMM :: comm_
         integer(int32) :: comm_size, load_comm_size
 
+        ierr = DTFFT_SUCCESS
+        if ( self%is_created ) ierr = DTFFT_ERROR_PLAN_IS_CREATED
+        CHECK_ERROR_AND_RETURN
         OPTVAL(comm_, MPI_COMM_WORLD, comm)
-        ierr = load_file(filename, self%fh, plan_kind, comm_)
-        if ( ierr /= DTFFT_SUCCESS .and. self%fh%get_open() ) call self%fh%destroy()
+        ierr = load_file(filename, fh, plan_kind, comm_)
+        if ( ierr /= DTFFT_SUCCESS .and. fh%get_open() ) call fh%destroy()
         CHECK_ERROR_AND_RETURN
 
         select type (self)
@@ -1767,90 +1801,89 @@ contains
         class is ( dtfft_plan_r2r_t )
             if ( plan_kind /= PLAN_R2R ) ierr = DTFFT_ERROR_FILE_PLAN_MISMATCH
         end select
-        if ( ierr /= DTFFT_SUCCESS .and. self%fh%get_open() ) call self%fh%destroy()
+        if ( ierr /= DTFFT_SUCCESS .and. fh%get_open() ) call fh%destroy()
         CHECK_ERROR_AND_RETURN
 
-        call self%fh%load(marker)
+        call fh%load(marker)
         if ( marker /= ENDIAN_MARKER ) then
             ierr = DTFFT_ERROR_FILE_INVALID
         endif
-        if ( ierr /= DTFFT_SUCCESS .and. self%fh%get_open() ) call self%fh%destroy()
+        if ( ierr /= DTFFT_SUCCESS .and. fh%get_open() ) call fh%destroy()
         CHECK_ERROR_AND_RETURN
 
-        call self%fh%load(file_version)
+        call fh%load(file_version)
         if ( file_version > FILE_FORMAT_VERSION .or. file_version < MIN_READABLE_FORMAT_VERSION ) then
             ierr = DTFFT_ERROR_FILE_VERSION_MISMATCH
         endif
-        if ( ierr /= DTFFT_SUCCESS .and. self%fh%get_open() ) call self%fh%destroy()
+        if ( ierr /= DTFFT_SUCCESS .and. fh%get_open() ) call fh%destroy()
         CHECK_ERROR_AND_RETURN
 
-        self%is_loading = .true.
-
         call MPI_Comm_size(comm_, comm_size, ierr)
-        call self%fh%load(load_comm_size)
+        call fh%load(load_comm_size)
         if ( comm_size /= load_comm_size ) then
             ierr = DTFFT_ERROR_FILE_PLAN_MISMATCH
         endif
-        if ( ierr /= DTFFT_SUCCESS .and. self%fh%get_open() ) call self%fh%destroy()
+        if ( ierr /= DTFFT_SUCCESS .and. fh%get_open() ) call fh%destroy()
         CHECK_ERROR_AND_RETURN
-        call self%fh%load(ndims)
+        call fh%load(ndims)
         allocate(dims(ndims))
-        call self%fh%load(dims)
-        call self%fh%load(temp); precision%val = int(temp, int32)
-        ! call self%fh%load(temp); self%effort%val = int(temp, int32)
-        ! call self%fh%load(self%is_z_slab)
-        ! call self%fh%load(self%is_y_slab)
-        ! call self%fh%load(self%is_final_reshape_enabled)
-        call self%fh%load(self%is_custom_pencil)
+        call fh%load(dims)
+        call fh%load(temp); precision%val = int(temp, int32)
+        call fh%load(self%is_custom_pencil)
         if ( self%is_custom_pencil ) then
-            ierr = self%user_pencil%load(self%fh)
+            ierr = self%user_pencil%load(fh)
         endif
-        call self%fh%load(temp, .true.); executor%val = int(temp, int32)
-        call self%fh%load(temp, .true.); self%platform%val = int(temp, int8)
+        call fh%load(temp, .true.); executor%val = int(temp, int32)
+        call fh%load(temp, .true.); self%platform%val = int(temp, int8)
 
         allocate( kinds(ndims) )
         if ( plan_kind == PLAN_R2R .and. executor /= DTFFT_EXECUTOR_NONE ) then
             do d = 1, ndims
-                call self%fh%load(temp); kinds(d)%val = int(temp, int32)
+                call fh%load(temp); kinds(d)%val = int(temp, int32)
             enddo
         endif
-        ierr = self%plan%load(self%fh)
-        if ( ierr /= DTFFT_SUCCESS .and. self%fh%get_open() ) call self%fh%destroy()
+        ierr = self%plan%load(fh)
+        if ( ierr /= DTFFT_SUCCESS .and. fh%get_open() ) call fh%destroy()
         CHECK_ERROR_AND_RETURN
 
-        call self%fh%load(self%is_reshape_enabled)
+        call fh%load(self%is_reshape_enabled)
         if ( self%is_reshape_enabled ) then
-            ierr = self%rplan%load(self%fh)
-            if ( ierr /= DTFFT_SUCCESS .and. self%fh%get_open() ) call self%fh%destroy()
+            ierr = self%rplan%load(fh)
+            if ( ierr /= DTFFT_SUCCESS .and. fh%get_open() ) call fh%destroy()
             CHECK_ERROR_AND_RETURN
         endif
 
-
+        self%is_loading = .true.
         if ( self%is_custom_pencil ) then
             p = self%user_pencil%make_public()
             select type (self)
             class is ( dtfft_plan_c2c_t )
-                call self%create(p, comm, precision, DTFFT_ESTIMATE, executor, error_code)
+                call self%create(p, comm, precision, DTFFT_ESTIMATE, executor, ierr)
             class is ( dtfft_plan_r2c_t )
-                call self%create(p, comm, precision, DTFFT_ESTIMATE, executor, error_code)
+                call self%create(p, comm, precision, DTFFT_ESTIMATE, executor, ierr)
             class is ( dtfft_plan_r2r_t )
-                call self%create(p, kinds, comm, precision, DTFFT_ESTIMATE, executor, error_code)
+                call self%create(p, kinds, comm, precision, DTFFT_ESTIMATE, executor, ierr)
             end select
         else
             select type (self)
             class is ( dtfft_plan_c2c_t )
-                call self%create(dims, comm, precision, DTFFT_ESTIMATE, executor, error_code)
+                call self%create(dims, comm, precision, DTFFT_ESTIMATE, executor, ierr)
             class is ( dtfft_plan_r2c_t )
-                call self%create(dims, comm, precision, DTFFT_ESTIMATE, executor, error_code)
+                call self%create(dims, comm, precision, DTFFT_ESTIMATE, executor, ierr)
             class is ( dtfft_plan_r2r_t )
-                call self%create(dims, kinds, comm, precision, DTFFT_ESTIMATE, executor, error_code)
+                call self%create(dims, kinds, comm, precision, DTFFT_ESTIMATE, executor, ierr)
             end select
         endif
 
         deallocate(dims, kinds)
 
-        self%is_created = .true.
-        call self%fh%destroy()
+        self%is_loading = .false.
+        call fh%destroy()
+        if ( ierr /= DTFFT_SUCCESS ) then
+            call self%plan%destroy(discard_loaded=.true.)
+            call self%rplan%destroy(discard_loaded=.true.)
+        endif
+        if ( present(error_code) ) error_code = ierr
     end subroutine load
 
     integer(int32) function get_plan_kind_from_file(filename, comm, plan_kind) result(ierr)
@@ -2204,7 +2237,28 @@ contains
         integer(int64)          :: base_storage_init    !! Number of bytes needed to store single element for R2C initial precision
 
         create_private = DTFFT_SUCCESS
-        CHECK_INTERNAL_CALL( self%check_create_args(dims, pencil, comm, precision, effort, executor, kinds) )
+        CHECK_INTERNAL_CALL( init_internal() )
+        OPTVAL(comm_, MPI_COMM_WORLD, comm)
+        if ( GET_MPI_VALUE(comm_) == GET_MPI_VALUE(MPI_COMM_NULL) ) then
+            create_private = DTFFT_ERROR_INVALID_COMM_TYPE
+            return
+        endif
+        create_private = self%check_create_args(dims, pencil, comm, precision, effort, executor, kinds)
+        ALL_REDUCE(create_private, MPI_INTEGER, MPI_MAX, comm_, ierr)
+        if ( create_private /= DTFFT_SUCCESS ) return
+
+        CHECK_INTERNAL_CALL( check_collective_plan_args(self, comm_, present(pencil), kinds) )
+        self%is_hybrid = .false.
+#ifdef DTFFT_WITH_CUDA
+        self%is_hybrid = .not. is_same_value(int(self%platform%val, int32), comm_)
+#endif
+        block
+            type(dtfft_backend_t) :: backend
+
+            backend = get_conf_backend()
+            if ( self%is_loading ) backend = self%plan%get_backend()
+            CHECK_INTERNAL_CALL( check_collective_backend(backend, self%is_hybrid, comm_, "backend") )
+        end block
 
         base_storage = -1
         select case ( self%precision%val )
@@ -2250,35 +2304,9 @@ contains
         allocate(self%pencils(self%ndims))
         allocate(self%comms(self%ndims))
 
-        comm_ = MPI_COMM_WORLD; if ( present( comm ) ) comm_ = comm
 #ifdef DTFFT_WITH_CUDA
-        if ( self%platform == DTFFT_PLATFORM_CUDA  ) then
-        block
-            TYPE_MPI_COMM   :: local_comm
-            integer(int32)  :: n_devices, current_device, local_rank, local_size
-            integer(int32), allocatable :: local_devices(:)
-
-            call MPI_Comm_split_type(comm_, MPI_COMM_TYPE_SHARED, 0, MPI_INFO_NULL, local_comm, ierr)
-            call MPI_Comm_size(local_comm, local_size, ierr)
-            call MPI_Comm_rank(local_comm, local_rank, ierr)
-
-            allocate( local_devices(local_size) )
-
-            CUDA_CALL( cudaGetDeviceCount(n_devices) )
-            CUDA_CALL( cudaGetDevice(current_device) )
-
-            call MPI_Allgather(current_device, 1, MPI_INTEGER4, local_devices, 1, MPI_INTEGER4, local_comm, ierr)
-            call MPI_Comm_free(local_comm, ierr)
-            if ( count_unique(local_devices) /= local_size ) then
-                create_private = DTFFT_ERROR_GPU_NOT_SET
-                return
-            endif
-
-            deallocate( local_devices )
-
-            self%stream = get_conf_stream()
-        endblock
-        endif
+        CHECK_INTERNAL_CALL( check_plan_devices(self%platform, comm_) )
+        if ( self%platform == DTFFT_PLATFORM_CUDA ) self%stream = get_conf_stream()
 #endif
 
         if ( allocated(self%r2r_kinds) ) deallocate( self%r2r_kinds )
@@ -2306,8 +2334,32 @@ contains
             type(pencil_init) :: ipencil, opencil
             integer(int32) :: fsize
             type(pencil_) :: temp_pencil
+            type(dtfft_backend_t) :: backend
 
             CHECK_INTERNAL_CALL( ipencil%create(pencil, comm_) )
+            call MPI_Comm_size(ipencil%comms(1), fsize, ierr)
+            if ( .not. is_same_value(merge(1_int32, 0_int32, fsize > 1), comm_) ) then
+                call ipencil%destroy()
+                create_private = DTFFT_ERROR_INVALID_CART_COMM
+                return
+            endif
+            if ( fsize > 1 ) then
+                backend = get_conf_reshape_backend()
+                if ( self%is_loading ) backend = self%rplan%get_backend()
+                create_private = check_collective_backend(backend, self%is_hybrid, comm_, "reshape_backend")
+                if ( create_private /= DTFFT_SUCCESS ) then
+                    call ipencil%destroy()
+                    return
+                endif
+                if ( .not. self%is_loading ) then
+                    if ( .not. is_same_value(merge(1_int32, 0_int32, get_conf_fourier_reshape_enabled()), comm_) ) then
+                        WRITE_ERROR("Ranks must agree on enable_fourier_reshape")
+                        call ipencil%destroy()
+                        create_private = DTFFT_ERROR_INVALID_USAGE
+                        return
+                    endif
+                endif
+            endif
             ! After creating internal pencil and validating user passed pencil
             ! We finally know global dimensions `dims`
             allocate( self%dims, source=ipencil%dims )
@@ -2318,18 +2370,27 @@ contains
                 fixed_dims(1) = fixed_dims(1) / 2 + 1
             endselect
 
-            call MPI_Comm_size(ipencil%comms(1), fsize, ierr)
             if ( fsize > 1 ) then
                 self%is_reshape_enabled = .true.
 
-                CHECK_INTERNAL_CALL( opencil%from_bricks(self%platform, ipencil, comm_) )
+                create_private = opencil%from_bricks(self%platform, ipencil, comm_)
+                if ( create_private /= DTFFT_SUCCESS ) then
+                    call ipencil%destroy()
+                    return
+                endif
 
                 select type( self )
                 class is ( dtfft_plan_r2c_t )
                     opencil%counts(1) = fixed_dims(1)
                 endselect
 
-                CHECK_INTERNAL_CALL( self%plan%create(self%platform, fixed_dims, comm_, self%effort, base_dtype, base_storage, self%comm, self%comms, self%pencils, opencil) )
+                create_private = self%plan%create(self%platform, fixed_dims, comm_, self%effort, base_dtype, &
+                    base_storage, self%is_hybrid, self%comm, self%comms, self%pencils, opencil)
+                if ( create_private /= DTFFT_SUCCESS ) then
+                    call opencil%destroy()
+                    call ipencil%destroy()
+                    return
+                endif
 
                 select type( self )
                 class is ( dtfft_plan_r2c_t )
@@ -2338,8 +2399,19 @@ contains
                     temp_pencil = self%pencils(1)
                     self%pencils(1) = self%real_pencil
                 endselect
+                call opencil%destroy()
 
-                CHECK_INTERNAL_CALL( self%rplan%create(self%platform, ipencil, self%pencils, comm_, self%comms, base_dtype, base_storage, self%effort, self%plan%get_backend(), base_dtype_init, base_storage_init, self%bricks, self%is_final_reshape_enabled) )
+                create_private = self%rplan%create(self%platform, ipencil, self%pencils, comm_, self%comms, base_dtype, base_storage, &
+                    self%effort, self%plan%get_backend(), base_dtype_init, base_storage_init, self%is_hybrid, self%bricks, self%is_final_reshape_enabled)
+                if ( create_private /= DTFFT_SUCCESS ) then
+                    call self%plan%destroy()
+                    do d = 1, self%ndims
+                        call MPI_Comm_free(self%comms(d), ierr)
+                    enddo
+                    call MPI_Comm_free(self%comm, ierr)
+                    call ipencil%destroy()
+                    return
+                endif
 
                 select type( self )
                 class is ( dtfft_plan_r2c_t )
@@ -2356,14 +2428,18 @@ contains
             ! if ( self%ndims == 3 ) print*,'pencils3 = ',self%pencils(3)%starts,self%pencils(3)%counts
             ! print*,'brick2 = ',self%bricks(2)%starts,self%bricks(2)%counts
 
-                call opencil%destroy()
             else
                 select type( self )
                 class is ( dtfft_plan_r2c_t )
                     ipencil%counts(1) = fixed_dims(1)
                 endselect
 
-                CHECK_INTERNAL_CALL( self%plan%create(self%platform, fixed_dims, comm_, self%effort, base_dtype, base_storage, self%comm, self%comms, self%pencils, ipencil) )
+                create_private = self%plan%create(self%platform, fixed_dims, comm_, self%effort, base_dtype, base_storage, self%is_hybrid, &
+                    self%comm, self%comms, self%pencils, ipencil)
+                if ( create_private /= DTFFT_SUCCESS ) then
+                    call ipencil%destroy()
+                    return
+                endif
 
                 block
                     select type( self )
@@ -2377,7 +2453,8 @@ contains
             call ipencil%destroy()
         endblock
         else
-            CHECK_INTERNAL_CALL( self%plan%create(self%platform, dims, comm_, self%effort, base_dtype, base_storage, self%comm, self%comms, self%pencils) )
+            CHECK_INTERNAL_CALL( self%plan%create(self%platform, dims, comm_, self%effort, base_dtype, base_storage, self%is_hybrid, \
+                self%comm, self%comms, self%pencils) )
         endif
 
         block
@@ -2400,9 +2477,130 @@ contains
         enddo
         call self%alloc_fft_plans(kinds)
 
+#ifdef DTFFT_WITH_CUDA
+        if ( self%is_hybrid ) then
+            block
+                integer(int32) :: comm_size, i
+                integer(int32) :: local_values(2)
+                integer(int32), allocatable :: values(:,:), unique_values(:)
+
+                local_values = [int(self%platform%val, int32), int(self%executor%val, int32)]
+                call MPI_Comm_size(comm_, comm_size, ierr)
+                allocate(values(2, comm_size))
+                call MPI_Allgather(local_values, size(local_values), MPI_INTEGER4, &
+                                   values, size(local_values), MPI_INTEGER4, comm_, ierr)
+
+                call get_unique(values(1,:), unique_values)
+                self%hybrid_platforms = [(dtfft_platform_t(unique_values(i)), i = 1, size(unique_values))]
+                call get_unique(values(2,:), unique_values)
+                self%hybrid_ffts = [(dtfft_executor_t(unique_values(i)), i = 1, size(unique_values))]
+            end block
+        endif
+#endif
+
         self%is_aux_alloc = .false.
 #undef __FUNC__
     end function create_private
+
+    integer(int32) function check_collective_plan_args(self, comm, with_pencil, kinds) result(error_code)
+        class(dtfft_plan_t), intent(in) :: self
+        TYPE_MPI_COMM,       intent(in) :: comm
+        logical,             intent(in) :: with_pencil
+        type(dtfft_r2r_kind_t), optional, intent(in) :: kinds(:)
+        type(plan_kind_t) :: plan_kind
+        type(dtfft_transpose_mode_t) :: transpose_mode
+
+        error_code = DTFFT_SUCCESS
+        plan_kind = get_plan_kind(self)
+        if ( .not. is_same_value([merge(1_int32, 0_int32, plan_kind == PLAN_R2C), &
+                                  merge(1_int32, 0_int32, plan_kind == PLAN_R2R), int(self%ndims, int32), &
+                                  merge(1_int32, 0_int32, with_pencil), &
+                                  merge(1_int32, 0_int32, self%is_transpose_plan)], comm) ) then
+            WRITE_ERROR("Ranks must agree on the plan type, dimension count and input layout")
+            error_code = DTFFT_ERROR_INVALID_USAGE
+            return
+        endif
+        if ( .not. is_same_value(self%precision%val, comm) ) then
+            error_code = DTFFT_ERROR_INVALID_PRECISION
+            return
+        endif
+        if ( .not. is_same_value(self%effort%val, comm) ) then
+            error_code = DTFFT_ERROR_INVALID_EFFORT
+            return
+        endif
+        if ( .not. with_pencil ) then
+            if ( .not. is_same_value(self%dims, comm) ) then
+                error_code = DTFFT_ERROR_INVALID_DIMENSION_SIZE
+                return
+            endif
+        endif
+        if ( plan_kind == PLAN_R2R .and. .not. self%is_transpose_plan ) then
+            if ( .not. is_same_value(kinds(:self%ndims)%val, comm) ) then
+                error_code = DTFFT_ERROR_INVALID_R2R_KINDS
+                return
+            endif
+        endif
+        transpose_mode = get_conf_transpose_mode()
+        if ( .not. is_same_value([int(transpose_mode%val, int32), &
+                                  merge(1_int32, 0_int32, get_conf_z_slab_enabled()), &
+                                  merge(1_int32, 0_int32, get_conf_y_slab_enabled())], comm) ) then
+            WRITE_ERROR("Ranks must agree on transpose_mode and slab optimizations")
+            error_code = DTFFT_ERROR_INVALID_USAGE
+        endif
+    end function check_collective_plan_args
+
+    integer(int32) function check_collective_backend(backend, is_hybrid, comm, option_name) result(error_code)
+        type(dtfft_backend_t), intent(in) :: backend
+        logical,               intent(in) :: is_hybrid
+        TYPE_MPI_COMM,         intent(in) :: comm
+        character(len=*),      intent(in) :: option_name
+
+        error_code = DTFFT_SUCCESS
+        if ( .not. is_same_value(backend%val, comm) ) then
+            WRITE_ERROR("Ranks must use the same "//option_name)
+            error_code = DTFFT_ERROR_INVALID_BACKEND
+        else if ( is_hybrid .and. .not. (is_backend_mpi(backend) .or. backend == DTFFT_BACKEND_ADAPTIVE) ) then
+            WRITE_ERROR("Hybrid "//option_name//" must be an MPI backend or ADAPTIVE")
+            error_code = DTFFT_ERROR_INVALID_PLATFORM_BACKEND
+        endif
+    end function check_collective_backend
+
+#ifdef DTFFT_WITH_CUDA
+    integer(int32) function check_plan_devices(platform, comm) result(error_code)
+        type(dtfft_platform_t), intent(in) :: platform
+        TYPE_MPI_COMM,          intent(in) :: comm
+        TYPE_MPI_COMM :: local_comm, gpu_comm
+        integer(int32) :: n_devices, current_device, gpu_comm_size, color, ierr
+        integer(int32), allocatable :: local_devices(:)
+
+        error_code = DTFFT_SUCCESS
+        call MPI_Comm_split_type(comm, MPI_COMM_TYPE_SHARED, 0, MPI_INFO_NULL, local_comm, ierr)
+        color = MPI_UNDEFINED
+        if ( platform == DTFFT_PLATFORM_CUDA ) color = 0
+        call MPI_Comm_split(local_comm, color, 0, gpu_comm, ierr)
+        call MPI_Comm_free(local_comm, ierr)
+
+        if ( platform == DTFFT_PLATFORM_CUDA ) then
+            call MPI_Comm_size(gpu_comm, gpu_comm_size, ierr)
+            allocate(local_devices(gpu_comm_size))
+
+            current_device = -1
+            ierr = cudaGetDeviceCount(n_devices)
+            if ( ierr == cudaSuccess ) then
+                if ( n_devices >= gpu_comm_size ) then
+                    ierr = cudaGetDevice(current_device)
+                    if ( ierr /= cudaSuccess ) current_device = -1
+                endif
+            endif
+            call MPI_Allgather(current_device, 1, MPI_INTEGER, local_devices, 1, MPI_INTEGER, gpu_comm, ierr)
+            if ( any(local_devices < 0) .or. count_unique(local_devices) /= gpu_comm_size ) then
+                error_code = DTFFT_ERROR_GPU_NOT_SET
+            endif
+            call MPI_Comm_free(gpu_comm, ierr)
+        endif
+        ALL_REDUCE(error_code, MPI_INTEGER, MPI_MAX, comm, ierr)
+    end function check_plan_devices
+#endif
 
     integer(int32) function check_create_args(self, dims, pencil, comm, precision, effort, executor, kinds)
     !! Check arguments provided by user and sets private variables
@@ -2428,8 +2626,6 @@ contains
         integer(int32)          :: dim              !! Counter
 
         check_create_args = DTFFT_SUCCESS
-        CHECK_INTERNAL_CALL( init_internal() )
-
         if ( .not. self%is_loading ) then
             self%platform = get_conf_platform()
         endif
@@ -2494,28 +2690,21 @@ contains
         endif
         if ( self%executor == DTFFT_EXECUTOR_NONE ) self%is_transpose_plan = .true.
 
-#ifdef DTFFT_WITH_CUDA
-        ! Platform is used to check correctness of both executor and backend
-        ! DTFFT_PATIENT ignores backend set by user:
-        if ( self%effort%val < DTFFT_PATIENT%val ) then
-        block
-            type(dtfft_backend_t) :: backend
-
-            backend = get_conf_backend()
-            if ( self%platform == DTFFT_PLATFORM_HOST ) then
-                if ( is_backend_nccl(backend) .or. is_backend_nvshmem(backend) ) then
-                    __FUNC__ = DTFFT_ERROR_INVALID_PLATFORM_BACKEND
+        if ( .not. self%is_transpose_plan ) then
+            select type (self)
+            class is (dtfft_plan_r2r_t)
+                if ( .not. present(kinds) ) then
+                    check_create_args = DTFFT_ERROR_MISSING_R2R_KINDS
                     return
                 endif
-            endif
-        endblock
-        endif
-#endif
-
-        if ( present(kinds) .and. .not. self%is_transpose_plan ) then
-            do dim = 1, self%ndims
-                CHECK_INPUT_PARAMETER(kinds(dim), is_valid_r2r_kind, DTFFT_ERROR_INVALID_R2R_KINDS)
-            enddo
+                if ( size(kinds) < self%ndims ) then
+                    check_create_args = DTFFT_ERROR_INVALID_R2R_KINDS
+                    return
+                endif
+                do dim = 1, self%ndims
+                    CHECK_INPUT_PARAMETER(kinds(dim), is_valid_r2r_kind, DTFFT_ERROR_INVALID_R2R_KINDS)
+                enddo
+            end select
         endif
 #undef __FUNC__
     end function check_create_args
@@ -2697,11 +2886,6 @@ contains
             dims=dims, pencil=pencil, comm=comm, precision=precision, effort=effort, executor=executor, kinds=kinds) )
 
         if ( .not. self%is_transpose_plan ) then
-            if ( .not. present( kinds ) ) then
-                create_r2r_internal = DTFFT_ERROR_MISSING_R2R_KINDS
-                return
-            endif
-
             do dim = 1, self%ndims
                 r2r_kinds(1) = kinds(dim)
                 fft_rank = FFT_1D
@@ -2975,7 +3159,7 @@ contains
             if ( is_null_ptr(ptr) ) ierr = DTFFT_ERROR_ALLOC_FAILED
 #ifdef DTFFT_WITH_CUDA
         else
-            call self%plan%mem_alloc(self%comm, alloc_bytes, ptr, ierr)
+            call self%plan%mem_alloc(self%comm, alloc_bytes, self%is_hybrid, ptr, ierr)
 #endif
         endif
         CHECK_ERROR_AND_RETURN

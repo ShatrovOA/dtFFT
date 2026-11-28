@@ -43,14 +43,14 @@ implicit none
     call test%check("create pencil decomposition", ierr, DTFFT_SUCCESS)
     if ( all_ok(ierr) ) then
         ierr = tplan%create(DTFFT_PLATFORM_HOST, DIMS, MPI_COMM_WORLD, DTFFT_ESTIMATE, &
-                            MPI_DOUBLE_COMPLEX, DOUBLE_COMPLEX_STORAGE_SIZE, &
+                            MPI_DOUBLE_COMPLEX, DOUBLE_COMPLEX_STORAGE_SIZE, .false., &
                             cart_comm, comms, pencils, ipencil)
         call test%check("create transpose_plan", ierr, DTFFT_SUCCESS)
         if ( all_ok(ierr) ) then
             ierr = rplan%create(DTFFT_PLATFORM_HOST, ipencil, pencils, MPI_COMM_WORLD, comms, &
                                 MPI_DOUBLE_COMPLEX, DOUBLE_COMPLEX_STORAGE_SIZE, DTFFT_ESTIMATE, &
                                 DTFFT_BACKEND_MPI_DATATYPE, MPI_DOUBLE_COMPLEX, &
-                                DOUBLE_COMPLEX_STORAGE_SIZE, bricks, final_enabled)
+                                DOUBLE_COMPLEX_STORAGE_SIZE, .false., bricks, final_enabled)
             call test%check("create reshape_plan", ierr, DTFFT_SUCCESS)
             if ( all_ok(ierr) ) then
                 call rplan%get_grid(1_int8, init_grid)

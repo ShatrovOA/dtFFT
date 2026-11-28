@@ -343,7 +343,7 @@ contains
         else
             allocate(reshape_handle_generic :: handle)
         endif
-        call handle%create(send_layout, recv_layout, create_kwargs)
+        call handle%create(send_layout, recv_layout, .false., create_kwargs)
 
         aux_bytes = handle%get_aux_bytes()
         aux_ptr = c_null_ptr

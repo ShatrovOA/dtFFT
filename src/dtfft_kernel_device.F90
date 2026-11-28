@@ -29,6 +29,7 @@ use dtfft_config
 use dtfft_rtc_block_optimizer,    only: MAX_CANDIDATES,                     &
                                         kernel_config,                      &
                                         generate_candidates,                &
+                                        estimate_optimal_padding,           &
                                         evaluate_analytical_performance,    &
                                         sort_candidates_by_score
 use dtfft_rtc_module_cache
@@ -98,6 +99,7 @@ contains
         logical,                optional,   intent(in)    :: force_effort     !! Should effort be forced or not
         type(device_props)                      :: props              !! GPU architecture properties
         integer(int32)                          :: device_id          !! Device ID
+        integer(int32)                          :: neighbor           !! Neighbor selected for tuning
 
         call self%destroy()
 #ifdef DTFFT_DEBUG
@@ -126,9 +128,7 @@ contains
         call get_device_props(device_id, props)
 
         if ( present(options)) then
-            ! Launch configuration comes from a saved plan. The candidate set is a pure
-            ! function of the local dimensions, element size and GPU properties, so the
-            ! recorded configuration is guaranteed to be among the compiled ones.
+            ! Replay the saved launch configuration directly.
             ! block
                 ! type(kernel_device_options), pointer :: device_options
 
@@ -141,19 +141,19 @@ contains
             self%tile_size = options%tile_size
             self%block_rows = options%block_rows
             ! endblock
-            if ( allocated( self%neighbor_data ) ) then
-                call build_kernel(self%dims, self%internal_kernel_type, base_storage, props,     &
-                                  self%tile_size, self%block_rows, self%cuda_kernel, neighbor_data=self%neighbor_data(:, 1))
-            else
-                call build_kernel(self%dims, self%internal_kernel_type, base_storage, props,     &
-                                  self%tile_size, self%block_rows, self%cuda_kernel)
-            endif
+            call build_kernel(size(self%dims), self%internal_kernel_type, base_storage, props, &
+                              self%tile_size, self%block_rows, self%cuda_kernel)
             return
         endif
 
-        if ( allocated( self%neighbor_data ) ) then
+        neighbor = 0
+        if ( is_pack_kernel(self%kernel_type) .or. is_unpack_kernel(self%kernel_type) ) then
+            neighbor = self%get_largest_neighbor()
+        endif
+        if ( neighbor > 0 ) then
             call get_kernel(self%dims, self%internal_kernel_type, self%kernel_string, effort, base_storage, props,    &
-                            self%tile_size, self%block_rows, self%cuda_kernel, force_effort=force_effort, neighbor_data=self%neighbor_data(:, 1))
+                            self%tile_size, self%block_rows, self%cuda_kernel, force_effort=force_effort, &
+                            neighbor_data=self%neighbor_data(:, neighbor))
         else
             call get_kernel(self%dims, self%internal_kernel_type, self%kernel_string, effort, base_storage, props,    &
                             self%tile_size, self%block_rows, self%cuda_kernel, force_effort=force_effort)
@@ -212,12 +212,14 @@ contains
         endif
 
         if ( any(self%kernel_type == [KERNEL_UNPACK_PIPELINED, KERNEL_PERMUTE_BACKWARD_END_PIPELINED, KERNEL_PACK_FORWARD, KERNEL_PACK_BACKWARD]) ) then
-            call get_kernel_launch_params(self%kernel_type, self%neighbor_data(1:3, neighbor), self%tile_size, self%block_rows, blocks, threads )
-            call get_kernel_args(self%kernel_type, self%dims, nargs, args, self%neighbor_data(:, neighbor))
-            CUDA_CALL( cuLaunchKernel(self%cuda_kernel, in, out, blocks, threads, stream, nargs, args) )
+            if ( all(self%neighbor_data(1:size(self%dims), neighbor) /= 0) ) then
+                call get_kernel_launch_params(self%kernel_type, self%neighbor_data(1:3, neighbor), self%tile_size, self%block_rows, blocks, threads )
+                call get_kernel_args(self%kernel_type, self%dims, nargs, args, self%neighbor_data(:, neighbor))
+                CUDA_CALL( cuLaunchKernel(self%cuda_kernel, in, out, blocks, threads, stream, nargs, args) )
 #ifdef DTFFT_DEBUG
-            CUDA_CALL( cudaStreamSynchronize(stream) )
+                CUDA_CALL( cudaStreamSynchronize(stream) )
 #endif
+            endif
             if ( sync ) then
                 CUDA_CALL( cudaStreamSynchronize(stream) )
             endif
@@ -225,6 +227,7 @@ contains
         endif
 
         do n = 1, size(self%neighbor_data, dim=2)
+            if ( any(self%neighbor_data(1:size(self%dims), n) == 0) ) cycle
             call get_kernel_launch_params(self%internal_kernel_type, self%neighbor_data(1:3, n), self%tile_size, self%block_rows, blocks, threads )
             call get_kernel_args(self%internal_kernel_type, self%dims, nargs, args, self%neighbor_data(:, n))
             CUDA_CALL( cuLaunchKernel(self%cuda_kernel, in, out, blocks, threads, stream, nargs, args) )
@@ -318,9 +321,6 @@ contains
                                   fixed_dims, candidates, num_candidates, neighbor_data)
     !! Works out the candidate launch configurations for a kernel and compiles them all.
     !!
-    !! The candidate set is a pure function of the local dimensions, the element size and the
-    !! GPU properties. That is what makes a saved launch configuration replayable: the same
-    !! inputs always regenerate the same set, so the recorded one is always compiled.
         integer(int32),           intent(in)    :: dims(:)              !! Local dimensions to process
         type(kernel_type_t),      intent(in)    :: kernel_type          !! Type of kernel to build
         integer(int64),           intent(in)    :: base_storage         !! Number of bytes needed to store single element
@@ -333,7 +333,8 @@ contains
         integer(int32),           intent(out)   :: num_candidates       !! Number of generated candidates
         integer(int32), optional, intent(in)    :: neighbor_data(:)     !! Neighbor data for pipelined kernels
 
-        if ( any(kernel_type == [KERNEL_PERMUTE_FORWARD, KERNEL_PERMUTE_BACKWARD_END_PIPELINED, KERNEL_UNPACK_PIPELINED, KERNEL_PACK_PIPELINED]) ) then
+        if ( any(kernel_type == [KERNEL_PERMUTE_FORWARD, KERNEL_PACK_FORWARD, KERNEL_PERMUTE_BACKWARD_END_PIPELINED, &
+                                 KERNEL_UNPACK_PIPELINED, KERNEL_PACK_PIPELINED]) ) then
             tile_dim = 2
             other_dim = 3
         else
@@ -345,33 +346,27 @@ contains
         ndims = size(dims)
         fixed_dims(:) = 1
         fixed_dims(1:ndims) = dims(1:ndims)
-        if ( is_unpack_kernel(kernel_type) .or. is_pack_kernel(kernel_type)) fixed_dims(1:ndims) = neighbor_data(1:ndims)
+        if ( present(neighbor_data) ) fixed_dims(1:ndims) = neighbor_data(1:ndims)
         call generate_candidates(fixed_dims, tile_dim, other_dim, base_storage, props, candidates, num_candidates)
         call create_nvrtc_module(ndims, kernel_type, base_storage, candidates(1:num_candidates), props)
     end subroutine prepare_candidates
 
-    subroutine build_kernel(dims, kernel_type, base_storage, props, tile_size, block_rows, kernel, neighbor_data)
+    subroutine build_kernel(ndims, kernel_type, base_storage, props, tile_size, block_rows, kernel)
     !! Returns the kernel instance for a launch configuration that is already known.
     !!
     !! Used when a plan is restored from file: nothing is benchmarked, the recorded
     !! `tile_size` and `block_rows` are looked up directly.
-        integer(int32),           intent(in)    :: dims(:)            !! Local dimensions to process
+        integer(int32),           intent(in)    :: ndims              !! Number of dimensions
         type(kernel_type_t),      intent(in)    :: kernel_type        !! Type of kernel to build
         integer(int64),           intent(in)    :: base_storage       !! Number of bytes needed to store single element
         type(device_props),       intent(in)    :: props              !! GPU architecture properties
         integer(int32),           intent(in)    :: tile_size          !! Tile size to use
         integer(int32),           intent(in)    :: block_rows         !! Number of block rows to use
         type(CUfunction),         intent(out)   :: kernel             !! Compiled kernel to return
-        integer(int32), optional, intent(in)    :: neighbor_data(:)   !! Neighbor data for pipelined kernels
-        type(kernel_config) :: candidates(MAX_CANDIDATES)   !! Candidate kernel configurations
-        integer(int32)      :: num_candidates               !! Number of generated candidates
-        integer(int32)      :: ndims                        !! Number of dimensions
-        integer(int32)      :: tile_dim                     !! Tile dimension
-        integer(int32)      :: other_dim                    !! Dimension that is not part of shared memory
-        integer(int32)      :: fixed_dims(3)                !! Dimensions fixed to the shared memory
+        type(kernel_config) :: config
 
-        call prepare_candidates(dims, kernel_type, base_storage, props, ndims, tile_dim, other_dim,   &
-                                fixed_dims, candidates, num_candidates, neighbor_data)
+        config = kernel_config(tile_size, block_rows, estimate_optimal_padding(tile_size, block_rows, base_storage))
+        call create_nvrtc_module(ndims, kernel_type, base_storage, [config], props)
         kernel = get_kernel_instance(ndims, kernel_type, base_storage, tile_size, block_rows)
     end subroutine build_kernel
 
@@ -414,6 +409,7 @@ contains
         integer(int32)                :: n_iters                  !! Number of iterations to perform when testing kernel
         integer(int32)                :: n_warmup_iters           !! Number of warmup iterations to perform before testing kernel
         logical                       :: force_effort_            !! Should effort be forced or not
+        logical                       :: has_work                 !! Whether there is a block to benchmark
         character(len=:), allocatable :: global_phase             !! Global phase name for profiling
         character(len=:), allocatable :: local_phase              !! Local phase name for profiling
         integer(int32)                :: nargs                    !! Number of kernel arguments
@@ -423,14 +419,19 @@ contains
         call prepare_candidates(dims, kernel_type, base_storage, props, ndims, tile_dim, other_dim,   &
                                 fixed_dims, candidates, num_candidates, neighbor_data)
         allocate(scores(num_candidates), sorted(num_candidates))
-        do i = 1, num_candidates
-            scores(i) = evaluate_analytical_performance(fixed_dims, tile_dim, other_dim, kernel_type, candidates(i), props, base_storage, neighbor_data)
-        enddo
-        call sort_candidates_by_score(scores, num_candidates, sorted)
+        has_work = present(neighbor_data) .or. .not. (is_pack_kernel(kernel_type) .or. is_unpack_kernel(kernel_type))
+        if ( has_work ) then
+            do i = 1, num_candidates
+                scores(i) = evaluate_analytical_performance(fixed_dims, tile_dim, other_dim, kernel_type, candidates(i), props, base_storage, neighbor_data)
+            enddo
+            call sort_candidates_by_score(scores, num_candidates, sorted)
+        else
+            sorted(1) = 1
+        endif
 
         OPTVAL(force_effort_, .false., force_effort)
 
-        if ((effort == DTFFT_ESTIMATE .and. force_effort_) .or. &
+        if (.not. has_work .or. (effort == DTFFT_ESTIMATE .and. force_effort_) .or. &
             .not. ( effort == DTFFT_EXHAUSTIVE .or. get_conf_kernel_autotune_enabled()) ) then
             config = candidates(sorted(1))
             tile_size = config%tile_size
