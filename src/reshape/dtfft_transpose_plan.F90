@@ -22,6 +22,9 @@ module dtfft_transpose_plan
 use, intrinsic :: iso_fortran_env
 use, intrinsic :: iso_c_binding
 use dtfft_abstract_backend,               only: backend_helper
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+use dtfft_pinned_memory,                  only: pinned_pool_scope
+#endif
 #ifdef DTFFT_WITH_COMPRESSION
 use dtfft_abstract_compressor
 use dtfft_compressor,                     only: dtfft_compression_config_t
@@ -102,6 +105,9 @@ contains
         logical :: z_slab_from_conf, y_slab_from_conf
         logical :: exec_autotune
         type(dtfft_backend_t) :: backend_to_use   !! Backend `init` is initialized with
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+        type(pinned_pool_scope) :: staging_scope
+#endif
         type(dtfft_transpose_mode_t) :: transpose_mode, best_transpose_mode
         type(dtfft_transpose_mode_t) :: fmodes(3), bmodes(3)
         type(dtfft_backend_t)        :: fbacks(3), bbacks(3)
@@ -264,6 +270,9 @@ contains
         if ( self%is_loaded ) then
             WRITE_INFO("Loaded transpose plan from file, autotune skipped")
         else if ( effort%val >= DTFFT_PATIENT%val .and. comm_size > 1 .and. .not.invalid_grid_selected) then
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+            if ( platform == DTFFT_PLATFORM_CUDA ) call staging_scope%open()
+#endif
             if ( self%backend == DTFFT_BACKEND_ADAPTIVE ) then
                 if ( pencils_created ) then
                     call run_autotune_backend(                                                                                                                  &
@@ -291,7 +300,9 @@ contains
                 .and. .not.self%is_y_slab                                                                                                                       &
                 .and. effort == DTFFT_MEASURE                                                                                                                   &
                 .and. comm_size > 1 ) then
-
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+            if ( platform == DTFFT_PLATFORM_CUDA ) call staging_scope%open()
+#endif
             call autotune_grid_decomposition(                                                                                                                   &
                 platform, dims, base_comm_, effort, transpose_mode, base_dtype, base_storage,                                                                   &
                 self%stream, is_hybrid, fmodes, bmodes, best_decomposition, backend=self%backend)
@@ -399,6 +410,9 @@ contains
                 call self%plans(-3)%p%create(pencils(3), pencils(1), is_hybrid, args)
             endif
         endblock
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+        call staging_scope%close(self%helper%staging)
+#endif
         te = MPI_Wtime()
         WRITE_INFO("Time spent on creating final transpose plans: "//to_str(te - ts)//" [s]")
 

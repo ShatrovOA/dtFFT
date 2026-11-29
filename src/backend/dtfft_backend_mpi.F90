@@ -23,6 +23,9 @@ use, intrinsic :: iso_fortran_env
 use, intrinsic :: iso_c_binding
 #ifdef DTFFT_WITH_CUDA
 use dtfft_interface_cuda_runtime
+# ifdef WITHOUT_DEVICE_AWARE
+use dtfft_pinned_memory, only: mpi_staging_group, mpi_staging_buffers, release_staging_buffers
+# endif
 #endif
 use dtfft_abstract_backend, only: abstract_backend, backend_helper
 use dtfft_abstract_kernel
@@ -62,9 +65,8 @@ public :: backend_mpi
 #endif
         integer(int32), allocatable :: schedule(:)          !! Communication schedule for all-to-all
 #if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
-        logical                     :: staging_allocated = .false.  !! If staging buffers are allocated
-        type(c_ptr)                 :: host_send = c_null_ptr       !! Host send buffer for staging
-        type(c_ptr)                 :: host_recv = c_null_ptr       !! Host recv buffer for staging
+        type(mpi_staging_group), pointer :: staging_group => null()   !! Group reserving the maximum staging size
+        type(mpi_staging_buffers), pointer :: staging => null()     !! Pair retained by the handle's MPI requests
         type(c_ptr)                 :: staging_output = c_null_ptr  !! Device output buffer
         integer(int64)              :: staging_bytes = 0_int64      !! Size of staging buffers in bytes
         type(dtfft_stream_t)        :: staging_stream               !! Stream for staging operations
@@ -187,11 +189,12 @@ contains
         self%is_request_created = .false.
         self%is_active = .false.
 #if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
-        self%host_send = c_null_ptr
-        self%host_recv = c_null_ptr
         self%staging_output = c_null_ptr
-        self%staging_bytes = max(self%buffer_size, 1_int64) * FLOAT_STORAGE_SIZE
-        self%staging_allocated = .false.
+        if ( self%platform == DTFFT_PLATFORM_CUDA ) then
+            self%staging_bytes = max(self%buffer_size, 1_int64) * FLOAT_STORAGE_SIZE
+            self%staging_group => helper%staging
+            call self%staging_group%reserve(self%staging_bytes)
+        endif
 #endif
     end subroutine create_mpi
 
@@ -210,12 +213,8 @@ contains
         end if
 #endif
 #if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
-        if ( self%staging_allocated ) then
-            CUDA_CALL(cudaFreeHost(self%host_send))
-            CUDA_CALL(cudaFreeHost(self%host_recv))
-        end if
-        self%host_send = c_null_ptr
-        self%host_recv = c_null_ptr
+        call release_staging_buffers(self%staging)
+        nullify(self%staging_group)
         self%staging_output = c_null_ptr
         self%staging_bytes = 0_int64
 #endif
@@ -253,28 +252,33 @@ contains
             return
         end if
 #if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
-        if ( .not. self%staging_allocated .and. self%platform == DTFFT_PLATFORM_CUDA ) then
-            CUDA_CALL(cudaHostAlloc(self%host_send, int(self%staging_bytes, c_size_t), cudaHostAllocDefault))
-            CUDA_CALL(cudaHostAlloc(self%host_recv, int(self%staging_bytes, c_size_t), cudaHostAllocDefault))
-            self%staging_allocated = .true.
+        if ( self%platform == DTFFT_PLATFORM_CUDA ) then
+            if ( .not. associated(self%staging) ) call self%staging_group%acquire(self%staging)
+            ! The stream sync before MPI writes must also cover CUDA reads left by the previous handle.
+            CUDA_CALL(cudaStreamWaitEvent(stream, self%staging%ready, 0))
         endif
 #endif
         if ( self%is_fused ) then
             call self%execute_fused(in, out, stream, aux)
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+            if ( self%platform == DTFFT_PLATFORM_CUDA ) then
+                CUDA_CALL(cudaEventRecord(self%staging%ready, self%copy_stream))
+            endif
+#endif
             return
         endif
 #ifdef DTFFT_WITH_CUDA
         if ( self%platform == DTFFT_PLATFORM_CUDA ) then
 # ifdef WITHOUT_DEVICE_AWARE
-            CUDA_CALL(cudaMemcpyAsync(self%host_send, c_loc(in), int(self%staging_bytes, c_size_t), cudaMemcpyDeviceToHost, stream))
+            CUDA_CALL(cudaMemcpyAsync(self%staging%send, c_loc(in), int(self%staging_bytes, c_size_t), cudaMemcpyDeviceToHost, stream))
             self%staging_stream = stream
 
-            call c_f_pointer(self%host_send, mpi_in, [size(in)])
+            call c_f_pointer(self%staging%send, mpi_in, [size(in)])
             if ( self%is_pipelined ) then
-                call c_f_pointer(self%host_recv, mpi_aux, [size(aux)])
+                call c_f_pointer(self%staging%recv, mpi_aux, [size(aux)])
                 self%staging_output = c_loc(aux)
             else
-                call c_f_pointer(self%host_recv, mpi_out, [size(out)])
+                call c_f_pointer(self%staging%recv, mpi_out, [size(out)])
                 self%staging_output = c_loc(out)
             endif
 # endif
@@ -303,6 +307,7 @@ contains
 #if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
             if ( self%backend == DTFFT_BACKEND_MPI_P2P_SCHEDULED .and. self%platform == DTFFT_PLATFORM_CUDA ) then
                 call self%memcpy_h2d(stream)
+                CUDA_CALL(cudaEventRecord(self%staging%ready, stream))
                 self%staging_output = c_null_ptr
             end if
 #endif
@@ -353,6 +358,11 @@ contains
         if (self%is_rma) then
             call MPI_Win_fence(MPI_MODE_NOSUCCEED, self%win, error_code)
         end if
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+        if ( self%platform == DTFFT_PLATFORM_CUDA ) then
+            CUDA_CALL(cudaEventRecord(self%staging%ready, self%copy_stream))
+        endif
+#endif
     end subroutine execute_mpi
 
     subroutine execute_end_mpi(self, error_code)
@@ -378,6 +388,7 @@ contains
 #if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
         if ( self%platform == DTFFT_PLATFORM_CUDA ) then
             call self%memcpy_h2d(self%staging_stream)
+            CUDA_CALL(cudaEventRecord(self%staging%ready, self%staging_stream))
             self%staging_output = c_null_ptr
         endif
 #endif
@@ -395,7 +406,7 @@ contains
         OPTVAL(source_rank_, VARIABLE_NOT_SET, source_rank)
 
         if ( self%use_alltoall ) then
-            CUDA_CALL(cudaMemcpyAsync(self%staging_output, self%host_recv, int(self%staging_bytes, c_size_t), cudaMemcpyHostToDevice, stream))
+            CUDA_CALL(cudaMemcpyAsync(self%staging_output, self%staging%recv, int(self%staging_bytes, c_size_t), cudaMemcpyHostToDevice, stream))
             return
         endif
 
@@ -419,7 +430,7 @@ contains
             if (self%backend /= DTFFT_BACKEND_MPI_A2A) displacement = displacement - 1_int64
             count_bytes = int(self%recv%counts(source), int64) * FLOAT_STORAGE_SIZE
             dst = ptr_offset(self%staging_output, displacement * FLOAT_STORAGE_SIZE)
-            src = ptr_offset(self%host_recv, displacement * FLOAT_STORAGE_SIZE)
+            src = ptr_offset(self%staging%recv, displacement * FLOAT_STORAGE_SIZE)
             CUDA_CALL(cudaMemcpyAsync(dst, src, int(count_bytes, c_size_t), cudaMemcpyHostToDevice, stream))
         end subroutine launch_memcpy
     end subroutine memcpy_h2d
@@ -654,8 +665,8 @@ contains
         sync = .true.
 #if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
         if (self%platform == DTFFT_PLATFORM_CUDA) then
-            call c_f_pointer(self%host_send, mpi_send_buffer, [self%buffer_size])
-            call c_f_pointer(self%host_recv, mpi_recv_buffer, [self%buffer_size])
+            call c_f_pointer(self%staging%send, mpi_send_buffer, [self%buffer_size])
+            call c_f_pointer(self%staging%recv, mpi_recv_buffer, [self%buffer_size])
         endif
         sync = .false.
 #endif
@@ -697,7 +708,7 @@ contains
                 if ( self%platform == DTFFT_PLATFORM_CUDA ) then
                     send_displacement = int(self%send_displs(tgt), int64) - 1_int64
                     source_ptr = ptr_offset(c_loc(send_buffer), send_displacement * FLOAT_STORAGE_SIZE)
-                    staging_ptr = ptr_offset(self%host_send, send_displacement * FLOAT_STORAGE_SIZE)
+                    staging_ptr = ptr_offset(self%staging%send, send_displacement * FLOAT_STORAGE_SIZE)
                     CUDA_CALL(cudaMemcpyAsync(staging_ptr, source_ptr, int(send_comp_bytes, c_size_t), cudaMemcpyDeviceToHost, stream))
                     CUDA_CALL(cudaStreamSynchronize(stream))
                 endif
@@ -778,7 +789,7 @@ contains
 #if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
                         if (self%platform == DTFFT_PLATFORM_CUDA .and. copy_bytes > 0) then
                             recv_displacement = int(recv%displs(source_rank) - 1, int64)
-                            source_ptr = ptr_offset(self%host_recv, recv_displacement * FLOAT_STORAGE_SIZE)
+                            source_ptr = ptr_offset(self%staging%recv, recv_displacement * FLOAT_STORAGE_SIZE)
                             staging_ptr = ptr_offset(c_loc(recv_buffer), recv_displacement * FLOAT_STORAGE_SIZE)
                             CUDA_CALL(cudaMemcpyAsync(staging_ptr, source_ptr, int(copy_bytes, c_size_t), cudaMemcpyHostToDevice, self%copy_stream))
                             call self%wait(stream)

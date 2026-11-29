@@ -192,7 +192,7 @@ contains
         WRITE_DEBUG(region_name)
 
         code = get_code(self%basic_name%raw, ndims, base_storage, kernel_type)
-        WRITE_DEBUG(code%raw)
+        ! WRITE_DEBUG(code%raw)
         self%prog = compile_program(code, self%basic_name%raw, configs, props)
         call code%destroy()
 
@@ -253,7 +253,7 @@ function compile_program(code, prog_name, configs, props) result(prog)
         options(3) = string("--generate-line-info" // c_null_char)
 #endif
         do i = 1, num_options
-        c_options(i) = c_loc(options(i)%raw)
+            c_options(i) = c_loc(options(i)%raw)
         enddo
 
         call astring_f2c(code%raw, c_code)

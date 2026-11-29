@@ -14,6 +14,14 @@ if ( DTFFT_WITH_CUDA )
         interfaces/dtfft_interface_cuda.F90
     )
 
+    if ( NOT DTFFT_WITH_DEVICE_AWARE_MPI )
+        target_sources(dtfft PRIVATE dtfft_pinned_memory.F90)
+        if ( DTFFT_BUILD_TESTS )
+            set_property(SOURCE dtfft_pinned_memory.F90 TARGET_DIRECTORY dtfft
+                APPEND PROPERTY COMPILE_DEFINITIONS DTFFT_BUILD_TESTS)
+        endif()
+    endif()
+
     if( USE_NVSHMEM )
         target_sources(dtfft PRIVATE
             interfaces/dtfft_interface_nvshmem.F90

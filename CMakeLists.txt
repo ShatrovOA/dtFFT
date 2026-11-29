@@ -760,6 +760,7 @@ dtfft_summary_line("Build shared libs"  "${DTFFT_BUILD_SHARED}")
 dtfft_summary_line("Build C/C++ API"    "${DTFFT_BUILD_C_CXX_API}")
 dtfft_summary_line("Build Python API"   "${DTFFT_BUILD_PYTHON_API}")
 dtfft_summary_line("Build tests"        "${DTFFT_BUILD_TESTS}")
+dtfft_summary_line("Build examples"     "${DTFFT_BUILD_EXAMPLES}")
 dtfft_summary_line("Coverage"           "${DTFFT_ENABLE_COVERAGE}")
 dtfft_summary_line("Profiler"           "${DTFFT_WITH_PROFILER}")
 

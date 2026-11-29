@@ -57,9 +57,13 @@ foreach(example ${SOURCES})
   endif()
 endforeach()
 
-# Hybrid examples select the platform per rank, including during coverage runs.
 get_property(hybrid_tests DIRECTORY PROPERTY TESTS)
 list(FILTER hybrid_tests INCLUDE REGEX "^hybrid_")
 if(hybrid_tests)
-  set_property(TEST ${hybrid_tests} APPEND PROPERTY ENVIRONMENT_MODIFICATION "DTFFT_PLATFORM=unset:")
+  if(SKIP_CUDA_COVERAGE AND NOT DTFFT_WITH_MOCK_ENABLED)
+    set_property(TEST ${hybrid_tests} PROPERTY DISABLED TRUE)
+  else()
+    # Hybrid examples select the platform per rank, including during coverage runs.
+    set_property(TEST ${hybrid_tests} APPEND PROPERTY ENVIRONMENT_MODIFICATION "DTFFT_PLATFORM=unset:")
+  endif()
 endif()

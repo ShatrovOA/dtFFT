@@ -8,6 +8,9 @@ set(TEST_SOURCES
 
 if(DTFFT_WITH_CUDA)
   list(APPEND TEST_SOURCES "test_hybrid.F90")
+  if(NOT DTFFT_WITH_DEVICE_AWARE_MPI)
+    dtfft_add_test(test_pinned_memory test_pinned_memory.F90 TEST_UTILS MAX_PROCS 1)
+  endif()
 endif()
 
 foreach(test ${TEST_SOURCES})
