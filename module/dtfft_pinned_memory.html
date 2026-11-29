@@ -1,0 +1,1820 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="DataTyped Fast Fourier Transform">
+    <meta name="author" content="Oleg Shatrov" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>dtfft_pinned_memory &ndash; dtFFT</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-1BmE4kWBq78iYhFldvKuhfTAU6auU8tT94WrHftjDbrCEXSU1oBoqyl2QvZ6jIW3" crossorigin="anonymous">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <link href="../css/font-awesome.min.css" rel="stylesheet">
+    <link href="../css/local.css" rel="stylesheet">
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">dtFFT </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/programs.html">Programs</a>
+                </li>
+            </ul>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>dtfft_pinned_memory
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.8% of total for modules and submodules.">277 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/dtfft_pinned_memory.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/dtfft_pinned_memory.f90.html'>dtfft_pinned_memory.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">dtfft_pinned_memory</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    $(function () {
+    $('[data-bs-toggle="tooltip"]').tooltip()
+    })
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#variable-alignment">ALIGNMENT</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#variable-arenas">arenas</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#variable-active_scopes">active_scopes</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#types-0"
+         aria-expanded="false" aria-controls="types-0">
+         <h4 class="card-header bg-primary text-white">Derived Types</h4>
+      </a>
+      <div id="types-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#type-pinned_pool_scope">pinned_pool_scope</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#type-mpi_staging_buffers">mpi_staging_buffers</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#type-mpi_staging_group">mpi_staging_group</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#type-pinned_slice">pinned_slice</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#type-pinned_arena">pinned_arena</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#funcs-0"
+         aria-expanded="false" aria-controls="funcs-0">
+         <h4 class="card-header bg-primary text-white">Functions</h4>
+      </a>
+      <div id="funcs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-alloc_pinned_memory">alloc_pinned_memory</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-aligned_bytes">aligned_bytes</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-alloc_slice">alloc_slice</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-free_pinned_memory">free_pinned_memory</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-release_staging_buffers">release_staging_buffers</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-open_scope">open_scope</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-close_scope">close_scope</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-discard_empty_head">discard_empty_head</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-add_arena">add_arena</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-remove_arena">remove_arena</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-reserve_staging">reserve_staging</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-prepare_staging">prepare_staging</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-acquire_staging">acquire_staging</a>
+            <a class="list-group-item" href="../module/dtfft_pinned_memory.html#proc-destroy_staging">destroy_staging</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      <p>Process-local pinned host memory pool and shared MPI staging buffers.
+Each arena is one CUDA host allocation. The pool lends slices of arenas as C pointers.
+Callers wait for MPI and CUDA accesses to finish before returning a slice.</p>
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='dtfft_interface_cuda_runtime.html'>dtfft_interface_cuda_runtime</a></li>
+                  <li class="list-inline-item"><a href='dtfft_utils.html'>dtfft_utils</a></li>
+                  <li class="list-inline-item"><a href='http://www.mpi-forum.org/docs/mpi-3.1/mpi31-report/node409.htm'>mpi_f08</a></li>
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/iso_fortran_env'>iso_fortran_env</a></li>
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/iso_c_binding'>iso_c_binding</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~dtfft_pinned_memory~~UsesGraph Pages: 1 -->
+<svg id="moduledtfft_pinned_memoryUsesGraph" width="641pt" height="294pt"
+ viewBox="0.00 0.00 641.00 294.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~dtfft_pinned_memory~~UsesGraph" class="graph" transform="scale(0.919524 0.919524) rotate(0) translate(4 316.27)">
+<title>module~~dtfft_pinned_memory~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-316.27 693.1,-316.27 693.1,4 -4,4"/>
+<!-- module~dtfft_pinned_memory -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_node1" class="node">
+<title>module~dtfft_pinned_memory</title>
+<polygon fill="none" stroke="black" points="689.1,-222.27 563.58,-222.27 563.58,-198 689.1,-198 689.1,-222.27"/>
+<text xml:space="preserve" text-anchor="middle" x="626.34" y="-206.53" font-family="Helvetica,sans-Serif" font-size="10.50">dtfft_pinned_memory</text>
+</g>
+<!-- iso_c_binding -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_node2" class="node">
+<title>iso_c_binding</title>
+<g id="a_module~~dtfft_pinned_memory~~UsesGraph_node2"><a xlink:href="http://fortranwiki.org/fortran/show/iso_c_binding" xlink:title="iso_c_binding">
+<polygon fill="#337ab7" stroke="#337ab7" points="88.02,-302.27 5.25,-302.27 5.25,-278 88.02,-278 88.02,-302.27"/>
+<text xml:space="preserve" text-anchor="middle" x="46.63" y="-286.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_c_binding</text>
+</a>
+</g>
+</g>
+<!-- module~dtfft_pinned_memory&#45;&gt;iso_c_binding -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge1" class="edge">
+<title>module~dtfft_pinned_memory&#45;&gt;iso_c_binding</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M595.92,-222.7C543.12,-244.5 428.24,-288.49 326.31,-304.13 239.75,-317.42 216.53,-311.56 129.27,-304.13 119.59,-303.31 109.33,-301.95 99.48,-300.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="100.09,-296.94 89.65,-298.73 98.93,-303.84 100.09,-296.94"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_node3" class="node">
+<title>iso_fortran_env</title>
+<g id="a_module~~dtfft_pinned_memory~~UsesGraph_node3"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="93.27,-66.27 0,-66.27 0,-42 93.27,-42 93.27,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="46.63" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~dtfft_pinned_memory&#45;&gt;iso_fortran_env -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge2" class="edge">
+<title>module~dtfft_pinned_memory&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M178.65,-54.13C154.5,-52.24 127.77,-51.92 104.78,-52.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="104.94,-48.69 95,-52.36 105.05,-55.69 104.94,-48.69"/>
+</g>
+<!-- module~dtfft_interface_cuda_runtime -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_node4" class="node">
+<title>module~dtfft_interface_cuda_runtime</title>
+<g id="a_module~~dtfft_pinned_memory~~UsesGraph_node4"><a xlink:href="../module/dtfft_interface_cuda_runtime.html" xlink:title="dtfft_interface_cuda_runtime">
+<polygon fill="#337ab7" stroke="#337ab7" points="527.58,-222.27 362.31,-222.27 362.31,-198 527.58,-198 527.58,-222.27"/>
+<text xml:space="preserve" text-anchor="middle" x="444.94" y="-206.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dtfft_interface_cuda_runtime</text>
+</a>
+</g>
+</g>
+<!-- module~dtfft_pinned_memory&#45;&gt;module~dtfft_interface_cuda_runtime -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge3" class="edge">
+<title>module~dtfft_pinned_memory&#45;&gt;module~dtfft_interface_cuda_runtime</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M563.1,-210.13C555.4,-210.13 547.39,-210.13 539.35,-210.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="539.49,-206.64 529.49,-210.14 539.49,-213.64 539.49,-206.64"/>
+</g>
+<!-- module~dtfft_utils -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_node5" class="node">
+<title>module~dtfft_utils</title>
+<g id="a_module~~dtfft_pinned_memory~~UsesGraph_node5"><a xlink:href="../module/dtfft_utils.html" xlink:title="dtfft_utils">
+<polygon fill="#337ab7" stroke="#337ab7" points="326.31,-164.27 266.04,-164.27 266.04,-140 326.31,-140 326.31,-164.27"/>
+<text xml:space="preserve" text-anchor="middle" x="296.17" y="-148.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dtfft_utils</text>
+</a>
+</g>
+</g>
+<!-- module~dtfft_pinned_memory&#45;&gt;module~dtfft_utils -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge4" class="edge">
+<title>module~dtfft_pinned_memory&#45;&gt;module~dtfft_utils</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M443.94,-54.13C388.66,-43.16 337.04,-98.57 312.36,-130.62"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="309.66,-128.39 306.5,-138.5 315.28,-132.57 309.66,-128.39"/>
+</g>
+<!-- mpi_f08 -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_node6" class="node">
+<title>mpi_f08</title>
+<g id="a_module~~dtfft_pinned_memory~~UsesGraph_node6"><a xlink:href="http://www.mpi-forum.org/docs/mpi-3.1/mpi31-report/node409.htm" xlink:title="mpi_f08">
+<polygon fill="#337ab7" stroke="#337ab7" points="73.77,-24.27 19.5,-24.27 19.5,0 73.77,0 73.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="46.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_f08</text>
+</a>
+</g>
+</g>
+<!-- module~dtfft_pinned_memory&#45;&gt;mpi_f08 -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge5" class="edge">
+<title>module~dtfft_pinned_memory&#45;&gt;mpi_f08</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M617.67,-197.5C595.95,-163.39 530.15,-70.86 445.94,-54.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M443.94,-54.13C329.17,-31.34 297.31,-63.29 180.65,-54.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M178.65,-54.13C145.49,-51.98 109.68,-39.77 83.89,-29.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="85.45,-25.92 74.88,-25.19 82.69,-32.35 85.45,-25.92"/>
+</g>
+<!-- module~dtfft_interface_cuda_runtime&#45;&gt;iso_c_binding -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge6" class="edge">
+<title>module~dtfft_interface_cuda_runtime&#45;&gt;iso_c_binding</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M178.65,-290.13C153.78,-280.69 124.28,-279.88 99.58,-281.78"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="99.37,-278.28 89.75,-282.72 100.04,-285.25 99.37,-278.28"/>
+</g>
+<!-- module~dtfft_interface_cuda_runtime&#45;&gt;iso_fortran_env -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge7" class="edge">
+<title>module~dtfft_interface_cuda_runtime&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M295.17,-290.13C244.46,-294.47 228.24,-308.2 180.65,-290.13"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M178.65,-290.13C90.84,-256.8 60.22,-131 51.06,-77.95"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="54.53,-77.5 49.5,-68.18 47.62,-78.61 54.53,-77.5"/>
+</g>
+<!-- module~dtfft_interface_cuda_runtime&#45;&gt;module~dtfft_utils -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge9" class="edge">
+<title>module~dtfft_interface_cuda_runtime&#45;&gt;module~dtfft_utils</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M412.1,-197.55C390.12,-188.86 360.72,-177.25 337.17,-167.94"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="338.46,-164.69 327.87,-164.27 335.89,-171.2 338.46,-164.69"/>
+</g>
+<!-- module~dtfft_parameters -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_node8" class="node">
+<title>module~dtfft_parameters</title>
+<g id="a_module~~dtfft_pinned_memory~~UsesGraph_node8"><a xlink:href="../module/dtfft_parameters.html" xlink:title="dtfft_parameters">
+<polygon fill="#337ab7" stroke="#337ab7" points="230.04,-224.27 129.27,-224.27 129.27,-200 230.04,-200 230.04,-224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="179.65" y="-208.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dtfft_parameters</text>
+</a>
+</g>
+</g>
+<!-- module~dtfft_interface_cuda_runtime&#45;&gt;module~dtfft_parameters -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge8" class="edge">
+<title>module~dtfft_interface_cuda_runtime&#45;&gt;module~dtfft_parameters</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M430.28,-222.75C405.78,-244.09 351.82,-285.47 297.17,-290.13"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M295.17,-290.13C254.34,-293.62 217.13,-257.92 196.81,-233.64"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="199.58,-231.49 190.59,-225.88 194.11,-235.87 199.58,-231.49"/>
+</g>
+<!-- module~dtfft_utils&#45;&gt;iso_c_binding -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge10" class="edge">
+<title>module~dtfft_utils&#45;&gt;iso_c_binding</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M288.46,-164.48C278.18,-182.23 256.88,-214.84 230.04,-233.13 190.61,-260 137.92,-274.67 99.31,-282.37"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="98.98,-278.87 89.8,-284.17 100.28,-285.75 98.98,-278.87"/>
+</g>
+<!-- module~dtfft_utils&#45;&gt;iso_fortran_env -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge11" class="edge">
+<title>module~dtfft_utils&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M265.66,-159.66C231.15,-166.85 173.17,-173.83 129.27,-153.13 95.9,-137.4 71.53,-100.58 58.49,-76.55"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="61.71,-75.15 54,-67.88 55.49,-78.37 61.71,-75.15"/>
+</g>
+<!-- module~dtfft_utils&#45;&gt;mpi_f08 -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge14" class="edge">
+<title>module~dtfft_utils&#45;&gt;mpi_f08</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M277.1,-139.67C264.28,-131.1 246.49,-119.75 230.04,-111.14 186.91,-88.54 169.8,-95.12 129.27,-68.14 110.69,-55.77 111.67,-45.76 93.27,-33.13 90.41,-31.18 87.34,-29.32 84.2,-27.58"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="85.9,-24.52 75.4,-23.13 82.74,-30.77 85.9,-24.52"/>
+</g>
+<!-- module~dtfft_errors -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_node7" class="node">
+<title>module~dtfft_errors</title>
+<g id="a_module~~dtfft_pinned_memory~~UsesGraph_node7"><a xlink:href="../module/dtfft_errors.html" xlink:title="dtfft_errors">
+<polygon fill="#337ab7" stroke="#337ab7" points="214.66,-144.27 144.64,-144.27 144.64,-120 214.66,-120 214.66,-144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="179.65" y="-128.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dtfft_errors</text>
+</a>
+</g>
+</g>
+<!-- module~dtfft_utils&#45;&gt;module~dtfft_errors -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge12" class="edge">
+<title>module~dtfft_utils&#45;&gt;module~dtfft_errors</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M265.68,-146.98C253.57,-144.87 239.26,-142.37 225.88,-140.03"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="226.86,-136.65 216.41,-138.38 225.66,-143.55 226.86,-136.65"/>
+</g>
+<!-- module~dtfft_utils&#45;&gt;module~dtfft_parameters -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge13" class="edge">
+<title>module~dtfft_utils&#45;&gt;module~dtfft_parameters</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M271.17,-164.71C254.83,-173.27 232.96,-184.73 214.82,-194.24"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="213.2,-191.13 205.97,-198.87 216.45,-197.33 213.2,-191.13"/>
+</g>
+<!-- module~dtfft_errors&#45;&gt;iso_fortran_env -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge15" class="edge">
+<title>module~dtfft_errors&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M153.82,-119.57C145.9,-115.43 137.15,-110.71 129.27,-106.14 111.15,-95.62 91.31,-83.01 75.73,-72.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="77.71,-69.96 67.43,-67.39 73.87,-75.81 77.71,-69.96"/>
+</g>
+<!-- module~dtfft_parameters&#45;&gt;iso_c_binding -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge16" class="edge">
+<title>module~dtfft_parameters&#45;&gt;iso_c_binding</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M153.82,-224.7C145.9,-228.84 137.15,-233.56 129.27,-238.13 111.15,-248.65 91.31,-261.26 75.73,-271.43"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="73.87,-268.46 67.43,-276.88 77.71,-274.31 73.87,-268.46"/>
+</g>
+<!-- module~dtfft_parameters&#45;&gt;iso_fortran_env -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge17" class="edge">
+<title>module~dtfft_parameters&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M148.5,-199.52C141.71,-195.83 134.87,-191.36 129.27,-186.13 95.33,-154.47 70.1,-105.65 57.23,-77.1"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="60.44,-75.7 53.23,-67.94 54.02,-78.5 60.44,-75.7"/>
+</g>
+<!-- module~dtfft_parameters&#45;&gt;mpi_f08 -->
+<g id="module~~dtfft_pinned_memory~~UsesGraph_edge18" class="edge">
+<title>module~dtfft_parameters&#45;&gt;mpi_f08</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M165.59,-199.68C154.5,-188.46 138.9,-171.01 129.27,-153.13 102.86,-104.12 129.8,-75.16 93.27,-33.13 90.53,-29.99 87.23,-27.28 83.66,-24.97"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="85.62,-22.05 75.15,-20.41 82.32,-28.22 85.62,-22.05"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmoduledtfft_pinned_memoryUsesGraph = svgPanZoom('#moduledtfft_pinned_memoryUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~dtfft_pinned_memory~~UsedByGraph Pages: 1 -->
+<svg id="moduledtfft_pinned_memoryUsedByGraph" width="293pt" height="32pt"
+ viewBox="0.00 0.00 293.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~dtfft_pinned_memory~~UsedByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>module~~dtfft_pinned_memory~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 288.79,-28.27 288.79,4 -4,4"/>
+<!-- module~dtfft_pinned_memory -->
+<g id="module~~dtfft_pinned_memory~~UsedByGraph_node1" class="node">
+<title>module~dtfft_pinned_memory</title>
+<polygon fill="none" stroke="black" points="125.52,-24.27 0,-24.27 0,0 125.52,0 125.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="62.76" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">dtfft_pinned_memory</text>
+</g>
+<!-- program~test_pinned_memory -->
+<g id="module~~dtfft_pinned_memory~~UsedByGraph_node2" class="node">
+<title>program~test_pinned_memory</title>
+<g id="a_module~~dtfft_pinned_memory~~UsedByGraph_node2"><a xlink:href="../program/test_pinned_memory.html" xlink:title="test_pinned_memory">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="284.79,-24.27 161.52,-24.27 161.52,0 284.79,0 284.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="223.15" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">test_pinned_memory</text>
+</a>
+</g>
+</g>
+<!-- program~test_pinned_memory&#45;&gt;module~dtfft_pinned_memory -->
+<g id="module~~dtfft_pinned_memory~~UsedByGraph_edge1" class="edge">
+<title>program~test_pinned_memory&#45;&gt;module~dtfft_pinned_memory</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M161.37,-12.13C153.48,-12.13 145.34,-12.13 137.27,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="137.47,-8.64 127.47,-12.14 137.47,-15.64 137.47,-8.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-alignment"></span>
+              integer(kind=int64),
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>ALIGNMENT</strong></td>
+<td> =</td>
+                <td>64_int64</td>
+            <td>
+                <p>Slice alignment in bytes</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-arenas"></span>
+              type(<a href='../type/pinned_arena.html'>pinned_arena</a>),
+            </td>
+              <td>private,</td>
+            <td>
+              pointer, save
+            </td>
+            <td>::</td>
+            <td><strong>arenas</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+                <p>Most recently allocated arena</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-active_scopes"></span>
+              integer(kind=int32),
+            </td>
+              <td>private,</td>
+            <td>
+              save
+            </td>
+            <td>::</td>
+            <td><strong>active_scopes</strong></td>
+<td> =</td>
+                <td>0</td>
+            <td>
+                <p>Number of open scopes retaining the pool</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+        <section>
+          <h2>Derived Types</h2>
+              <div class="card">
+    <div class="card-header codesum">
+      <span class="anchor" id="type-pinned_pool_scope"></span>
+      <h3>
+        type, public&nbsp;::&nbsp;
+        <a href='../type/pinned_pool_scope.html'>pinned_pool_scope</a>
+        
+      </h3>
+    </div>
+    <div class="card-body">
+      <p>Retains the pool across autotune candidates even when all slices have been returned.</p>
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-active"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>active</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>Whether this scope holds a reference to the pool</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+        <h4>Type-Bound Procedures</h4>
+        <table class="table table-striped varlist">
+          <tbody>
+              <tr>
+                <td>  procedure, public ::
+  <strong><a href='../type/pinned_pool_scope.html#boundprocedure-open'>open</a></strong> => <a href='/home/runner/work/dtFFT/dtFFT/docs/html/proc/open_scope.html'>open_scope</a></td>
+                <td>../../<p>Retains the pool while autotuning</p></td>
+              </tr>
+              <tr>
+                <td>  procedure, public ::
+  <strong><a href='../type/pinned_pool_scope.html#boundprocedure-close'>close</a></strong> => <a href='/home/runner/work/dtFFT/dtFFT/docs/html/proc/close_scope.html'>close_scope</a></td>
+                <td>../../<p>Prepares the selected group and releases the scope</p></td>
+              </tr>
+          </tbody>
+        </table>
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum">
+      <span class="anchor" id="type-mpi_staging_buffers"></span>
+      <h3>
+        type, public&nbsp;::&nbsp;
+        <a href='../type/mpi_staging_buffers.html'>mpi_staging_buffers</a>
+        
+      </h3>
+    </div>
+    <div class="card-body">
+      <p>A send/receive pair held at stable addresses for persistent requests and RMA windows.</p>
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-send~2"></span>
+              type(c_ptr),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>send</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Start of the pinned slice and send buffer</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-recv~2"></span>
+              type(c_ptr),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>recv</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Start of the receive buffer within the slice</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ready"></span>
+              type(<a href='../type/cudaevent.html'>cudaEvent</a>),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ready</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Completion of the most recent CUDA reads from recv</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bytes~3"></span>
+              integer(kind=int64),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bytes</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Capacity of each buffer in bytes</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-references"></span>
+              integer(kind=int32),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>references</strong></td>
+<td> =</td>
+                <td>1</td>
+            <td>
+<p>Group reference plus references from handles using the pair</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum">
+      <span class="anchor" id="type-mpi_staging_group"></span>
+      <h3>
+        type, public&nbsp;::&nbsp;
+        <a href='../type/mpi_staging_group.html'>mpi_staging_group</a>
+        
+      </h3>
+    </div>
+    <div class="card-body">
+      <p>Sizes a single pair from the largest exchange registered by the group of MPI handles.</p>
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-required_bytes"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>required_bytes</strong></td>
+<td> =</td>
+                <td>0_int64</td>
+            <td>
+<p>Largest requested size per buffer</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-current"></span>
+              type(<a href='../type/mpi_staging_buffers.html'>mpi_staging_buffers</a>),
+            </td>
+              <td>private,</td>
+            <td>
+              pointer
+            </td>
+            <td>::</td>
+            <td><strong>current</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+<p>Most recent pair, shared by new handles</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+        <h4>Type-Bound Procedures</h4>
+        <table class="table table-striped varlist">
+          <tbody>
+              <tr>
+                <td>  procedure, public ::
+  <strong><a href='../type/mpi_staging_group.html#boundprocedure-reserve'>reserve</a></strong> => <a href='/home/runner/work/dtFFT/dtFFT/docs/html/proc/reserve_staging.html'>reserve_staging</a></td>
+                <td>../../<p>Registers a handle&rsquo;s buffer size</p></td>
+              </tr>
+              <tr>
+                <td>  procedure, public ::
+  <strong><a href='../type/mpi_staging_group.html#boundprocedure-prepare'>prepare</a></strong> => <a href='/home/runner/work/dtFFT/dtFFT/docs/html/proc/prepare_staging.html'>prepare_staging</a></td>
+                <td>../../<p>Ensures that the current pair has enough space</p></td>
+              </tr>
+              <tr>
+                <td>  procedure, public ::
+  <strong><a href='../type/mpi_staging_group.html#boundprocedure-acquire'>acquire</a></strong> => <a href='/home/runner/work/dtFFT/dtFFT/docs/html/proc/acquire_staging.html'>acquire_staging</a></td>
+                <td>../../<p>Retains the current pair for a handle</p></td>
+              </tr>
+              <tr>
+                <td>  procedure, public ::
+  <strong><a href='../type/mpi_staging_group.html#boundprocedure-destroy~8'>destroy</a></strong> => <a href='/home/runner/work/dtFFT/dtFFT/docs/html/proc/destroy_staging.html'>destroy_staging</a></td>
+                <td>../../<p>Releases the group&rsquo;s reservation and pair</p></td>
+              </tr>
+          </tbody>
+        </table>
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum">
+      <span class="anchor" id="type-pinned_slice"></span>
+      <h3>
+        type, private&nbsp;::&nbsp;
+        <a href='../type/pinned_slice.html'>pinned_slice</a>
+        
+      </h3>
+    </div>
+    <div class="card-body">
+      <p>A slice currently held by a caller.</p>
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ptr~44"></span>
+              type(c_ptr),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ptr</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Pointer returned to the caller</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-offset"></span>
+              integer(kind=int64),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>offset</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Byte offset from the arena base address</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bytes~2"></span>
+              integer(kind=int64),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bytes</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Length in bytes, including alignment padding</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-next"></span>
+              type(<a href='../type/pinned_slice.html'>pinned_slice</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer
+            </td>
+            <td>::</td>
+            <td><strong>next</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+<p>Next slice in increasing address order</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum">
+      <span class="anchor" id="type-pinned_arena"></span>
+      <h3>
+        type, private&nbsp;::&nbsp;
+        <a href='../type/pinned_arena.html'>pinned_arena</a>
+        
+      </h3>
+    </div>
+    <div class="card-body">
+      <p>One pinned allocation whose address is fixed while any of its slices are in use.</p>
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-base~2"></span>
+              type(c_ptr),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>base</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Address returned by <code>cudaHostAlloc</code></p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-capacity"></span>
+              integer(kind=int64),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>capacity</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Total size in bytes</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-first"></span>
+              type(<a href='../type/pinned_slice.html'>pinned_slice</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer
+            </td>
+            <td>::</td>
+            <td><strong>first</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+<p>First slice in use, ordered by offset</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-next~2"></span>
+              type(<a href='../type/pinned_arena.html'>pinned_arena</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer
+            </td>
+            <td>::</td>
+            <td><strong>next</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+<p>Older arena kept alive by outstanding slices</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Functions</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-alloc_pinned_memory"></span> <h3>public  function <a href='../proc/alloc_pinned_memory.html'>alloc_pinned_memory</a>(bytes) result(ptr)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Gets a slice from the pool and allocates another arena if no contiguous range can fit it.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bytes~5"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bytes</strong></td>
+            <td>
+<p>Requested bytes</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>type(c_ptr)</small>
+    </h4>
+    <p>Slice address, or <code>c_null_ptr</code> for an empty request</p>
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-aligned_bytes"></span> <h3>private pure function <a href='../proc/aligned_bytes.html'>aligned_bytes</a>(bytes)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Rounds a byte count up to the slice alignment.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bytes~4"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bytes</strong></td>
+            <td>
+<p>Unaligned byte count</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer(kind=int64)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-alloc_slice"></span> <h3>private  function <a href='../proc/alloc_slice.html'>alloc_slice</a>(arena, bytes) result(ptr)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Finds the first free range in an arena and inserts the new slice in offset order.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-arena~2"></span>
+              type(<a href='../type/pinned_arena.html'>pinned_arena</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>arena</strong></td>
+            <td>
+<p>Arena to search</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bytes~6"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bytes</strong></td>
+            <td>
+<p>Aligned slice length in bytes</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>type(c_ptr)</small>
+    </h4>
+    <p>Slice address, or <code>c_null_ptr</code> if no range fits</p>
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-free_pinned_memory"></span> <h3>public  subroutine <a href='../proc/free_pinned_memory.html'>free_pinned_memory</a>(ptr)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Returns a slice after the caller has completed all MPI and CUDA accesses to it.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ptr~47"></span>
+              type(c_ptr),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ptr</strong></td>
+            <td>
+<p>Slice address, set to <code>c_null_ptr</code> on return</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-release_staging_buffers"></span> <h3>public  subroutine <a href='../proc/release_staging_buffers.html'>release_staging_buffers</a>(buffers)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Returns a pair to the pinned pool after the last reference and pending CUDA copies are gone.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-buffers~2"></span>
+              type(<a href='../type/mpi_staging_buffers.html'>mpi_staging_buffers</a>),
+            </td>
+<td>intent(inout),</td>
+              <td></td>            <td>
+              pointer
+            </td>
+            <td>::</td>
+            <td><strong>buffers</strong></td>
+            <td>
+<p>Pair to release, nullified on return</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-open_scope"></span> <h3>private  subroutine <a href='../proc/open_scope.html'>open_scope</a>(self)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Retains the pool until the matching close.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-self~164"></span>
+              class(<a href='../type/pinned_pool_scope.html'>pinned_pool_scope</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>self</strong></td>
+            <td>
+<p>Scope retaining the pool</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-close_scope"></span> <h3>private  subroutine <a href='../proc/close_scope.html'>close_scope</a>(self, staging)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Let the selected plan acquire its staging pair while cached memory is still available.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-self~165"></span>
+              class(<a href='../type/pinned_pool_scope.html'>pinned_pool_scope</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>self</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-staging"></span>
+              type(<a href='../type/mpi_staging_group.html'>mpi_staging_group</a>),
+            </td>
+<td>intent(inout),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>staging</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-discard_empty_head"></span> <h3>private  subroutine <a href='../proc/discard_empty_head.html'>discard_empty_head</a>()  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Only the head can be cached without live slices during autotuning.</p>
+
+  <h4>Arguments</h4>
+    <em>None</em>
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-add_arena"></span> <h3>private  subroutine <a href='../proc/add_arena.html'>add_arena</a>(bytes)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Allocates a pinned arena and puts it first in the search order.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bytes~7"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bytes</strong></td>
+            <td>
+<p>Arena size in bytes</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-remove_arena"></span> <h3>private  subroutine <a href='../proc/remove_arena.html'>remove_arena</a>(arena)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Frees an empty arena and preserves the link to the next one.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-arena~5"></span>
+              type(<a href='../type/pinned_arena.html'>pinned_arena</a>),
+            </td>
+<td>intent(inout),</td>
+              <td></td>            <td>
+              pointer
+            </td>
+            <td>::</td>
+            <td><strong>arena</strong></td>
+            <td>
+<p>List link pointing to the arena to remove</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-reserve_staging"></span> <h3>private  subroutine <a href='../proc/reserve_staging.html'>reserve_staging</a>(self, bytes)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Raises the group&rsquo;s reservation when a larger handle is created.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-self~166"></span>
+              class(<a href='../type/mpi_staging_group.html'>mpi_staging_group</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>self</strong></td>
+            <td>
+<p>Group of MPI handles sharing staging</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bytes~8"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bytes</strong></td>
+            <td>
+<p>Required size of each buffer</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-prepare_staging"></span> <h3>private  subroutine <a href='../proc/prepare_staging.html'>prepare_staging</a>(self)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Allocates one pinned slice for both buffers. Older pairs remain valid while referenced by handles.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-self~167"></span>
+              class(<a href='../type/mpi_staging_group.html'>mpi_staging_group</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>self</strong></td>
+            <td>
+<p>Group whose staging pair is needed</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-acquire_staging"></span> <h3>private  subroutine <a href='../proc/acquire_staging.html'>acquire_staging</a>(self, buffers)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Gives a handle a reference to the current pair on its first exchange.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-self~168"></span>
+              class(<a href='../type/mpi_staging_group.html'>mpi_staging_group</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>self</strong></td>
+            <td>
+<p>Group sharing the pair</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-buffers"></span>
+              type(<a href='../type/mpi_staging_buffers.html'>mpi_staging_buffers</a>),
+            </td>
+<td>intent(out),</td>
+              <td></td>            <td>
+              pointer
+            </td>
+            <td>::</td>
+            <td><strong>buffers</strong></td>
+            <td>
+<p>Pair retained until the handle is destroyed</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-destroy_staging"></span> <h3>private  subroutine <a href='../proc/destroy_staging.html'>destroy_staging</a>(self)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Releases the group after destroying its handles.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-self~169"></span>
+              class(<a href='../type/mpi_staging_group.html'>mpi_staging_group</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>self</strong></td>
+            <td>
+<p>Group to release</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              dtFFT
+ was developed by Oleg Shatrov<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+            </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+
+    <!-- Bootstrap core JavaScript -->
+    <!-- Placed at the end of the document so the pages load faster -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-ka7Sk0Gln4gmtz2MlQnikT1wXgYsOg+OMhuP+IlRH9sENBO0LRn5q+8nbTov4+1p" crossorigin="anonymous"></script>    
+
+    <!-- MathJax JavaScript
+             ================================================== -->
+             <!-- Placed at the end of the document so the pages load faster -->
+        <script type="text/x-mathjax-config">
+          MathJax.Hub.Config({
+          TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'AMS' } },
+          jax: ['input/TeX','input/MathML','output/HTML-CSS'],
+          extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']
+          });
+        </script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
+
+
+  </body>
+</html>

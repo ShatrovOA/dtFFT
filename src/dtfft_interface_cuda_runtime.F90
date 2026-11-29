@@ -183,6 +183,8 @@ public :: cudaEvent
 
     integer(c_int), parameter, public :: cudaEventDisableTiming = 2
     integer(c_int), parameter, public :: cudaHostAllocDefault = 0
+    integer(c_int), parameter, public :: cudaHostAllocPortable = 1
+        !! Treat the host allocation as pinned in every CUDA context in the process.
 
 public :: device_props
     type, bind(C) :: device_props

@@ -24,6 +24,9 @@ use, intrinsic :: iso_fortran_env
 use dtfft_abstract_kernel, only: abstract_kernel
 #ifdef DTFFT_WITH_CUDA
 use dtfft_interface_cuda_runtime
+# ifdef WITHOUT_DEVICE_AWARE
+use dtfft_pinned_memory, only: mpi_staging_group
+# endif
 #endif
 #ifdef DTFFT_WITH_NCCL
 use dtfft_interface_nccl
@@ -61,6 +64,9 @@ public :: abstract_backend, backend_helper
         type(dtfft_transpose_t)     :: transpose_type              !! Type of transpose to create
         type(dtfft_reshape_t)       :: reshape_type                !! Type of reshape to create
         type(pencil),   pointer     :: pencils(:)                  !! Pencils
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+        type(mpi_staging_group), pointer :: staging => null()      !! Staging shared by handles created with this helper
+#endif
     contains
         procedure, pass(self) :: create => create_helper           !! Creates helper
         procedure, pass(self) :: destroy => destroy_helper         !! Destroys helper
@@ -409,6 +415,9 @@ contains
 
         call self%destroy()
 
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+        if ( platform == DTFFT_PLATFORM_CUDA ) allocate(self%staging)
+#endif
         self%pencils => pencils(:)
 
         n_comms = size(comms)
@@ -464,6 +473,12 @@ contains
     subroutine destroy_helper(self)
     !! Destroys helper
         class(backend_helper),  intent(inout)   :: self         !! Backend helper
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+        if ( associated(self%staging) ) then
+            call self%staging%destroy()
+            deallocate(self%staging)
+        endif
+#endif
         if (allocated(self%comms)) deallocate (self%comms)
         if (allocated(self%comm_mappings)) deallocate (self%comm_mappings)
         nullify (self%pencils)

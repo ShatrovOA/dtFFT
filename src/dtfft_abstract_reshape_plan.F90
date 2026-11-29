@@ -818,6 +818,9 @@ contains
         ! WRITE_INFO(testing_phase)
 
         call alloc_and_set_aux(platform, helper, backend, comm, is_hybrid, aux, plans, is_aux_alloc)
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+        if ( associated(helper%staging) .and. is_backend_mpi(backend) ) call helper%staging%prepare()
+#endif
         execute_kwargs%p1 = aux
         ! if( is_aux_alloc ) then
         !     execute_kwargs%p1 => paux

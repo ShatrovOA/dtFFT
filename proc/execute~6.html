@@ -73,20 +73,20 @@
 
             <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
               <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
-                 title=" 0.1% of total for procedures.">35 statements</a>
+                 title=" 0.1% of total for procedures.">50 statements</a>
             </li>
 
             <li class="list-inline-item" id="source-file">
               <i class="fa fa-code"></i>
-              <a href="../src/dtfft_backend_cufftmp.F90"> Source File</a>
+              <a href="../src/dtfft_executor_cufft.F90"> Source File</a>
             </li>
         </ul>
       </div>
       <div class="col">
         <nav aria-label="breadcrumb">
           <ol class="breadcrumb justify-content-end mb-0">
-                <li class="breadcrumb-item"><a href='../sourcefile/dtfft_backend_cufftmp.f90.html'>dtfft_backend_cufftmp.F90</a></li>
-                <li class="breadcrumb-item"><a href='../module/dtfft_backend_cufftmp_m.html'>dtfft_backend_cufftmp_m</a></li>
+                <li class="breadcrumb-item"><a href='../sourcefile/dtfft_executor_cufft.f90.html'>dtfft_executor_cufft.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/dtfft_executor_cufft_m.html'>dtfft_executor_cufft_m</a></li>
             <li class="breadcrumb-item active" aria-current="page">execute</li>
           </ol>
         </nav>
@@ -132,14 +132,14 @@
     </div>
     
     <div class="col-md-9" id='text'>
-    <h2>private  subroutine execute(self, in, out, stream, aux, error_code)  
+    <h2>private  subroutine execute(self, a, b, sign)  
 </h2>
     
 
-    <p>Executes cuFFTMp GPU Backend</p>
+    <p>Executes cuFFT plan</p>
 
     <h3>Type Bound</h3>
-    <p><a href='../type/backend_cufftmp.html'>backend_cufftmp</a></p>
+    <p><a href='../type/cufft_executor.html'>cufft_executor</a></p>
 
     <h3>Arguments</h3>
         <table class="table table-striped varlist">
@@ -154,92 +154,62 @@
     <tbody>
         <tr>
             <td>
-              <span class="anchor" id="variable-self~226"></span>
-              class(<a href='../type/backend_cufftmp.html'>backend_cufftmp</a>),
-            </td>
-<td>intent(inout)</td>
-              <td></td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>self</strong></td>
-            <td>
-                <p>cuFFTMp GPU Backend</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-in~318"></span>
-              real(kind=real32),
-            </td>
-<td>intent(inout),</td>
-              <td></td>            <td>
-              target, contiguous
-            </td>
-            <td>::</td>
-            <td><strong>in</strong>(:)</td>
-            <td>
-                <p>Send pointer</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-out~318"></span>
-              real(kind=real32),
-            </td>
-<td>intent(inout),</td>
-              <td></td>            <td>
-              target, contiguous
-            </td>
-            <td>::</td>
-            <td><strong>out</strong>(:)</td>
-            <td>
-                <p>Recv pointer</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-stream~31"></span>
-              type(<a href='../type/dtfft_stream_t.html'>dtfft_stream_t</a>),
+              <span class="anchor" id="variable-self~162"></span>
+              class(<a href='../type/cufft_executor.html'>cufft_executor</a>),
             </td>
 <td>intent(in)</td>
               <td></td>            <td>
               
             </td>
             <td>::</td>
-            <td><strong>stream</strong></td>
+            <td><strong>self</strong></td>
             <td>
-                <p>Main execution CUDA stream</p>
+                <p>cuFFT FFT Executor</p>
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-aux~33"></span>
-              real(kind=real32),
+              <span class="anchor" id="variable-a"></span>
+              type(c_ptr),
             </td>
-<td>intent(inout),</td>
-              <td></td>            <td>
-              target, contiguous
-            </td>
-            <td>::</td>
-            <td><strong>aux</strong>(:)</td>
-            <td>
-                <p>Aux pointer</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-error_code~108"></span>
-              integer(kind=int32),
-            </td>
-<td>intent(out)</td>
+<td>intent(in)</td>
               <td></td>            <td>
               
             </td>
             <td>::</td>
-            <td><strong>error_code</strong></td>
+            <td><strong>a</strong></td>
             <td>
-                <p>Error code</p>
+                <p>Source pointer</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b~5"></span>
+              type(c_ptr),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>b</strong></td>
+            <td>
+                <p>Target pointer</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sign~3"></span>
+              integer(kind=int8),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sign</strong></td>
+            <td>
+                <p>Sign of transform</p>
             </td>
         </tr>
     </tbody>
@@ -257,186 +227,74 @@
 <!-- Generated by graphviz version 14.1.2 (0)
  -->
 <!-- Title: proc~~execute~6~~CallsGraph Pages: 1 -->
-<svg id="procexecute6CallsGraph" width="641pt" height="248pt"
- viewBox="0.00 0.00 641.00 248.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<g id="proc~~execute~6~~CallsGraph" class="graph" transform="scale(0.873476 0.873476) rotate(0) translate(4 280.27)">
+<svg id="procexecute6CallsGraph" width="295pt" height="158pt"
+ viewBox="0.00 0.00 295.00 158.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~execute~6~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 154.27)">
 <title>proc~~execute~6~~CallsGraph</title>
-<polygon fill="white" stroke="none" points="-4,4 -4,-280.27 729.85,-280.27 729.85,4 -4,4"/>
+<polygon fill="white" stroke="none" points="-4,4 -4,-154.27 291.04,-154.27 291.04,4 -4,4"/>
 <!-- proc~execute~6 -->
 <g id="proc~~execute~6~~CallsGraph_node1" class="node">
 <title>proc~execute~6</title>
-<polygon fill="none" stroke="black" points="155.52,-150.27 0,-150.27 0,-126 155.52,-126 155.52,-150.27"/>
-<text xml:space="preserve" text-anchor="middle" x="77.76" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50">backend_cufftmp%execute</text>
+<polygon fill="none" stroke="black" points="139.02,-87.27 0,-87.27 0,-63 139.02,-63 139.02,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="69.51" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50">cufft_executor%execute</text>
 </g>
 <!-- fname -->
 <g id="proc~~execute~6~~CallsGraph_node2" class="node">
 <title>fname</title>
-<polygon fill="#777777" stroke="#777777" points="295.53,-276.27 241.53,-276.27 241.53,-252 295.53,-252 295.53,-276.27"/>
-<text xml:space="preserve" text-anchor="middle" x="268.53" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fname</text>
+<polygon fill="#777777" stroke="#777777" points="258.03,-150.27 204.03,-150.27 204.03,-126 258.03,-126 258.03,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="231.03" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fname</text>
 </g>
 <!-- proc~execute~6&#45;&gt;fname -->
 <g id="proc~~execute~6~~CallsGraph_edge1" class="edge">
 <title>proc~execute~6&#45;&gt;fname</title>
-<path fill="none" stroke="#ff0000" d="M88.53,-150.53C106.53,-172.51 147.16,-218.34 191.52,-243.13 203.44,-249.8 217.62,-254.46 230.48,-257.66"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="229.35,-261 239.88,-259.79 230.89,-254.17 229.35,-261"/>
+<path fill="none" stroke="#ff0000" d="M101.09,-87.59C121.9,-96.02 150.08,-107.36 175.02,-117.14 180.85,-119.42 187.04,-121.81 193.08,-124.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="191.69,-127.35 202.28,-127.65 194.19,-120.81 191.69,-127.35"/>
 </g>
-<!-- interface~cudastreamsynchronize -->
+<!-- interface~cufftxtexec -->
 <g id="proc~~execute~6~~CallsGraph_node3" class="node">
-<title>interface~cudastreamsynchronize</title>
-<g id="a_proc~~execute~6~~CallsGraph_node3"><a xlink:href="../interface/cudastreamsynchronize.html" xlink:title="cudaStreamSynchronize">
-<polygon fill="#a7506f" stroke="#a7506f" points="338.79,-234.27 198.27,-234.27 198.27,-210 338.79,-210 338.79,-234.27"/>
-<text xml:space="preserve" text-anchor="middle" x="268.53" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cudaStreamSynchronize</text>
+<title>interface~cufftxtexec</title>
+<g id="a_proc~~execute~6~~CallsGraph_node3"><a xlink:href="../interface/cufftxtexec.html" xlink:title="cufftXtExec">
+<polygon fill="#a7506f" stroke="#a7506f" points="267.17,-108.27 194.9,-108.27 194.9,-84 267.17,-84 267.17,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="231.03" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cufftXtExec</text>
 </a>
 </g>
 </g>
-<!-- proc~execute~6&#45;&gt;interface~cudastreamsynchronize -->
+<!-- proc~execute~6&#45;&gt;interface~cufftxtexec -->
 <g id="proc~~execute~6~~CallsGraph_edge2" class="edge">
-<title>proc~execute~6&#45;&gt;interface~cudastreamsynchronize</title>
-<path fill="none" stroke="#ff0000" d="M97.61,-150.53C119.45,-164.44 156.88,-186.91 191.52,-201.13 195.79,-202.89 200.26,-204.55 204.8,-206.1"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="203.42,-209.33 214.01,-209.08 205.57,-202.67 203.42,-209.33"/>
-</g>
-<!-- interface~cufftmpexecreshapeasync -->
-<g id="proc~~execute~6~~CallsGraph_node4" class="node">
-<title>interface~cufftmpexecreshapeasync</title>
-<g id="a_proc~~execute~6~~CallsGraph_node4"><a xlink:href="../interface/cufftmpexecreshapeasync.html" xlink:title="cufftMpExecReshapeAsync">
-<polygon fill="#a7506f" stroke="#a7506f" points="345.54,-192.27 191.52,-192.27 191.52,-168 345.54,-168 345.54,-192.27"/>
-<text xml:space="preserve" text-anchor="middle" x="268.53" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cufftMpExecReshapeAsync</text>
-</a>
-</g>
-</g>
-<!-- proc~execute~6&#45;&gt;interface~cufftmpexecreshapeasync -->
-<g id="proc~~execute~6~~CallsGraph_edge3" class="edge">
-<title>proc~execute~6&#45;&gt;interface~cufftmpexecreshapeasync</title>
-<path fill="none" stroke="#ff0000" d="M135.4,-150.74C155.65,-155.24 178.68,-160.37 199.77,-165.06"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="198.93,-168.46 209.46,-167.21 200.45,-161.63 198.93,-168.46"/>
+<title>proc~execute~6&#45;&gt;interface~cufftxtexec</title>
+<path fill="none" stroke="#ff0000" d="M139.09,-84.16C154,-86.13 169.44,-88.16 183.27,-89.98"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="182.59,-93.42 192.97,-91.26 183.51,-86.48 182.59,-93.42"/>
 </g>
 <!-- mpi_abort -->
-<g id="proc~~execute~6~~CallsGraph_node5" class="node">
+<g id="proc~~execute~6~~CallsGraph_node4" class="node">
 <title>mpi_abort</title>
-<polygon fill="#777777" stroke="#777777" points="301.29,-150.27 235.77,-150.27 235.77,-126 301.29,-126 301.29,-150.27"/>
-<text xml:space="preserve" text-anchor="middle" x="268.53" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_abort</text>
+<polygon fill="#777777" stroke="#777777" points="263.79,-66.27 198.27,-66.27 198.27,-42 263.79,-42 263.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="231.03" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_abort</text>
 </g>
 <!-- proc~execute~6&#45;&gt;mpi_abort -->
-<g id="proc~~execute~6~~CallsGraph_edge4" class="edge">
+<g id="proc~~execute~6~~CallsGraph_edge3" class="edge">
 <title>proc~execute~6&#45;&gt;mpi_abort</title>
-<path fill="none" stroke="#ff0000" d="M155.81,-138.13C179.16,-138.13 203.98,-138.13 224.28,-138.13"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="224.15,-141.64 234.15,-138.14 224.15,-134.64 224.15,-141.64"/>
-</g>
-<!-- mpi_barrier -->
-<g id="proc~~execute~6~~CallsGraph_node6" class="node">
-<title>mpi_barrier</title>
-<polygon fill="#777777" stroke="#777777" points="305.41,-108.27 231.64,-108.27 231.64,-84 305.41,-84 305.41,-108.27"/>
-<text xml:space="preserve" text-anchor="middle" x="268.53" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_barrier</text>
-</g>
-<!-- proc~execute~6&#45;&gt;mpi_barrier -->
-<g id="proc~~execute~6~~CallsGraph_edge5" class="edge">
-<title>proc~execute~6&#45;&gt;mpi_barrier</title>
-<path fill="none" stroke="#ff0000" d="M135.4,-125.53C162.45,-119.51 194.46,-112.39 220.2,-106.67"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="220.7,-110.14 229.7,-104.55 219.18,-103.31 220.7,-110.14"/>
-</g>
-<!-- proc~cudageterrorstring -->
-<g id="proc~~execute~6~~CallsGraph_node7" class="node">
-<title>proc~cudageterrorstring</title>
-<g id="a_proc~~execute~6~~CallsGraph_node7"><a xlink:href="../proc/cudageterrorstring.html" xlink:title="cudaGetErrorString">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="325.66,-66.27 211.39,-66.27 211.39,-42 325.66,-42 325.66,-66.27"/>
-<text xml:space="preserve" text-anchor="middle" x="268.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cudaGetErrorString</text>
-</a>
-</g>
-</g>
-<!-- proc~execute~6&#45;&gt;proc~cudageterrorstring -->
-<g id="proc~~execute~6~~CallsGraph_edge6" class="edge">
-<title>proc~execute~6&#45;&gt;proc~cudageterrorstring</title>
-<path fill="none" stroke="#ff0000" d="M97.61,-125.74C119.45,-111.83 156.88,-89.36 191.52,-75.13 195.79,-73.38 200.26,-71.72 204.8,-70.17"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="205.57,-73.6 214.01,-67.19 203.42,-66.94 205.57,-73.6"/>
+<path fill="none" stroke="#ff0000" d="M139.09,-66.11C155.21,-63.98 171.96,-61.78 186.62,-59.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="186.92,-63.34 196.38,-58.56 186.01,-56.4 186.92,-63.34"/>
 </g>
 <!-- proc~cufftgeterrorstring -->
-<g id="proc~~execute~6~~CallsGraph_node8" class="node">
+<g id="proc~~execute~6~~CallsGraph_node5" class="node">
 <title>proc~cufftgeterrorstring</title>
-<g id="a_proc~~execute~6~~CallsGraph_node8"><a xlink:href="../proc/cufftgeterrorstring.html" xlink:title="cufftGetErrorString">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="324.54,-24.27 212.52,-24.27 212.52,0 324.54,0 324.54,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="268.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cufftGetErrorString</text>
+<g id="a_proc~~execute~6~~CallsGraph_node5"><a xlink:href="../proc/cufftgeterrorstring.html" xlink:title="cufftGetErrorString">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="287.04,-24.27 175.02,-24.27 175.02,0 287.04,0 287.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="231.03" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cufftGetErrorString</text>
 </a>
 </g>
 </g>
 <!-- proc~execute~6&#45;&gt;proc~cufftgeterrorstring -->
-<g id="proc~~execute~6~~CallsGraph_edge7" class="edge">
+<g id="proc~~execute~6~~CallsGraph_edge4" class="edge">
 <title>proc~execute~6&#45;&gt;proc~cufftgeterrorstring</title>
-<path fill="none" stroke="#ff0000" d="M88.53,-125.74C106.53,-103.76 147.16,-57.93 191.52,-33.13 194.75,-31.33 198.14,-29.67 201.62,-28.15"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="202.84,-31.44 210.88,-24.54 200.3,-24.92 202.84,-31.44"/>
-</g>
-<!-- interface~cudageterrorstring_c -->
-<g id="proc~~execute~6~~CallsGraph_node9" class="node">
-<title>interface~cudageterrorstring_c</title>
-<g id="a_proc~~execute~6~~CallsGraph_node9"><a xlink:href="../interface/cudageterrorstring_c.html" xlink:title="cudaGetErrorString_c">
-<polygon fill="#a7506f" stroke="#a7506f" points="507.06,-87.27 381.54,-87.27 381.54,-63 507.06,-63 507.06,-87.27"/>
-<text xml:space="preserve" text-anchor="middle" x="444.3" y="-71.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cudaGetErrorString_c</text>
-</a>
-</g>
-</g>
-<!-- proc~cudageterrorstring&#45;&gt;interface~cudageterrorstring_c -->
-<g id="proc~~execute~6~~CallsGraph_edge8" class="edge">
-<title>proc~cudageterrorstring&#45;&gt;interface~cudageterrorstring_c</title>
-<path fill="none" stroke="#4800ff" d="M325.95,-60.95C340,-62.65 355.28,-64.5 370.02,-66.28"/>
-<polygon fill="#4800ff" stroke="#4800ff" points="369.31,-69.72 379.65,-67.44 370.15,-62.77 369.31,-69.72"/>
-</g>
-<!-- proc~string_c2f -->
-<g id="proc~~execute~6~~CallsGraph_node10" class="node">
-<title>proc~string_c2f</title>
-<g id="a_proc~~execute~6~~CallsGraph_node10"><a xlink:href="../proc/string_c2f.html" xlink:title="string_c2f">
-<polygon fill="#d9534f" stroke="#d9534f" points="475.93,-45.27 412.66,-45.27 412.66,-21 475.93,-21 475.93,-45.27"/>
-<text xml:space="preserve" text-anchor="middle" x="444.3" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">string_c2f</text>
-</a>
-</g>
-</g>
-<!-- proc~cudageterrorstring&#45;&gt;proc~string_c2f -->
-<g id="proc~~execute~6~~CallsGraph_edge9" class="edge">
-<title>proc~cudageterrorstring&#45;&gt;proc~string_c2f</title>
-<path fill="none" stroke="#4800ff" d="M325.95,-47.32C350.42,-44.36 378.59,-40.96 401.19,-38.22"/>
-<polygon fill="#4800ff" stroke="#4800ff" points="401.44,-41.72 410.95,-37.04 400.6,-34.77 401.44,-41.72"/>
-</g>
-<!-- interface~is_null_ptr -->
-<g id="proc~~execute~6~~CallsGraph_node11" class="node">
-<title>interface~is_null_ptr</title>
-<g id="a_proc~~execute~6~~CallsGraph_node11"><a xlink:href="../interface/is_null_ptr.html" xlink:title="is_null_ptr">
-<polygon fill="#a7506f" stroke="#a7506f" points="607.83,-45.27 543.06,-45.27 543.06,-21 607.83,-21 607.83,-45.27"/>
-<text xml:space="preserve" text-anchor="middle" x="575.44" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_null_ptr</text>
-</a>
-</g>
-</g>
-<!-- proc~string_c2f&#45;&gt;interface~is_null_ptr -->
-<g id="proc~~execute~6~~CallsGraph_edge10" class="edge">
-<title>proc~string_c2f&#45;&gt;interface~is_null_ptr</title>
-<path fill="none" stroke="#00ffff" d="M476.23,-33.13C492.76,-33.13 513.37,-33.13 531.43,-33.13"/>
-<polygon fill="#00ffff" stroke="#00ffff" points="531.35,-36.64 541.35,-33.14 531.35,-29.64 531.35,-36.64"/>
-</g>
-<!-- interface~is_null_ptr&#45;&gt;interface~is_null_ptr -->
-<g id="proc~~execute~6~~CallsGraph_edge11" class="edge">
-<title>interface~is_null_ptr&#45;&gt;interface~is_null_ptr</title>
-<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M557.14,-45.52C551.18,-54.41 557.28,-63.27 575.44,-63.27 585.38,-63.27 591.7,-60.62 594.42,-56.76"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="597.93,-56.8 593.84,-47.03 590.94,-57.22 597.93,-56.8"/>
-</g>
-<!-- proc~is_null_funptr -->
-<g id="proc~~execute~6~~CallsGraph_node12" class="node">
-<title>proc~is_null_funptr</title>
-<g id="a_proc~~execute~6~~CallsGraph_node12"><a xlink:href="../proc/is_null_funptr.html" xlink:title="is_null_funptr">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="725.85,-45.27 643.83,-45.27 643.83,-21 725.85,-21 725.85,-45.27"/>
-<text xml:space="preserve" text-anchor="middle" x="684.84" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_null_funptr</text>
-</a>
-</g>
-</g>
-<!-- interface~is_null_ptr&#45;&gt;proc~is_null_funptr -->
-<g id="proc~~execute~6~~CallsGraph_edge12" class="edge">
-<title>interface~is_null_ptr&#45;&gt;proc~is_null_funptr</title>
-<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M608.09,-33.13C615.66,-33.13 623.93,-33.13 632.15,-33.13"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="632.13,-36.64 642.13,-33.14 632.13,-29.64 632.13,-36.64"/>
+<path fill="none" stroke="#ff0000" d="M101.09,-62.68C121.9,-54.25 150.08,-42.91 175.02,-33.13 178.65,-31.71 182.42,-30.25 186.21,-28.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="187.34,-32.1 195.42,-25.24 184.83,-25.57 187.34,-32.1"/>
 </g>
 </g>
 </svg>
-</div>                <script>
-                  var panprocexecute6CallsGraph = svgPanZoom('#procexecute6CallsGraph',
-                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
-                  );
-                </script>          <div>
+</div>          <div>
             <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
           </div>
           <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">

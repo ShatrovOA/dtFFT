@@ -22,6 +22,9 @@ module dtfft_reshape_plan
 !! This module describes [[reshape_plan]] class
 use, intrinsic :: iso_fortran_env
 use dtfft_abstract_backend,               only: backend_helper
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+use dtfft_pinned_memory,                  only: pinned_pool_scope
+#endif
 use dtfft_abstract_compressor,            only: DTFFT_COMPRESSION_MODE_FIXED_RATE, operator(==)
 use dtfft_compressor,                     only: dtfft_compression_config_t
 use dtfft_abstract_reshape_handle,        only: abstract_reshape_handle, reshape_container, create_args
@@ -170,6 +173,9 @@ contains
         real(real64) :: ts, te
         type(dtfft_backend_t) :: backends(SIDX:EIDX)
         type(dtfft_backend_t) :: backend_to_use   !! Backend `init` is initialized with
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+        type(pinned_pool_scope) :: staging_scope
+#endif
 
         error_code = DTFFT_SUCCESS
 
@@ -265,6 +271,9 @@ contains
         if ( self%is_loaded ) then
             WRITE_INFO("Loaded reshape plan from file, autotune skipped")
         else if ( effort == DTFFT_EXHAUSTIVE ) then
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+            if ( platform == DTFFT_PLATFORM_CUDA ) call staging_scope%open()
+#endif
             ts = MPI_Wtime()
 
             PHASE_BEGIN("Autotune reshape plan", COLOR_AUTOTUNE)
@@ -284,6 +293,9 @@ contains
         call create_reshape_plans(self%plans, self%backend, platform, self%helper, effort, .false., &
             base_init_dtype, base_init_storage, base_dtype, base_storage, bricks, pencils, self%compression_config, is_hybrid, backends)
 
+#if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
+        call staging_scope%close(self%helper%staging)
+#endif
         te = MPI_Wtime()
         WRITE_INFO("Time spent on creating final reshape plans: "//to_str(te - ts)//" [s]")
 
