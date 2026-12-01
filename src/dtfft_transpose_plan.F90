@@ -905,7 +905,9 @@ contains
                 endblock
             else
 
-                if ( .not.(current_backend_id == DTFFT_BACKEND_MPI_DATATYPE .or. platform == DTFFT_PLATFORM_CUDA) .and. effort == DTFFT_EXHAUSTIVE ) then
+                ! Hybrid ranks must benchmark the same backend in the same collective calls.
+                if ( .not.is_hybrid .and. .not.(current_backend_id == DTFFT_BACKEND_MPI_DATATYPE .or. &
+                        platform == DTFFT_PLATFORM_CUDA) .and. effort == DTFFT_EXHAUSTIVE ) then
                     do j = CONF_DTFFT_TRANSPOSE_MODE_PACK, CONF_DTFFT_TRANSPOSE_MODE_UNPACK
                         create_kwargs%transpose_mode = dtfft_transpose_mode_t(j)
                         execution_time = execute_many(cart_comm, create_kwargs, pencils, is_hybrid, helper, is_z_slab, is_y_slab, effort, stream, fmodes, bmodes)
