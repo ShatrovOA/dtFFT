@@ -627,13 +627,16 @@ install(DIRECTORY ${DTFFT_MODULE_DIR}
 #------------------------------------------------------------------------------#
 # 14. Subdirectories
 #------------------------------------------------------------------------------#
-if(DTFFT_RUNNING_CICD)
-  set(DTFFT_TEST_MAX_PROCS 8)
-  if(DTFFT_MPI_VENDOR STREQUAL "openmpi")
-    set(DTFFT_TEST_MPIEXEC_FLAGS "--oversubscribe")
+if(NOT DEFINED DTFFT_TEST_MAX_PROCS)
+  if(DTFFT_RUNNING_CICD)
+    set(DTFFT_TEST_MAX_PROCS 8)
+  else()
+    set(DTFFT_TEST_MAX_PROCS ${MPIEXEC_MAX_NUMPROCS})
   endif()
-else()
-  set(DTFFT_TEST_MAX_PROCS ${MPIEXEC_MAX_NUMPROCS})
+endif()
+
+if(DTFFT_RUNNING_CICD AND DTFFT_MPI_VENDOR STREQUAL "openmpi")
+  set(DTFFT_TEST_MPIEXEC_FLAGS "--oversubscribe")
 endif()
 
 function(dtfft_add_executable target source)
@@ -772,6 +775,7 @@ if(DTFFT_WITH_CUDA)
   if(DTFFT_WITH_MOCK_ENABLED)
     dtfft_summary_line("Mock CUDA"      "ON")
   endif()
+  dtfft_summary_line("Device aware MPI" "${DTFFT_WITH_DEVICE_AWARE_MPI}")
   dtfft_summary_line("NCCL enabled"     "${DTFFT_WITH_NCCL}")
   if(WITH_HPC_SDK)
     dtfft_summary_line("NVSHMEM enabled" "${DTFFT_WITH_NVSHMEM}")

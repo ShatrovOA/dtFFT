@@ -19,7 +19,7 @@ jobs:
       # DTFFT_ENABLE_FOURIER_RESHAPE: "1"
       DTFFT_ENABLE_KERNEL_AUTOTUNE: "1"
       DTFFT_ENABLE_MPI: "1"
-      DTFFT_RESHAPE_BACKEND: "MPI_DT"
+      DTFFT_RESHAPE_BACKEND: "MPI_DATATYPE"
       DTFFT_TRANSPOSE_MODE: "pack"
       DTFFT_ACCESS_MODE: "pack"
       LD_LIBRARY_PATH: "/home/runner/work/dtFFT/dtFFT/build:$LD_LIBRARY_PATH"
@@ -45,10 +45,11 @@ jobs:
             -DDTFFT_BUILD_C_CXX_API=on \
             -DDTFFT_WITH_CUDA=on \
             -DDTFFT_WITH_MOCK_ENABLED=on \
+            -DDTFFT_WITH_DEVICE_AWARE_MPI=OFF \
             -DDTFFT_WITH_ZFP=on
           cmake --build build
       - name: Coverage
-        run: ctest --test-dir build --output-on-failure # cmake --build build --target coverage
+        run: cmake --build build --target coverage
       - name: Install
         run: sudo cmake --install build
       - name: Test install
@@ -56,12 +57,12 @@ jobs:
         run: |
           cmake -B build -S . -Ddtfft_DIR=/usr/local/lib/cmake/dtfft/
           cmake --build build
-      # - name: Upload coverage to Codecov
-      #   uses: codecov/codecov-action@v4
-      #   with:
-      #     file: ./build/coverage.info
-      #     verbose: true
-      #     token: ${{ secrets.CODECOV_TOKEN }}
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./build/coverage.info
+          verbose: true
+          token: ${{ secrets.CODECOV_TOKEN }}
 
 
   mpich:
@@ -112,6 +113,7 @@ jobs:
       CXX: "g++-10"
       FC: "gfortran-10"
       DTFFT_ENABLE_LOG: "0"
+      OMP_NUM_THREADS: "4"
     steps:
       - name: Get Requirements
         run: |
@@ -129,6 +131,7 @@ jobs:
             -DDTFFT_BUILD_SHARED=on \
             -DDTFFT_MPI_VENDOR=openmpi \
             -DDTFFT_WITH_OPENMP=on \
+            -DDTFFT_TEST_MAX_PROCS=4 \
             -DDTFFT_BUILD_C_CXX_API=on
           cmake --build build
       - name: Test
