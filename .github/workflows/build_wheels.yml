@@ -49,14 +49,14 @@ jobs:
           - {package_name: dtfft,         platform: linux-x86_64,  os: ubuntu-24.04,     extra_features: "",           cupy_package: "",             cibw_archs: x86_64,  cibw_image: "quay.io/pypa/manylinux_2_28_x86_64"}
           - {package_name: dtfft-fftw,    platform: linux-x86_64,  os: ubuntu-24.04,     extra_features: "fftw",       cupy_package: "",             cibw_archs: x86_64,  cibw_image: "quay.io/pypa/manylinux_2_28_x86_64"}
           # - {package_name: dtfft-cuda11x, platform: linux-x86_64,  os: ubuntu-22.04,     extra_features: "cuda,cufft", cupy_package: "cupy-cuda11x", cibw_archs: x86_64,  cibw_image: "sameli/manylinux2014_x86_64_cuda_11.8"}
-          - {package_name: dtfft-cuda12x, platform: linux-x86_64,  os: ubuntu-24.04,     extra_features: "cuda,cufft", cupy_package: "cupy-cuda12x", cibw_archs: x86_64,  cibw_image: "sameli/manylinux_2_34_x86_64_cuda_12.9"}
-          # - {package_name: dtfft-cuda13x, platform: linux-x86_64,  os: ubuntu-24.04,     extra_features: "cuda,cufft", cupy_package: "cupy-cuda13x", cibw_archs: x86_64,  cibw_image: "sameli/manylinux_2_28_x86_64_cuda_13.2"}
+          - {package_name: dtfft-cuda12x, platform: linux-x86_64,  os: ubuntu-24.04,     extra_features: "fftw,cuda,cufft", cupy_package: "cupy-cuda12x", cibw_archs: x86_64,  cibw_image: "sameli/manylinux_2_34_x86_64_cuda_12.9"}
+          - {package_name: dtfft-cuda13x, platform: linux-x86_64,  os: ubuntu-24.04,     extra_features: "fftw,cuda,cufft", cupy_package: "cupy-cuda13x", cibw_archs: x86_64,  cibw_image: "sameli/manylinux_2_34_x86_64_cuda_13.0"}
           # ── Linux aarch64 ────────────────────────────────────────────────
           - {package_name: dtfft,         platform: linux-aarch64, os: ubuntu-24.04-arm, extra_features: "",           cupy_package: "",             cibw_archs: aarch64, cibw_image: "quay.io/pypa/manylinux_2_28_aarch64"}
           - {package_name: dtfft-fftw,    platform: linux-aarch64, os: ubuntu-24.04-arm, extra_features: "fftw",       cupy_package: "",             cibw_archs: aarch64, cibw_image: "quay.io/pypa/manylinux_2_28_aarch64"}
           # - {package_name: dtfft-cuda11x, platform: linux-aarch64, os: ubuntu-22.04-arm, extra_features: "cuda,cufft", cupy_package: "cupy-cuda11x", cibw_archs: aarch64, cibw_image: "sameli/manylinux2014_aarch64_cuda_11.8"}
-          - {package_name: dtfft-cuda12x, platform: linux-aarch64, os: ubuntu-24.04-arm, extra_features: "cuda,cufft", cupy_package: "cupy-cuda12x", cibw_archs: aarch64, cibw_image: "sameli/manylinux_2_34_aarch64_cuda_12.9"}
-          # - {package_name: dtfft-cuda13x, platform: linux-aarch64, os: ubuntu-24.04-arm, extra_features: "cuda,cufft", cupy_package: "cupy-cuda13x", cibw_archs: aarch64, cibw_image: "sameli/manylinux_2_28_aarch64_cuda_13.2"}
+          - {package_name: dtfft-cuda12x, platform: linux-aarch64, os: ubuntu-24.04-arm, extra_features: "fftw,cuda,cufft", cupy_package: "cupy-cuda12x", cibw_archs: aarch64, cibw_image: "sameli/manylinux_2_34_aarch64_cuda_12.9"}
+          # - {package_name: dtfft-cuda13x, platform: linux-aarch64, os: ubuntu-24.04-arm, extra_features: "cuda,cufft", cupy_package: "cupy-cuda13x", cibw_archs: aarch64, cibw_image: "sameli/manylinux_2_34_aarch64_cuda_13.0"}
 
     steps:
       - name: Checkout
@@ -112,7 +112,7 @@ jobs:
             CUPY_PACKAGE=${{ matrix.config.cupy_package }}
             PATH=/usr/lib64/${{ matrix.mpi }}/bin:/usr/local/cuda/bin:$PATH
             LD_LIBRARY_PATH=/usr/lib64/${{ matrix.mpi }}/lib:/usr/local/cuda/lib64:$LD_LIBRARY_PATH
-            CMAKE_ARGS="-DDTFFT_USE_MPI=ON"
+            CMAKE_ARGS="-DDTFFT_USE_MPI=ON -DDTFFT_BUILD_EXAMPLES=OFF"
             CC=gcc
             CXX=g++
             FC=gfortran
@@ -125,7 +125,7 @@ jobs:
             CUPY_PACKAGE=${{ matrix.config.cupy_package }}
             GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }}
             PATH=/opt/homebrew/bin:$PATH
-            CMAKE_ARGS="-DDTFFT_USE_MPI=ON"
+            CMAKE_ARGS="-DDTFFT_USE_MPI=ON -DDTFFT_BUILD_EXAMPLES=OFF"
             FC=${{ env.GFORTRAN_PATH }}
             CC=${{ env.GCC_PATH }}
             CXX=${{ env.GXX_PATH }}
