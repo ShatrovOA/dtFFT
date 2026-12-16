@@ -1,6 +1,28 @@
 include(CheckSourceCompiles)
 include(CheckFortranSourceCompiles)
 
+# Recent MPICH headers expose the C/Fortran conversions only with -mpi-fortran.
+# Check the declarations separately from linking, which uses the Fortran driver.
+function(check_mpi_fortran_interop)
+  set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+  set(CMAKE_REQUIRED_LIBRARIES MPI::MPI_C)
+  set(source [[
+    #include <mpi.h>
+    MPI_Comm round_trip(MPI_Comm comm) {
+      MPI_Fint fcomm = MPI_Comm_c2f(comm);
+      return MPI_Comm_f2c(fcomm);
+    }
+  ]])
+  check_source_compiles(C "${source}" HAVE_MPI_FORTRAN_INTEROP)
+  if(NOT HAVE_MPI_FORTRAN_INTEROP)
+    set(CMAKE_REQUIRED_DEFINITIONS -DMPI_FORTRAN)
+    check_source_compiles(C "${source}" HAVE_MPI_FORTRAN_INTEROP_WITH_DEFINE)
+    if(NOT HAVE_MPI_FORTRAN_INTEROP_WITH_DEFINE)
+      message(FATAL_ERROR "MPI C headers do not provide MPI_Fint, MPI_Comm_c2f and MPI_Comm_f2c even with -DMPI_FORTRAN")
+    endif()
+  endif()
+endfunction()
+
 # Function to check support for MPI persistent collectives
 function(check_persistent_collectives MPI_INCLUDES MPI_LIBS MPI_MOD)
   # Set required includes and libraries for MPI

@@ -15,6 +15,8 @@ Exceptions
 Enumerations and Constants
 ==========================
 
+Pass enum members such as ``dtfft.Backend.MPI_DATATYPE`` to the Python API.
+
 .. autoclass:: Version
    :members:
    :undoc-members:
@@ -27,6 +29,8 @@ Enumerations and Constants
 
 .. autoenum:: Layout
 
+.. autoenum:: Format
+
 .. autoenum:: Precision
 
 .. autoenum:: Effort
@@ -34,6 +38,8 @@ Enumerations and Constants
 .. autoenum:: Executor
 
 .. autoenum:: R2RKind
+
+.. autoenum:: Transform
 
 .. autoenum:: TransposeMode
 
@@ -106,3 +112,7 @@ Plan Classes
    :undoc-members:
    :show-inheritance:
 
+.. autoclass:: PlanMixed
+   :members:
+   :undoc-members:
+   :show-inheritance:

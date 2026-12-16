@@ -23,16 +23,16 @@ module dtfft_reshape_handle_generic
 !! It executes transpose kernels, memory transfers between GPUs/Hosts, and data unpacking if required
 use, intrinsic :: iso_c_binding
 use, intrinsic :: iso_fortran_env
-use dtfft_abstract_backend,               only: abstract_backend, backend_helper
+use dtfft_abstract_backend, only: abstract_backend, backend_helper
 use dtfft_abstract_kernel
-use dtfft_abstract_reshape_handle,        only: abstract_reshape_handle, create_args, execute_args
+use dtfft_abstract_reshape_handle, only: abstract_reshape_handle, create_args, execute_args
 #ifdef DTFFT_WITH_NVSHMEM
-use dtfft_backend_cufftmp_m,              only: backend_cufftmp
+use dtfft_backend_cufftmp_m, only: backend_cufftmp
 #endif
 #ifdef DTFFT_WITH_NCCL
-use dtfft_backend_nccl_m,                 only: backend_nccl
+use dtfft_backend_nccl_m, only: backend_nccl
 #endif
-use dtfft_backend_mpi,                    only: backend_mpi
+use dtfft_backend_mpi, only: backend_mpi
 #ifdef DTFFT_WITH_COMPRESSION
 use dtfft_abstract_compressor
 use dtfft_compressor
@@ -40,12 +40,12 @@ use dtfft_compressor
 use dtfft_config
 use dtfft_errors
 #ifdef DTFFT_WITH_CUDA
-use dtfft_kernel_device,                  only: kernel_device
+use dtfft_kernel_device, only: kernel_device
 #endif
-use dtfft_kernel_host,                    only: kernel_host, host_kernel_t
-use dtfft_pencil,                         only: pencil
+use dtfft_kernel_host, only: kernel_host, host_kernel_t
+use dtfft_pencil
 use dtfft_parameters
-use dtfft_serializer,                     only: serializer
+use dtfft_serializer, only: serializer
 use dtfft_utils
 #include "_dtfft_mpi.h"
 #include "_dtfft_private.h"
@@ -54,63 +54,63 @@ private
 public :: reshape_handle_generic
 
     type :: data_handle
-    !! Helper class used to obtain displacements and
-    !! counts needed to send to other processes
-        integer(int32),        allocatable  :: ls(:,:)                  !! Starts of my data that I should send or recv
-                                                                        !! while communicating with other processes
-        integer(int32),        allocatable  :: ln(:,:)                  !! Counts of my data that I should send or recv
-                                                                        !! while communicating with other processes
-        integer(int32),        allocatable  :: sizes(:,:)               !! Counts of every rank in a comm
-        integer(int32),        allocatable  :: starts(:,:)              !! Starts of every rank in a comm
-        integer(int32),        allocatable  :: displs(:)                !! Local buffer displacement
-        integer(int32),        allocatable  :: counts(:)                !! Number of elements to send or recv
+        !! Helper class used to obtain displacements and
+        !! counts needed to send to other processes
+        integer(int32), allocatable :: ls(:, :)                  !! Starts of my data that I should send or recv
+        !! while communicating with other processes
+        integer(int32), allocatable :: ln(:, :)                  !! Counts of my data that I should send or recv
+        !! while communicating with other processes
+        integer(int32), allocatable :: sizes(:, :)               !! Counts of every rank in a comm
+        integer(int32), allocatable :: starts(:, :)              !! Starts of every rank in a comm
+        integer(int32), allocatable :: displs(:)                !! Local buffer displacement
+        integer(int32), allocatable :: counts(:)                !! Number of elements to send or recv
     contains
-        procedure,  pass(self)  :: create => create_data_handle         !! Creates handle
-        procedure,  pass(self)  :: destroy => destroy_data_handle       !! Destroys handle
+        procedure, pass(self) :: create => create_data_handle         !! Creates handle
+        procedure, pass(self) :: destroy => destroy_data_handle       !! Destroys handle
     end type data_handle
 
     type, extends(abstract_reshape_handle) :: reshape_handle_generic
-    !! Generic Transpose Handle
-    !! Executes transposition in 3 steps:
-    !!
-    !! For ``DTFFT_TRANSPOSE_MODE_PACK``:
-    !! - Single transpose kernel execution
-    !! - Data exchange between processes
-    !! - `P` unpack kernels execution
-    !!
-    !! For ``DTFFT_TRANSPOSE_MODE_UNPACK``
-    !! - `P` pack kernels execution
-    !! - Data exchange between processes
-    !! - `P` transpose-unpack kernels execution
-    !!
-    !! For fused backends:
-    !! -  For `i` in `P`:
-    !!    * find process according to schedule = `k`
-    !!    * pack with optional transpose to rank `k`. Compress data (optional)
-    !!    * send to rank `k`
-    !!
-    !! -  Do while true:
-    !!    * Check if data arrived from anybody
-    !!    * For i in `P_1`:
-    !!        Decompress data (optional), then unpack with optional transpose
-    !!    * If done for `P` ranks exit
-    private
+        !! Generic Transpose Handle
+        !! Executes transposition in 3 steps:
+        !!
+        !! For ``DTFFT_TRANSPOSE_MODE_PACK``:
+        !! - Single transpose kernel execution
+        !! - Data exchange between processes
+        !! - `P` unpack kernels execution
+        !!
+        !! For ``DTFFT_TRANSPOSE_MODE_UNPACK``
+        !! - `P` pack kernels execution
+        !! - Data exchange between processes
+        !! - `P` transpose-unpack kernels execution
+        !!
+        !! For fused backends:
+        !! -  For `i` in `P`:
+        !!    * find process according to schedule = `k`
+        !!    * pack with optional transpose to rank `k`. Compress data (optional)
+        !!    * send to rank `k`
+        !!
+        !! -  Do while true:
+        !!    * Check if data arrived from anybody
+        !!    * For i in `P_1`:
+        !!        Decompress data (optional), then unpack with optional transpose
+        !!    * If done for `P` ranks exit
+        private
         ! logical                                   :: is_created = .false.
-        logical                                   :: has_exchange = .false.   !! If current handle has exchanges
-        logical                                   :: is_pipelined = .false.   !! If underlying exchanges are pipelined
-        logical                                   :: is_fused = .false.       !! If underlying exchanges are fused
-        logical                                   :: is_async_supported = .false. !! If underlying backend support async execution(execute/execute_end)
-        logical                                   :: is_pack_free = .false.   !! Are we using pack free reshape or not
-        logical                                   :: is_unpack_free = .false. !! Are we using unpack free reshape or not
-        integer(int64)                            :: aux_bytes = 0            !! Number of workspace bytes required
-        class(abstract_kernel),     allocatable   :: pack_kernel              !! Kernel for data transposition
-        class(abstract_kernel),     allocatable   :: unpack_kernel            !! Kernel for unpacking data
-        class(abstract_backend),    allocatable   :: comm_handle              !! Communication handle
-        type(dtfft_backend_t)                     :: loaded_backend           !! Backend used for communication
-        type(kernel_options)                      :: pack_kernel_options       !! Options for pack kernel
-        type(kernel_options)                      :: unpack_kernel_options     !! Options for unpack kernel
+        logical                              :: has_exchange = .false.   !! If current handle has exchanges
+        logical                              :: is_pipelined = .false.   !! If underlying exchanges are pipelined
+        logical                              :: is_fused = .false.       !! If underlying exchanges are fused
+        logical                              :: is_async_supported = .false. !! If underlying backend support async execution(execute/execute_end)
+        logical                              :: is_pack_free = .false.   !! Are we using pack free reshape or not
+        logical                              :: is_unpack_free = .false. !! Are we using unpack free reshape or not
+        integer(int64)                       :: aux_bytes = 0            !! Number of workspace bytes required
+        class(abstract_kernel), allocatable  :: pack_kernel              !! Kernel for data transposition
+        class(abstract_kernel), allocatable  :: unpack_kernel            !! Kernel for unpacking data
+        class(abstract_backend), allocatable :: comm_handle              !! Communication handle
+        type(dtfft_backend_t)                :: loaded_backend           !! Backend used for communication
+        type(kernel_options)                 :: pack_kernel_options       !! Options for pack kernel
+        type(kernel_options)                 :: unpack_kernel_options     !! Options for unpack kernel
 #ifdef DTFFT_WITH_COMPRESSION
-        class(abstract_compressor), allocatable   :: compressor               !! Compressor
+        class(abstract_compressor), allocatable :: compressor               !! Compressor
 #endif
     contains
         procedure, pass(self) :: create_private => create           !! Creates Generic Transpose Handle
@@ -132,12 +132,12 @@ public :: reshape_handle_generic
 contains
 
     subroutine create_data_handle(self, info, comm, comm_size)
-    !! Creates handle
-        class(data_handle),   intent(inout) :: self       !! Helper class
-        type(pencil),         intent(in)    :: info       !! Pencil info
-        TYPE_MPI_COMM,        intent(in)    :: comm       !! MPI communicator
-        integer(int32),       intent(in)    :: comm_size  !! Size of ``comm``
-        integer(int32)                      :: ierr       !! MPI error flag
+        !! Creates handle
+        class(data_handle), intent(inout) :: self       !! Helper class
+        type(pencil),       intent(in)    :: info       !! Pencil info
+        TYPE_MPI_COMM,      intent(in)    :: comm       !! MPI communicator
+        integer(int32),     intent(in)    :: comm_size  !! Size of ``comm``
+        integer(int32)                    :: ierr       !! MPI error flag
 
         allocate( self%ls( info%rank, 0:comm_size - 1 ), source=0_int32 )
         allocate( self%ln( info%rank, 0:comm_size - 1 ), source=0_int32 )
@@ -146,13 +146,13 @@ contains
         allocate( self%displs( 0:comm_size - 1 ), source=0_int32 )
         allocate( self%counts( 0:comm_size - 1 ), source=0_int32 )
 
-        call MPI_Allgather(info%counts, int(info%rank, int32), MPI_INTEGER, self%sizes,  int(info%rank, int32), MPI_INTEGER, comm, ierr)
+        call MPI_Allgather(info%counts, int(info%rank, int32), MPI_INTEGER, self%sizes, int(info%rank, int32), MPI_INTEGER, comm, ierr)
         call MPI_Allgather(info%starts, int(info%rank, int32), MPI_INTEGER, self%starts, int(info%rank, int32), MPI_INTEGER, comm, ierr)
     end subroutine create_data_handle
 
     subroutine destroy_data_handle(self)
-    !! Destroys handle
-        class(data_handle),   intent(inout) :: self       !! Helper class
+        !! Destroys handle
+        class(data_handle), intent(inout) :: self       !! Helper class
 
         if(allocated(self%ls))        deallocate(self%ls)
         if(allocated(self%ln))        deallocate(self%ln)
@@ -163,10 +163,10 @@ contains
     end subroutine destroy_data_handle
 
     subroutine check_if_overflow(sizes)
-    !! Checks if product of sizes fits into integer(int32)
+        !! Checks if product of sizes fits into integer(int32)
         integer(int32), intent(in) :: sizes(:)  !! Sizes to check
-        integer(int64)  :: sizes_prod !! Product of sizes
-        integer(int32)  :: i          !! Counter
+        integer(int64)             :: sizes_prod !! Product of sizes
+        integer(int32)             :: i          !! Counter
 
         sizes_prod = 1_int64
         do i = 1, size(sizes)
@@ -178,9 +178,9 @@ contains
     end subroutine check_if_overflow
 
     subroutine save_private(self, fh)
-        class(reshape_handle_generic),  intent(in)    :: self         !! Abstract reshape Handle
-        type(serializer),               intent(inout) :: fh
-        type(kernel_options) :: options
+        class(reshape_handle_generic), intent(in)    :: self         !! Abstract reshape Handle
+        type(serializer),              intent(inout) :: fh
+        type(kernel_options)                         :: options
 
         if ( allocated(self%comm_handle) ) then
             call fh%save(int(self%comm_handle%backend%val, int8))
@@ -199,10 +199,10 @@ contains
     end subroutine save_private
 
     integer(int32) function load_private(self, fh) result(ierr)
-        class(reshape_handle_generic),  intent(inout) :: self         !! Abstract reshape Handle
-        type(serializer),               intent(inout) :: fh
-        integer(int8) :: backend_val
-        logical :: is_unpacked_created
+        class(reshape_handle_generic), intent(inout) :: self         !! Abstract reshape Handle
+        type(serializer),              intent(inout) :: fh
+        integer(int8)                                :: backend_val
+        logical                                      :: is_unpacked_created
 
         ierr = DTFFT_SUCCESS
         call fh%load(backend_val); self%loaded_backend%val = int(backend_val, int32)
@@ -218,49 +218,74 @@ contains
     end function load_private
 
     subroutine create(self, comm, send, recv, is_hybrid, kwargs)
-    !! Creates Generic Transpose Handle
-        class(reshape_handle_generic),    intent(inout) :: self           !! Generic Transpose Handle
-        TYPE_MPI_COMM,                    intent(in)    :: comm           !! MPI Communicator
-        type(pencil),                     intent(in)    :: send           !! Send pencil
-        type(pencil),                     intent(in)    :: recv           !! Recv pencil
-        logical,                          intent(in)    :: is_hybrid      !! Is hybrid execution enabled
-        type(create_args),                intent(in)    :: kwargs         !! Additional arguments
-        integer(int8)                     :: ndims              !! Number of dimensions
-        integer(int32)                    :: comm_size          !! Size of ``comm``
-        integer(int32)                    :: comm_rank          !! Rank in ``comm``
-        integer(int32)                    :: ierr               !! MPI error flag
-        integer(int32)                    :: sdispl             !! Send displacement
-        integer(int32)                    :: rdispl             !! Recv displacement
-        integer(int32)                    :: sendsize           !! Number of elements to send
-        integer(int32)                    :: recvsize           !! Number of elements to recieve
-        integer(int32)                    :: i                  !! Counter
-        TYPE_MPI_REQUEST                  :: sr                 !! Send request
-        TYPE_MPI_REQUEST                  :: rr                 !! Recv request
-        type(kernel_type_t)               :: kernel_type        !! Type of kernel
-        integer(int32),       allocatable :: neighbor_data(:,:) !! Aggregated neighbor data
-        type(data_handle)                 :: in                 !! Send helper
-        type(data_handle)                 :: out                !! Recv helper
-        logical                           :: is_two_step_permute!! If transpose is two-step permute
-        type(dtfft_transpose_t) :: transpose_type
-        type(dtfft_reshape_t)   :: reshape_type
-        type(dtfft_transpose_mode_t) :: transpose_mode
-        type(dtfft_backend_t) :: true_backend
-        integer(int32) :: ssdispl, rrdispl
-        logical :: is_reshape_only, ignore_transpose_mode, global_ignore_transpose_mode
-        logical :: with_compression
-        integer(int32) :: dims_permutations
-        logical :: zslab, yslab
-        integer(int8) :: reshape_strat
-        logical :: is_pack_free, is_unpack_free
-        integer(int32) :: pack_free_int, unpack_free_int
+        !! Creates Generic Transpose Handle
+        class(reshape_handle_generic), intent(inout) :: self           !! Generic Transpose Handle
+        TYPE_MPI_COMM,                 intent(in)    :: comm           !! MPI Communicator
+        type(pencil),                  intent(in)    :: send           !! Send pencil
+        type(pencil),                  intent(in)    :: recv           !! Recv pencil
+        logical,                       intent(in)    :: is_hybrid      !! Is hybrid execution enabled
+        type(create_args),             intent(in)    :: kwargs         !! Additional arguments
+        integer(int8)                                :: ndims              !! Number of dimensions
+        integer(int32)                               :: comm_size          !! Size of ``comm``
+        integer(int32)                               :: comm_rank          !! Rank in ``comm``
+        integer(int32)                               :: ierr               !! MPI error flag
+        integer(int32)                               :: sdispl             !! Send displacement
+        integer(int32)                               :: rdispl             !! Recv displacement
+        integer(int32)                               :: sendsize           !! Number of elements to send
+        integer(int32)                               :: recvsize           !! Number of elements to recieve
+        integer(int32)                               :: i                  !! Counter
+        TYPE_MPI_REQUEST                             :: sr                 !! Send request
+        TYPE_MPI_REQUEST                             :: rr                 !! Recv request
+        type(kernel_type_t)                          :: kernel_type        !! Type of kernel
+        integer(int32), allocatable                  :: neighbor_data(:, :) !! Aggregated neighbor data
+        type(data_handle)                            :: in                 !! Send helper
+        type(data_handle)                            :: out                !! Recv helper
+        logical                                      :: is_two_step_permute!! If transpose is two-step permute
+        type(dtfft_transpose_t)                      :: transpose_type
+        type(dtfft_reshape_t)                        :: reshape_type
+        type(dtfft_transpose_mode_t)                 :: transpose_mode
+        type(dtfft_backend_t)                        :: true_backend
+        integer(int32)                               :: ssdispl, rrdispl
+        logical                                      :: is_reshape_only, ignore_transpose_mode, global_ignore_transpose_mode
+        logical                                      :: with_compression
+        integer(int32)                               :: dims_permutations
+        logical                                      :: zslab, yslab
+        integer(int8)                                :: reshape_strat
+        logical                                      :: is_pack_free, is_unpack_free
+        integer(int32)                               :: pack_free_int, unpack_free_int
+
+#ifdef DTFFT_WITH_COMPRESSION
+        TYPE_MPI_DATATYPE :: wire_type
+#endif
+        type(dtfft_format_t) :: wire_format
+        logical :: formatted, transpose_on_unpack
+        integer(int64) :: wire_bytes
 
         transpose_type = kwargs%helper%transpose_type
-        reshape_type   = kwargs%helper%reshape_type
-        transpose_mode = self%transpose_mode
+        reshape_type = kwargs%helper%reshape_type
+        formatted = send%format /= DTFFT_FORMAT_DEFAULT! .or. recv%format /= DTFFT_FORMAT_DEFAULT
+        true_backend = kwargs%backend; if ( self%is_loaded ) true_backend = self%loaded_backend
+        with_compression = is_backend_compressed(true_backend)
         ignore_transpose_mode = kwargs%platform == DTFFT_PLATFORM_CUDA
 
         !! When hybrid mode is enabled, transpose_mode should be ignored globally
         call MPI_Allreduce(ignore_transpose_mode, global_ignore_transpose_mode, 1, MPI_LOGICAL, MPI_LOR, comm, ierr)
+        wire_format = DTFFT_FORMAT_DEFAULT
+        wire_bytes = kwargs%base_storage
+        if (formatted) then
+            if (send%format == DTFFT_FORMAT_REAL .or. recv%format == DTFFT_FORMAT_REAL) then
+                wire_format = DTFFT_FORMAT_REAL
+                wire_bytes = wire_bytes / 2
+            else if (send%format == recv%format) then
+                wire_format = send%format
+            else if (.not. global_ignore_transpose_mode) then
+                ! Host benchmarks favor packing P2C and unpacking C2P in both transpose modes.
+                wire_format = DTFFT_FORMAT_COMPLEX_INTERLEAVED
+            else
+                wire_format = DTFFT_FORMAT_COMPLEX_PLANAR
+            endif
+        endif
+        transpose_mode = self%transpose_mode
 
         call self%destroy()
         call check_if_overflow(send%counts)
@@ -300,10 +325,11 @@ contains
             self%is_async_supported = .false.
             self%is_created = .true.
             if ( self%is_loaded ) then
-                call self%pack_kernel%create(send%counts, kwargs%effort, kwargs%base_storage, kernel_type, force_effort=kwargs%force_effort, &
-                    options=self%pack_kernel_options)
+                call self%pack_kernel%create(send%counts, kwargs%effort, kwargs%base_storage, kernel_type, input_format=send%format, output_format=recv%format, &
+                    force_effort = kwargs%force_effort, options = self%pack_kernel_options)
             else
-                call self%pack_kernel%create(send%counts, kwargs%effort, kwargs%base_storage, kernel_type, force_effort=kwargs%force_effort)
+                call self%pack_kernel%create(send%counts, kwargs%effort, kwargs%base_storage, kernel_type, input_format=send%format, output_format=recv%format, &
+                    force_effort = kwargs%force_effort)
             endif
             return
         endif
@@ -315,11 +341,11 @@ contains
 
         ndims = send%rank
         is_pack_free = (reshape_type == DTFFT_RESHAPE_X_BRICKS_TO_PENCILS .or. reshape_type == DTFFT_RESHAPE_Z_BRICKS_TO_PENCILS) &
-            .and. (all([(send%counts(2) == out%sizes(2, i), i=0,comm_size - 1)]) .or. ndims == 2)
+            .and. (all([(send%counts(2) == out%sizes(2, i), i=0, comm_size - 1)]) .or. ndims == 2)
         ! Stupid workaround, something is not working for MPI_LAND op for MPI_LOGICAL
         pack_free_int = 0; if ( is_pack_free ) pack_free_int = 1
-        ALL_REDUCE(pack_free_int, MPI_INTEGER, MPI_SUM, comm, ierr)
-        self%is_pack_free = pack_free_int == comm_size
+        ALL_REDUCE_INPLACE(pack_free_int, MPI_INTEGER, MPI_SUM, comm, ierr)
+        self%is_pack_free = pack_free_int == comm_size .and. .not.formatted
         if ( .not. self%is_transpose .and. send%rank == 3 ) then
             zslab = .true.
             yslab = .true.
@@ -346,7 +372,7 @@ contains
 
         sdispl = 0; ssdispl = 0
         do i = 0, comm_size - 1
-        ! Finding amount of data to send to rank i
+            ! Finding amount of data to send to rank i
 
             if ( self%is_transpose ) then
                 if ( ndims == 2 ) then
@@ -437,7 +463,7 @@ contains
                     select case ( reshape_strat )
                     case ( 1_int8 )
                         neighbor_data(4, i + 1) = ssdispl
-                        ssdispl = ssdispl + product(in%ln(: ,i))
+                        ssdispl = ssdispl + product(in%ln(:, i))
                     case ( 2_int8 )
                         neighbor_data(4, i + 1) = ssdispl
                         ssdispl = ssdispl + in%ln(1, i) * in%ln(2, i)
@@ -445,7 +471,7 @@ contains
                         ssdispl = (out%starts(3, i) - send%starts(3)) * send%counts(1) * send%counts(2) + (out%starts(2, i) - send%starts(2)) * send%counts(1)
                         neighbor_data(4, i + 1) = ssdispl
                     endselect
-                    
+
                     ! if ( self%is_pack_free ) then
                     !     neighbor_data(4, i + 1) = ssdispl
                     !     ssdispl = ssdispl + product(in%ln(: ,i))
@@ -479,18 +505,21 @@ contains
         enddo
 
         is_two_step_permute = .false.
-        true_backend = kwargs%backend; if ( self%is_loaded ) true_backend = self%loaded_backend
         self%is_pipelined = is_backend_pipelined(true_backend)
         self%is_fused = is_backend_fused(true_backend) .or. is_backend_compressed(true_backend)
         if ( self%is_fused ) self%is_pipelined = .true.
+        transpose_on_unpack = self%is_transpose .and. transpose_mode == DTFFT_TRANSPOSE_MODE_UNPACK &
+                              .and. .not.global_ignore_transpose_mode
         if ( self%is_transpose ) then
-            is_two_step_permute = any(transpose_type == [DTFFT_TRANSPOSE_Y_TO_X, DTFFT_TRANSPOSE_Z_TO_Y])           &
-                            .and. ndims == 3                                                                          &
-                            .and. (.not. is_backend_cufftmp(true_backend))                                          &
-                            .and. (.not. self%is_fused .or. true_backend == DTFFT_BACKEND_NCCL_COMPRESSED)
-
-            if ( is_two_step_permute ) kernel_type = KERNEL_PERMUTE_BACKWARD_START
-            if ( transpose_mode == DTFFT_TRANSPOSE_MODE_UNPACK .and. .not.global_ignore_transpose_mode) kernel_type = KERNEL_PACK
+            is_two_step_permute = ndims == 3 .and. .not.transpose_on_unpack &
+                .and. any(transpose_type == [DTFFT_TRANSPOSE_Y_TO_X, DTFFT_TRANSPOSE_Z_TO_Y]) &
+                .and. .not.is_backend_cufftmp(true_backend) &
+                .and. (.not.self%is_fused .or. true_backend == DTFFT_BACKEND_NCCL_COMPRESSED)
+            if (transpose_on_unpack) then
+                kernel_type = KERNEL_PACK
+            else if (is_two_step_permute) then
+                kernel_type = KERNEL_PERMUTE_BACKWARD_START
+            endif
         else ! reshape
             kernel_type = KERNEL_PACK
             if ( self%is_pack_free ) kernel_type = KERNEL_DUMMY
@@ -501,8 +530,9 @@ contains
             endif
         endif
 
-        if ( self%is_fused .and. .not. true_backend == DTFFT_BACKEND_NCCL_COMPRESSED) kernel_type = get_fused(kernel_type)
-        with_compression = is_backend_compressed(true_backend)
+        if (self%is_fused .and. true_backend /= DTFFT_BACKEND_NCCL_COMPRESSED) then
+            kernel_type = get_fused(kernel_type)
+        endif
 #ifndef DTFFT_WITH_COMPRESSION
         if ( with_compression ) then
             INTERNAL_ERROR("ndef DTFFT_WITH_COMPRESSION")
@@ -510,34 +540,45 @@ contains
 #endif
 #ifdef DTFFT_WITH_COMPRESSION
         if ( with_compression ) then
-            ierr = create_compressor(kwargs%compression_config, ndims, kwargs%platform, kwargs%base_type, dims_permutations, comm, is_hybrid, self%compressor)
+            wire_type = kwargs%base_type
+            if (wire_format == DTFFT_FORMAT_REAL) then
+                wire_type = MPI_REAL
+                if (wire_bytes == DOUBLE_STORAGE_SIZE) wire_type = MPI_REAL8
+            endif
+            ierr = create_compressor(kwargs%compression_config, ndims, kwargs%platform, wire_type, dims_permutations, comm, is_hybrid, &
+                                     self%compressor, planar=(wire_format == DTFFT_FORMAT_COMPLEX_PLANAR))
 #ifdef DTFFT_DEBUG
             if ( .not. allocated(self%compressor) ) then
                 INTERNAL_ERROR("reshape_handle_generic.create: Failed to create compressor")
             endif
 #endif
+            if (self%compressor%is_planar .and. .not.transpose_on_unpack) then
+                ! The planar row width follows the fastest axis in the packed message.
+                self%compressor%pack_shift = dims_permutations
+                self%compressor%unpack_shift = 0
+            endif
         endif
 #endif
         if ( self%is_loaded ) then
             call self%pack_kernel%create(send%counts, kwargs%effort, kwargs%base_storage, kernel_type, neighbor_data, kwargs%force_effort, &
-                        with_compression=with_compression, options=self%pack_kernel_options)
+                        input_format=send%format, output_format=wire_format, with_compression = with_compression, options = self%pack_kernel_options)
         else
             call self%pack_kernel%create(send%counts, kwargs%effort, kwargs%base_storage, kernel_type, neighbor_data, kwargs%force_effort, &
-                with_compression=with_compression)
+                input_format=send%format, output_format=wire_format, with_compression = with_compression)
         endif
 #ifdef DTFFT_WITH_COMPRESSION
         if ( with_compression ) call self%pack_kernel%set_compressor(self%compressor)
 #endif
 
         is_unpack_free = (reshape_type == DTFFT_RESHAPE_X_PENCILS_TO_BRICKS .or. reshape_type == DTFFT_RESHAPE_Z_PENCILS_TO_BRICKS) &
-            .and. (all([(send%counts(2) == out%sizes(2, i), i=0,comm_size - 1)]) .or. ndims == 2)
-    ! Another Stupid workaround, something is not working for MPI_LAND op for MPI_LOGICAL
+            .and. (all([(send%counts(2) == out%sizes(2, i), i=0, comm_size - 1)]) .or. ndims == 2)
+        ! Another Stupid workaround, something is not working for MPI_LAND op for MPI_LOGICAL
         unpack_free_int = 0; if ( is_unpack_free ) unpack_free_int = 1
-        ALL_REDUCE(unpack_free_int, MPI_INTEGER, MPI_SUM, comm, ierr)
-        self%is_unpack_free = unpack_free_int == comm_size
+        ALL_REDUCE_INPLACE(unpack_free_int, MPI_INTEGER, MPI_SUM, comm, ierr)
+        self%is_unpack_free = unpack_free_int == comm_size .and. .not.formatted
         rdispl = 0; rrdispl = 0
         do i = 0, comm_size - 1
-        ! Recieving from i with tag i
+            ! Recieving from i with tag i
             call MPI_Irecv(recvsize, 1, MPI_INTEGER4, i, i, comm, rr, ierr)
             call MPI_Wait(rr, MPI_STATUS_IGNORE, ierr)
             if ( recvsize > 0 ) then
@@ -574,8 +615,8 @@ contains
                             out%ls(2, i) = in%starts(2, comm_rank)
                             out%ls(3, i) = out%starts(3, comm_rank)
                         else
-                        ! ZXY -> YZX
-                        ! YZX -> XYZ
+                            ! ZXY -> YZX
+                            ! YZX -> XYZ
                             out%ln(1, i) = in%sizes(3, i)
                             out%ln(2, i) = out%sizes(2, comm_rank)
                             out%ln(3, i) = out%sizes(3, comm_rank)
@@ -645,7 +686,10 @@ contains
 
                 else
                     select case ( reshape_strat )
-                    case ( 1_int8, 2_int8 )
+                    case ( 1_int8 )
+                        neighbor_data(5, i + 1) = rrdispl
+                        rrdispl = rrdispl + product(out%ln(:, i))
+                    case ( 2_int8 )
                         neighbor_data(5, i + 1) = rrdispl
                         rrdispl = rrdispl + out%ln(1, i) * out%ln(2, i)
                     case default
@@ -660,7 +704,7 @@ contains
                     ! rrdispl = abs(recv%starts(3) - in%starts(3, i)) * recv%counts(1) * recv%counts(2) + abs(recv%starts(2) - in%starts(2, i)) * recv%counts(1)
                     ! neighbor_data(5, i + 1) = rrdispl
                     ! endif
-                ! endif
+                    ! endif
                 endif
             endif
             out%counts(i) = recvsize
@@ -677,7 +721,7 @@ contains
 
         if ( self%is_unpack_free ) kernel_type = KERNEL_DUMMY
         if ( is_reshape_only ) kernel_type = KERNEL_DUMMY
-        if ( transpose_mode == DTFFT_TRANSPOSE_MODE_UNPACK .and. .not.global_ignore_transpose_mode) then
+        if (transpose_on_unpack) then
             if ( any( transpose_type == [DTFFT_TRANSPOSE_X_TO_Y, DTFFT_TRANSPOSE_Y_TO_Z, DTFFT_TRANSPOSE_Z_TO_X]) ) then
                 kernel_type = KERNEL_UNPACK_FORWARD
                 if ( self%is_pipelined ) kernel_type = KERNEL_UNPACK_FORWARD_PIPELINED
@@ -688,10 +732,10 @@ contains
         endif
         if ( self%is_loaded ) then
             call self%unpack_kernel%create(recv%counts, kwargs%effort, kwargs%base_storage, kernel_type, neighbor_data, kwargs%force_effort, &
-                with_decompression=with_compression, options=self%unpack_kernel_options)
+                input_format=wire_format, output_format=recv%format, with_decompression = with_compression, options = self%unpack_kernel_options)
         else
             call self%unpack_kernel%create(recv%counts, kwargs%effort, kwargs%base_storage, kernel_type, neighbor_data, kwargs%force_effort, &
-                with_decompression=with_compression)
+                input_format=wire_format, output_format=recv%format, with_decompression = with_compression)
         endif
 #ifdef DTFFT_WITH_COMPRESSION
         if ( with_compression ) call self%unpack_kernel%set_compressor(self%compressor)
@@ -730,7 +774,7 @@ contains
                 self%is_pipelined = .false.
                 fixed_backend = DTFFT_BACKEND_CUFFTMP
             endif
-            call self%comm_handle%create(fixed_backend, kwargs%helper, kwargs%platform, kwargs%comm_id, in%displs, in%counts, out%displs, out%counts, kwargs%base_storage)
+            call self%comm_handle%create(fixed_backend, kwargs%helper, kwargs%platform, kwargs%comm_id, in%displs, in%counts, out%displs, out%counts, wire_bytes)
         endblock
 
         if ( self%is_pipelined ) then
@@ -752,12 +796,12 @@ contains
     end subroutine create
 
     subroutine execute(self, in, out, kwargs, error_code)
-    !! Executes transpose - exchange - unpack
-        class(reshape_handle_generic),  intent(inout)   :: self       !! Generic Transpose Handle
-        type(c_ptr),                    intent(in)      :: in           !! Send pointer
-        type(c_ptr),                    intent(in)      :: out          !! Recv pointer
-        type(execute_args),             intent(inout)   :: kwargs     !! Additional arguments
-        integer(int32),                 intent(out)     :: error_code !! Error code
+        !! Executes transpose - exchange - unpack
+        class(reshape_handle_generic), intent(inout) :: self       !! Generic Transpose Handle
+        type(c_ptr),                   intent(in)    :: in           !! Send pointer
+        type(c_ptr),                   intent(in)    :: out          !! Recv pointer
+        type(execute_args),            intent(inout) :: kwargs     !! Additional arguments
+        integer(int32),                intent(out)   :: error_code !! Error code
 
         error_code = DTFFT_SUCCESS
 
@@ -818,10 +862,10 @@ contains
     end subroutine execute
 
     subroutine execute_end(self, kwargs, error_code)
-    !! Ends execution of transposition
-        class(reshape_handle_generic),  intent(inout) :: self       !! Generic Transpose Handle
-        type(execute_args),               intent(inout) :: kwargs     !! Additional arguments
-        integer(int32),                   intent(out)   :: error_code !! Error code
+        !! Ends execution of transposition
+        class(reshape_handle_generic), intent(inout) :: self       !! Generic Transpose Handle
+        type(execute_args),            intent(inout) :: kwargs     !! Additional arguments
+        integer(int32),                intent(out)   :: error_code !! Error code
 
         error_code = DTFFT_SUCCESS
         if( .not. self%is_async_supported ) return
@@ -836,7 +880,7 @@ contains
     end subroutine execute_end
 
     elemental logical function get_async_active(self)
-        class(reshape_handle_generic),  intent(in)    :: self       !! Generic Transpose Handle
+        class(reshape_handle_generic), intent(in) :: self       !! Generic Transpose Handle
 
         get_async_active = .false.
         if( .not. self%is_async_supported ) return
@@ -844,8 +888,8 @@ contains
     end function get_async_active
 
     subroutine destroy(self)
-    !! Destroys Generic Transpose Handle
-        class(reshape_handle_generic),   intent(inout) :: self      !! Generic Transpose Handle
+        !! Destroys Generic Transpose Handle
+        class(reshape_handle_generic), intent(inout) :: self      !! Generic Transpose Handle
 
         if ( allocated( self%pack_kernel ) ) then
             call self%pack_kernel%destroy()
@@ -874,8 +918,8 @@ contains
     end subroutine destroy
 
     pure integer(int64) function get_aux_bytes(self)
-    !! Returns number of bytes required by aux buffer
-        class(reshape_handle_generic),   intent(in)    :: self      !! Generic Transpose Handle
+        !! Returns number of bytes required by aux buffer
+        class(reshape_handle_generic), intent(in) :: self      !! Generic Transpose Handle
 
         get_aux_bytes = self%aux_bytes
         if ( .not. self%has_exchange ) return
@@ -883,7 +927,7 @@ contains
     end function get_aux_bytes
 
     elemental type(dtfft_backend_t) function get_backend(self)
-        class(reshape_handle_generic),   intent(in)    :: self       !! Abstract reshape Handle
+        class(reshape_handle_generic), intent(in) :: self       !! Abstract reshape Handle
 
         get_backend = DTFFT_BACKEND_NONE
         if ( .not. self%has_exchange ) return
@@ -898,10 +942,10 @@ contains
 
 #ifdef DTFFT_WITH_COMPRESSION
     subroutine report_compression(self, name)
-        class(reshape_handle_generic),    intent(in)    :: self       !! Abstract reshape Handle
-        character(len=*),                 intent(in)    :: name
-        real(real64) :: avg_rate, min_rate, max_rate, mean_rate
-        integer(int32) :: comm_size, ierr
+        class(reshape_handle_generic), intent(in) :: self       !! Abstract reshape Handle
+        character(len=*),              intent(in) :: name
+        real(real64)                              :: avg_rate, min_rate, max_rate, mean_rate
+        integer(int32)                            :: comm_size, ierr
 
         if ( .not. self%has_exchange ) return
         if ( .not. is_backend_compressed(self%comm_handle%backend) ) return

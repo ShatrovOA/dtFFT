@@ -60,6 +60,7 @@ implicit none
         call test_executor(executors(exec), [64, 128])
         call test_executor(executors(exec), [13, 27, 95])
         call test_executor(executors(exec), [16, 32, 64])
+        if (executors(exec)%is_r2r) call test_planar_r2r(executors(exec))
     end do
 
     call test%finalize()
@@ -424,7 +425,7 @@ contains
         buffer_bytes = int(DOUBLE_COMPLEX_STORAGE_SIZE * product(dims), c_size_t)
 
         comms(:) = MPI_COMM_WORLD
-        p = pencil(size(dims, kind=int8), 1_int8, dims, comms)
+        call p%create(size(dims, kind=int8), 1_int8, dims, comms)
 
         print*,'    Testing C2C FFT 1D'
         call allocate_executor(executor%executor, fft)
@@ -645,7 +646,7 @@ contains
 
     subroutine execute_fft(executor, fft, input_host, output_host, input_fft, output_fft, input_bytes, output_bytes, sign)
         type(executor_t), intent(in) :: executor
-        class(abstract_executor), intent(in) :: fft
+        class(abstract_executor), intent(inout) :: fft
         type(c_ptr), intent(in) :: input_host, output_host
         type(c_ptr), intent(in) :: input_fft, output_fft
         integer(c_size_t), intent(in) :: input_bytes, output_bytes
@@ -692,8 +693,8 @@ contains
         result_bytes = int(DOUBLE_COMPLEX_STORAGE_SIZE * size(result), c_size_t)
 
         comms(:) = MPI_COMM_WORLD
-        real_p = pencil(size(dims, kind=int8), 1_int8, dims, comms)
-        complex_p = pencil(size(dims, kind=int8), 1_int8, [out_dim, dims(2:size(dims))], comms)
+        call real_p%create(size(dims, kind=int8), 1_int8, dims, comms)
+        call complex_p%create(size(dims, kind=int8), 1_int8, [out_dim, dims(2:size(dims))], comms)
 
         print*,'    Testing R2C FFT 1D'
         call allocate_executor(executor%executor, fft)
@@ -770,7 +771,7 @@ contains
         buffer_bytes = int(DOUBLE_STORAGE_SIZE * product(dims), c_size_t)
 
         comms(:) = MPI_COMM_WORLD
-        p = pencil(size(dims, kind=int8), 1_int8, dims, comms)
+        call p%create(size(dims, kind=int8), 1_int8, dims, comms)
 
         print*,'    Testing DCT FFT 1D'
         r2rs(:) = DTFFT_DCT_2
@@ -854,6 +855,60 @@ contains
         deallocate(result)
         deallocate(fft)
     end subroutine test_r2r
+
+    subroutine test_planar_r2r(executor)
+        type(executor_t), intent(in) :: executor
+        integer(int32), parameter :: nx = 7, ny = 5, nz = 3, dims(3) = [nx, ny, nz]
+        type(fft_rank_t), parameter :: ranks(2) = [FFT_1D, FFT_2D]
+        type(dtfft_r2r_kind_t), parameter :: kinds(2) = [DTFFT_DCT_2, DTFFT_DST_2]
+        integer(int8), parameter :: signs(2) = [FFT_FORWARD, FFT_BACKWARD]
+        real(real64), target :: source(nx, 2, ny, nz), result(nx, 2, ny, nz)
+        real(real64), target :: component(nx, ny, nz), reference(nx, ny, nz)
+        real(real64) :: expected(nx, 2, ny, nz)
+        type(c_ptr) :: source_fft_ptr, result_fft_ptr
+        integer(c_size_t) :: buffer_bytes
+        class(abstract_executor), allocatable :: fft
+        type(pencil) :: p
+        TYPE_MPI_COMM :: comms(3)
+        integer :: r, k, s, c, i, error_code
+        character(:), allocatable :: label
+
+        print *, '  Testing planar R2R FFT'
+        comms = MPI_COMM_WORLD
+        call p%create(3_int8, 1_int8, dims, comms, format=DTFFT_FORMAT_COMPLEX_PLANAR)
+        call allocate_executor(executor%executor, fft)
+        buffer_bytes = size(source, kind=c_size_t) * DOUBLE_STORAGE_SIZE
+        call allocate_fft_buffer(executor, buffer_bytes, c_loc(source), source_fft_ptr)
+        call allocate_fft_buffer(executor, buffer_bytes, c_loc(result), result_fft_ptr)
+
+        do r = 1, size(ranks)
+            do k = 1, size(kinds)
+                label = 'Planar '//merge('DCT', 'DST', kinds(k) == DTFFT_DCT_2)//' '//to_str(ranks(r)%val)//'D'
+                error_code = fft%create(ranks(r), FFT_R2R, DTFFT_DOUBLE, real_pencil=p, r2r_kinds=[kinds(k), kinds(k)])
+                call test%assert_true(label//' creation', error_code == DTFFT_SUCCESS)
+                do s = 1, size(signs)
+                    do c = 1, 2
+                        component = reshape([(sin(real(c * i, real64)), i = 1, product(dims))], dims)
+                        source(:, c, :, :) = component
+                        if (kinds(k) == DTFFT_DCT_2) then
+                            call compute_dct(c_loc(component), c_loc(reference), ranks(r), dims, signs(s), DTFFT_PLATFORM_HOST)
+                        else
+                            call compute_dst(c_loc(component), c_loc(reference), ranks(r), dims, signs(s), DTFFT_PLATFORM_HOST)
+                        endif
+                        expected(:, c, :, :) = reference
+                    enddo
+                    call execute_fft(executor, fft, c_loc(source), c_loc(result), source_fft_ptr, result_fft_ptr, &
+                                     buffer_bytes, buffer_bytes, signs(s))
+                    call test%assert_true(label//merge(' forward ', ' backward', signs(s) == FFT_FORWARD), &
+                                          all(abs(result - expected) <= 1.0e-5_real64))
+                enddo
+                call fft%destroy()
+            enddo
+        enddo
+
+        call free_fft_buffer(executor, source_fft_ptr)
+        call free_fft_buffer(executor, result_fft_ptr)
+    end subroutine test_planar_r2r
 
     subroutine test_executor(executor, dims)
         type(executor_t), intent(in) :: executor

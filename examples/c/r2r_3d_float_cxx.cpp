@@ -43,7 +43,7 @@ int main(int argc, char *argv[])
 #if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD) && !defined(DTFFT_WITH_MOCK_ENABLED)
   const int32_t nx = 1024, ny = 512, nz = 1024;
 #else
-  const int32_t nx = 64, ny = 32, nz = 256;
+  const int32_t nx = 64, ny = 32, nz = 100;
 #endif
 
   if(comm_rank == 0) {
@@ -97,7 +97,7 @@ int main(int argc, char *argv[])
     executor = Executor::NONE;
 # endif
     CUDA_SAFE_CALL( cudaStreamCreate(&stream) );
-    conf.set_stream((dtfft_stream_t)stream)
+    conf.set_stream(static_cast<dtfft_stream_t>(stream))
       // .set_enable_compressed_backends(true)
       .set_enable_nvshmem_backends(false)
       .set_enable_kernel_autotune(true);

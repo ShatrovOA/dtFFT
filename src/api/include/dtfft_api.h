@@ -29,8 +29,11 @@ extern "C" {
 #include <stddef.h>
 #include <stdint.h>
 
+#define CHECK_NDIMS(ndims) if (ndims < 2 || ndims > 3) return DTFFT_ERROR_INVALID_N_DIMENSIONS;
+#define CHECK_PENCIL(pencil) if (pencil->ndims < 2 || pencil->ndims > 3) return DTFFT_ERROR_PENCIL_NOT_INITIALIZED;
+
 extern int32_t
-dtfft_get_version_current();
+dtfft_get_version_current(void);
 
 extern int32_t
 dtfft_create_plan_c2c_c(const int8_t*, const int32_t*, MPI_Fint, const int32_t*, const int32_t*, const int32_t*, void**);
@@ -43,6 +46,12 @@ dtfft_create_plan_r2c_c(const int8_t*, const int32_t*, MPI_Fint, const int32_t*,
 
 extern int32_t
 dtfft_create_plan_r2c_pencil_c(const void*, MPI_Fint, const int32_t*, const int32_t*, const int32_t*, void**);
+
+extern int32_t
+dtfft_create_plan_mixed_c(const int8_t*, const int32_t*, const int32_t*, const int32_t*, MPI_Fint, const int32_t*, const int32_t*, const int32_t*, void**);
+
+extern int32_t
+dtfft_create_plan_mixed_pencil_c(const void*, const int32_t*, const int32_t*, MPI_Fint, const int32_t*, const int32_t*, const int32_t*, void**);
 
 extern int32_t
 dtfft_create_plan_r2r_c(const int8_t*, const int32_t*, const int32_t*, MPI_Fint, const int32_t*, const int32_t*, const int32_t*, void**);

@@ -20,91 +20,93 @@ module dtfft_rtc_block_optimizer
 !! Module that provides functionality to analytically optimize CUDA kernel configurations
 use, intrinsic :: iso_fortran_env
 use dtfft_abstract_kernel
-use dtfft_config,         only: get_conf_log_enabled
+use dtfft_config, only: get_conf_log_enabled
 use dtfft_interface_cuda_runtime
 use dtfft_parameters
+use dtfft_pencil
 use dtfft_utils
 #include "_dtfft_private.h"
 #include "_dtfft_mpi.h"
 implicit none
 private
-public :: generate_candidates
+public :: generate_candidates, generate_copy_candidates
 public :: evaluate_analytical_performance
 public :: get_ampere_architecture, get_volta_architecture
 public :: count_bank_conflicts
 public :: sort_candidates_by_score
 public :: estimate_optimal_padding
+public :: tile_fits_shared_memory
 
-    integer(int32), parameter :: N_TILES_CANDIDATES = 5
-        !! Maximum number of tile candidates to generate
-    integer(int32), parameter :: N_BLOCKS_CANDIDATES = 5
-        !! Maximum number of block candidates to generate
+    integer(int32), parameter         :: N_TILES_CANDIDATES = 5
+    !! Maximum number of tile candidates to generate
+    integer(int32), parameter         :: N_BLOCKS_CANDIDATES = 5
+    !! Maximum number of block candidates to generate
     integer(int32), parameter, public :: MAX_CANDIDATES = N_TILES_CANDIDATES * N_BLOCKS_CANDIDATES
-        !! Maximum number of candidates to generate
+    !! Maximum number of candidates to generate
 
     type, public :: kernel_config
-    !! Configuration for the potential kernel
-        integer(int32)  :: tile_size  !! Tile size (number of columns)
-        integer(int32)  :: block_rows !! Block rows
-        integer(int32)  :: padding    !! Padding added to the tile
+        !! Configuration for the potential kernel
+        integer(int32)       :: tile_size  !! Tile size (number of columns)
+        integer(int32)       :: block_rows !! Block rows
+        integer(int32)       :: padding    !! Padding added to the tile
     end type kernel_config
 
     integer(int32), parameter :: NUM_BANKS = 32
-        !! Number of banks in shared memory
+    !! Number of banks in shared memory
     integer(int32), parameter :: WARP_SIZE = 32
-        !! Warp size in threads
+    !! Warp size in threads
     integer(int32), parameter :: BANK_WIDTH_BYTES = 4
-        !! Bank width in bytes
+    !! Bank width in bytes
 
 contains
     function get_ampere_architecture() result(props)
-    !! Ampere architecture (Compute Capability 8.0)
+        !! Ampere architecture (Compute Capability 8.0)
         type(device_props) :: props !! Ampere architecture properties
 
-        props%sm_count                   = 108
-        props%max_threads_per_sm         = 2048
-        props%max_blocks_per_sm          = 32
-        props%shared_mem_per_sm          = 164 * 1024
-        props%max_threads_per_block      = 1024
-        props%shared_mem_per_block       = 48 * 1024
-        props%l2_cache_size              = 40960 * 1024
-        props%compute_capability_major   = 8
-        props%compute_capability_minor   = 0
+        props%sm_count = 108
+        props%max_threads_per_sm = 2048
+        props%max_blocks_per_sm = 32
+        props%shared_mem_per_sm = 164 * 1024
+        props%max_threads_per_block = 1024
+        props%shared_mem_per_block = 48 * 1024
+        props%l2_cache_size = 40960 * 1024
+        props%compute_capability_major = 8
+        props%compute_capability_minor = 0
     end function get_ampere_architecture
 
     function get_volta_architecture() result(props)
-    !! Volta architecture (Compute Capability 7.0)
+        !! Volta architecture (Compute Capability 7.0)
         type(device_props) :: props !! Volta architecture properties
 
-        props%sm_count                   = 80
-        props%max_threads_per_sm         = 2048
-        props%max_blocks_per_sm          = 32
-        props%shared_mem_per_sm          = 96 * 1024
-        props%max_threads_per_block      = 1024
-        props%shared_mem_per_block       = 48 * 1024
-        props%l2_cache_size              = 6144 * 1024
-        props%compute_capability_major   = 7
-        props%compute_capability_minor   = 0
+        props%sm_count = 80
+        props%max_threads_per_sm = 2048
+        props%max_blocks_per_sm = 32
+        props%shared_mem_per_sm = 96 * 1024
+        props%max_threads_per_block = 1024
+        props%shared_mem_per_block = 48 * 1024
+        props%l2_cache_size = 6144 * 1024
+        props%compute_capability_major = 7
+        props%compute_capability_minor = 0
     end function get_volta_architecture
 
     pure function count_bank_conflicts(tile_size, block_rows, base_storage, padding) result(total_conflicts)
-    !! Counts bank conflicts for a given tile size, padding, element size, and block rows.
-        integer(int32), intent(in)  :: tile_size          !! Size of the tile
-        integer(int32), intent(in)  :: block_rows         !! Number of rows in the block
-        integer(int64), intent(in)  :: base_storage       !! Number of bytes needed to store single element
-        integer(int32), intent(in)  :: padding            !! Padding added to the tile
-        integer(int32)              :: total_conflicts    !! Total number of bank conflicts
-        integer(int32) :: stride                          !! Stride of the tile
-        integer(int32) :: thread_idx                      !! Thread index within the warp
-        integer(int32) :: bank                            !! Bank index
-        integer(int32) :: element_address                 !! Address of the element
-        integer(int32) :: address_in_bytes                !! Address of the element in bytes
-        integer(int32) :: bank_accesses(0:NUM_BANKS - 1)  !! Array to count bank accesses
-        integer(int32) :: thread_x                        !! Thread index in the x dimension
-        integer(int32) :: thread_y                        !! Thread index in the y dimension
-        integer(int32) :: load_conflicts                  !! Number of load bank conflicts
-        integer(int32) :: store_conflicts                 !! Number of store bank conflicts
-        integer(int32) :: offset                          !! Offset for the tile
+        !! Counts bank conflicts for a given tile size, padding, element size, and block rows.
+        integer(int32), intent(in) :: tile_size          !! Size of the tile
+        integer(int32), intent(in) :: block_rows         !! Number of rows in the block
+        integer(int64), intent(in) :: base_storage       !! Number of bytes needed to store single element
+        integer(int32), intent(in) :: padding            !! Padding added to the tile
+        integer(int32)             :: total_conflicts    !! Total number of bank conflicts
+        integer(int32)             :: stride                          !! Stride of the tile
+        integer(int32)             :: thread_idx                      !! Thread index within the warp
+        integer(int32)             :: bank                            !! Bank index
+        integer(int32)             :: element_address                 !! Address of the element
+        integer(int32)             :: address_in_bytes                !! Address of the element in bytes
+        integer(int32)             :: bank_accesses(0:NUM_BANKS - 1)  !! Array to count bank accesses
+        integer(int32)             :: thread_x                        !! Thread index in the x dimension
+        integer(int32)             :: thread_y                        !! Thread index in the y dimension
+        integer(int32)             :: load_conflicts                  !! Number of load bank conflicts
+        integer(int32)             :: store_conflicts                 !! Number of store bank conflicts
+        integer(int32)             :: offset                          !! Offset for the tile
 
         ! Check for validity
         if (block_rows > tile_size) then
@@ -173,14 +175,14 @@ contains
     end function count_bank_conflicts
 
     pure function estimate_optimal_padding(tile_size, block_rows, base_storage) result(padding)
-    !! Estimates the optimal padding for a given tile size and element size
-        integer(int32), intent(in)  :: tile_size      !! Size of the tile
-        integer(int32), intent(in)  :: block_rows     !! Number of rows in the block
-        integer(int64), intent(in)  :: base_storage   !! Number of bytes needed to store single element
-        integer(int32)              :: padding        !! Optimal padding to reduce bank conflicts
-        integer(int32) :: best_padding    !! Best padding found
-        integer(int32) :: min_conflicts   !! Minimum conflicts found
-        integer(int32) :: n_conflicts     !! Number of bank conflicts for the current padding
+        !! Estimates the optimal padding for a given tile size and element size
+        integer(int32), intent(in) :: tile_size      !! Size of the tile
+        integer(int32), intent(in) :: block_rows     !! Number of rows in the block
+        integer(int64), intent(in) :: base_storage   !! Number of bytes needed to store single element
+        integer(int32)             :: padding        !! Optimal padding to reduce bank conflicts
+        integer(int32)             :: best_padding    !! Best padding found
+        integer(int32)             :: min_conflicts   !! Minimum conflicts found
+        integer(int32)             :: n_conflicts     !! Number of bank conflicts for the current padding
 
         best_padding = 1  ! This is default, works in most cases
         min_conflicts = MAX_INT32
@@ -201,12 +203,12 @@ contains
     end function estimate_optimal_padding
 
     pure function estimate_bank_conflict_ratio(config, base_storage) result(ratio)
-    !! Estimates the bank conflict ratio for a given kernel configuration
-        type(kernel_config),  intent(in)  :: config         !! Kernel configuration
-        integer(int64),       intent(in)  :: base_storage   !! Number of bytes needed to store single element
-        real(real32)                      :: ratio          !! Bank conflict estimation
-        integer(int32) :: actual_conflicts      !! Actual number of bank conflicts for given configuration
-        integer(int32) :: worst_case_conflicts  !! Worst-case number of bank conflicts for given configuration
+        !! Estimates the bank conflict ratio for a given kernel configuration
+        type(kernel_config), intent(in) :: config         !! Kernel configuration
+        integer(int64),      intent(in) :: base_storage   !! Number of bytes needed to store single element
+        real(real32)                    :: ratio          !! Bank conflict estimation
+        integer(int32)                  :: actual_conflicts      !! Actual number of bank conflicts for given configuration
+        integer(int32)                  :: worst_case_conflicts  !! Worst-case number of bank conflicts for given configuration
 
         actual_conflicts = count_bank_conflicts(config%tile_size, config%block_rows, base_storage, config%padding)
         if (actual_conflicts == MAX_INT32) then
@@ -227,16 +229,16 @@ contains
     end function estimate_bank_conflict_ratio
 
     pure function estimate_occupancy(config, props, base_storage) result(occupancy)
-    !! Calculates theoretical occupancy for a given kernel configuration
-        type(kernel_config),    intent(in) :: config        !! Kernel configuration
-        type(device_props),     intent(in) :: props         !! GPU architecture properties
-        integer(int64),         intent(in) :: base_storage  !! Number of bytes needed to store single element
-        real(real32)                       :: occupancy     !! Estimated occupancy
-        integer(int32) :: threads_per_block         !! Number of threads per block
-        integer(int32) :: max_blocks_by_threads     !! Maximum number of blocks by threads
-        integer(int32) :: max_blocks_by_shared_mem  !! Maximum number of blocks by shared memory
-        integer(int32) :: max_active_blocks         !! Maximum number of active blocks
-        integer(int64) :: shared_mem_per_block      !! Shared memory per block
+        !! Calculates theoretical occupancy for a given kernel configuration
+        type(kernel_config), intent(in) :: config        !! Kernel configuration
+        type(device_props),  intent(in) :: props         !! GPU architecture properties
+        integer(int64),      intent(in) :: base_storage  !! Number of bytes needed to store single element
+        real(real32)                    :: occupancy     !! Estimated occupancy
+        integer(int32)                  :: threads_per_block         !! Number of threads per block
+        integer(int32)                  :: max_blocks_by_threads     !! Maximum number of blocks by threads
+        integer(int32)                  :: max_blocks_by_shared_mem  !! Maximum number of blocks by shared memory
+        integer(int32)                  :: max_active_blocks         !! Maximum number of active blocks
+        integer(int64)                  :: shared_mem_per_block      !! Shared memory per block
 
         ! Limits by number of threads in multiprocessor
         threads_per_block = config%tile_size * config%block_rows
@@ -264,51 +266,51 @@ contains
     end function estimate_occupancy
 
     function estimate_memory_pressure(dims, tile_dim, other_dim, base_storage, props) result(pressure)
-    !! Analytical estimation of memory pressure based on GPU architecture
-        integer(int32),         intent(in)  :: dims(:)        !! Size of the problem
-        integer(int32),         intent(in)  :: tile_dim       !! Tile dimension
-        integer(int32),         intent(in)  :: other_dim      !! Other dimension (not tiled)
-        integer(int64),         intent(in)  :: base_storage   !! Number of bytes needed to store single element
-        type(device_props),     intent(in)  :: props           !! GPU architecture properties
-        real(real32)                        :: pressure       !! Pressure metric
-        integer(int64)  :: matrix_size_bytes      !! Size of the matrix in bytes
-        integer(int64)  :: shared_mem_total_bytes !! Total shared memory available for a GPU
-        real(real32)    :: memory_utilization     !! Memory utilization metric
-        real(real32)    :: cache_efficiency       !! Cache efficiency metric
-        real(real32)    :: locality_factor        !! Locality factor metric
-        real(real32)    :: aspect_ratio           !! Aspect ratio metric
-        integer(int32)  :: nx                     !! Size of the matrix in the x dimension
-        integer(int32)  :: ny                     !! Size of the matrix in the y dimension
-        integer(int32)  :: nz                     !! Size of the matrix in the z dimension
-        integer(int32)  :: min_dim                !! Minimum dimension size
+        !! Analytical estimation of memory pressure based on GPU architecture
+        integer(int32),     intent(in) :: dims(:)        !! Size of the problem
+        integer(int32),     intent(in) :: tile_dim       !! Tile dimension
+        integer(int32),     intent(in) :: other_dim      !! Other dimension (not tiled)
+        integer(int64),     intent(in) :: base_storage   !! Number of bytes needed to store single element
+        type(device_props), intent(in) :: props           !! GPU architecture properties
+        real(real32)                   :: pressure       !! Pressure metric
+        integer(int64)                 :: matrix_size_bytes      !! Size of the matrix in bytes
+        integer(int64)                 :: shared_mem_total_bytes !! Total shared memory available for a GPU
+        real(real32)                   :: memory_utilization     !! Memory utilization metric
+        real(real32)                   :: cache_efficiency       !! Cache efficiency metric
+        real(real32)                   :: locality_factor        !! Locality factor metric
+        real(real32)                   :: aspect_ratio           !! Aspect ratio metric
+        integer(int32)                 :: nx                     !! Size of the matrix in the x dimension
+        integer(int32)                 :: ny                     !! Size of the matrix in the y dimension
+        integer(int32)                 :: nz                     !! Size of the matrix in the z dimension
+        integer(int32)                 :: min_dim                !! Minimum dimension size
 
         nx = dims(1);           nx = max(nx, 1)
         ny = dims(tile_dim);    ny = max(ny, 1)
         nz = dims(other_dim);   nz = max(nz, 1)
         min_dim = min(nx, ny)
 
-        matrix_size_bytes = product(dims) * base_storage
+        matrix_size_bytes = product(int(dims,int64)) * base_storage
         shared_mem_total_bytes = props%shared_mem_per_sm * int(props%sm_count, int64)
 
         ! 2D model of memory pressure: Shared Memory + L2 Cache vs Global Memory
         if (matrix_size_bytes > props%l2_cache_size) then
-        ! Matrix does not fit in L2 - high pressure on global memory
+            ! Matrix does not fit in L2 - high pressure on global memory
             memory_utilization = 0.9
         else if (matrix_size_bytes > shared_mem_total_bytes) then
-        ! Matrix fits in L2 but not in shared memory - medium pressure
+            ! Matrix fits in L2 but not in shared memory - medium pressure
             memory_utilization = 0.6
         else if (matrix_size_bytes < 1024_int64) then
-        ! No pressure
+            ! No pressure
             memory_utilization = 0.1
         else
-        ! Matrix fits in shared memory - low pressure
+            ! Matrix fits in shared memory - low pressure
             memory_utilization = 0.3
         end if
 
         ! Analytical estimation of cache efficiency based on access pattern
         aspect_ratio = real(max(nx, ny)) / real(min_dim)
         if (nz == 1) then
-        ! 2D case
+            ! 2D case
             if (nx == ny) then
                 ! Square matrix - good spatial locality when transposed
                 cache_efficiency = 0.8
@@ -320,7 +322,7 @@ contains
                 cache_efficiency = 0.7
             end if
         else
-        ! 3D case - additional dimension affects cache efficiency
+            ! 3D case - additional dimension affects cache efficiency
             if (nx == ny .and. nz <= 16) then
                 ! Square layers with small depth - good locality
                 cache_efficiency = 0.7
@@ -347,26 +349,26 @@ contains
     end function estimate_memory_pressure
 
     function estimate_coalescing(dims, tile_dim, other_dim, kernel_type, config, base_storage, neighbor_data) result(score)
-    !! Estimate memory coalescing efficiency for a given kernel configuration and transpose type
-        integer(int32),           intent(in)  :: dims(:)        !! Local dimensions of the input data
-        integer(int32),           intent(in)  :: tile_dim       !! Tile dimension
-        integer(int32),           intent(in)  :: other_dim      !! Other dimension (not tiled)
-        type(kernel_type_t),      intent(in)  :: kernel_type    !! Type of kernel
-        type(kernel_config),      intent(in)  :: config         !! Kernel configuration
-        integer(int64),           intent(in)  :: base_storage   !! Number of bytes needed to store single element
-        integer(int32), optional, intent(in)  :: neighbor_data(:) !! Neighboring data dimensions for pipelined kernels
-        real(real32)                          :: score          !! Coalescing score
-        real(real32)    :: read_efficiency     !! Read efficiency score
-        real(real32)    :: write_efficiency    !! Write efficiency score
-        real(real32)    :: thread_utilization  !! Thread utilization score
-        real(real32)    :: dimension_penalty   !! Penalty based on dimension sizes
-        integer(int32)  :: tile_size           !! Tile size (X dimension)
-        integer(int32)  :: block_rows          !! Number of rows in the block (Y dimension)
-        integer(int32)  :: threads_per_block   !! Number of threads per block
-        integer(int32)  :: nx, ny, nz          !! Problem dimensions
-        integer(int32)  :: read_stride         !! Stride for reading
-        integer(int32)  :: write_stride        !! Stride for writing
-        real(real32)    :: cache_efficiency    !! Cache line utilization efficiency
+        !! Estimate memory coalescing efficiency for a given kernel configuration and transpose type
+        integer(int32),           intent(in) :: dims(:)        !! Local dimensions of the input data
+        integer(int32),           intent(in) :: tile_dim       !! Tile dimension
+        integer(int32),           intent(in) :: other_dim      !! Other dimension (not tiled)
+        type(kernel_type_t),      intent(in) :: kernel_type    !! Type of kernel
+        type(kernel_config),      intent(in) :: config         !! Kernel configuration
+        integer(int64),           intent(in) :: base_storage   !! Number of bytes needed to store single element
+        integer(int32), optional, intent(in) :: neighbor_data(:) !! Neighboring data dimensions for pipelined kernels
+        real(real32)                         :: score          !! Coalescing score
+        real(real32)                         :: read_efficiency     !! Read efficiency score
+        real(real32)                         :: write_efficiency    !! Write efficiency score
+        real(real32)                         :: thread_utilization  !! Thread utilization score
+        real(real32)                         :: dimension_penalty   !! Penalty based on dimension sizes
+        integer(int32)                       :: tile_size           !! Tile size (X dimension)
+        integer(int32)                       :: block_rows          !! Number of rows in the block (Y dimension)
+        integer(int32)                       :: threads_per_block   !! Number of threads per block
+        integer(int32)                       :: nx, ny, nz          !! Problem dimensions
+        integer(int32)                       :: read_stride         !! Stride for reading
+        integer(int32)                       :: write_stride        !! Stride for writing
+        real(real32)                         :: cache_efficiency    !! Cache line utilization efficiency
 
         tile_size = config%tile_size
         block_rows = config%block_rows
@@ -408,7 +410,7 @@ contains
 
         ! Calculate read efficiency based on memory access pattern
         if (tile_size >= WARP_SIZE) then
-        ! Full warp coalescing for reads
+            ! Full warp coalescing for reads
             read_efficiency = 1.0
         else
             read_efficiency = real(tile_size) / real(WARP_SIZE)
@@ -416,19 +418,19 @@ contains
 
         ! Apply stride penalty for reads
         if (read_stride == 1) then
-        ! Perfect coalescing
+            ! Perfect coalescing
             read_efficiency = read_efficiency * 1.0
         else if (read_stride <= 4) then
-        ! Good coalescing
+            ! Good coalescing
             read_efficiency = read_efficiency * 0.95
         else if (read_stride <= 32) then
-        ! Acceptable coalescing
+            ! Acceptable coalescing
             read_efficiency = read_efficiency * 0.85
         else if (read_stride <= 128) then
-        ! Poor coalescing
+            ! Poor coalescing
             read_efficiency = read_efficiency * 0.70
         else
-        ! Very poor coalescing
+            ! Very poor coalescing
             read_efficiency = read_efficiency * 0.50
         end if
 
@@ -498,46 +500,72 @@ contains
 
         ! Combined score - writing is more critical for transpose operations
         score = 0.20 * read_efficiency + 0.65 * write_efficiency + 0.15 * thread_utilization
-    
+
     end function estimate_coalescing
 
-    subroutine generate_candidates(dims, tile_dim, other_dim, base_storage, props, candidates, num_candidates)
-    !! Generate kernel configuration candidates for given problem
-        integer(int32),           intent(in)  :: dims(:)        !! Local dimensions of the input data, always 3D
-        integer(int32),           intent(in)  :: tile_dim       !! Tile dimension
-        integer(int32),           intent(in)  :: other_dim      !! Other dimension (not tiled)
-        integer(int64),           intent(in)  :: base_storage   !! Number of bytes needed to store single element
-        type(device_props),       intent(in)  :: props          !! GPU architecture properties
-        type(kernel_config),      intent(out) :: candidates(:)  !! Generated kernel configurations
-        integer(int32),           intent(out) :: num_candidates !! Number of generated candidates
-        integer(int32)  :: nx                 !! Local dimension X
-        integer(int32)  :: ny                 !! Local dimension Y
-        integer(int32)  :: tile_sizes(N_TILES_CANDIDATES)      !! Tile sizes to consider
-        integer(int32)  :: block_heights(N_BLOCKS_CANDIDATES)   !! Block heights to consider
-        integer(int32)  :: i                  !! Counter
-        integer(int32)  :: j                  !! Counter
-        integer(int32)  :: k                  !! Counter
-        integer(int32)  :: tile_size          !! Current tile size
-        integer(int32)  :: block_rows         !! Current number of block rows
-        logical         :: is_asymmetric      !! Flag for asymmetric problem
-        logical         :: is_square          !! Flag for square problem
-        logical         :: is_large           !! Flag for large problem
-        logical         :: is_found           !! Flag for found configuration
-        real(real32)    :: aspect_ratio       !! Aspect ratio of the problem
-        real(real32)    :: memory_bandwidth   !! Estimated memory bandwidth pressure
-        integer(int32)  :: optimal_tile_size  !! Optimal tile size
-        integer(int32)  :: optimal_block_rows !! Optimal number of block rows
-        integer(int32)  :: threads_per_block  !! Number of threads per block
-        integer(int32)  :: padding            !! Padding size
-        integer(int64)  :: shared_mem_usage   !! Shared memory usage per block
+    pure logical function tile_fits_shared_memory(tile_size, padding, element_bytes, props) result(fits)
+        integer(int32),     intent(in) :: tile_size
+        integer(int32),     intent(in) :: padding
+        integer(int64),     intent(in) :: element_bytes
+        type(device_props), intent(in) :: props
+
+        ! Reserve 10% of the per-block limit, including padding in the tile footprint.
+        fits = element_bytes * tile_size * (tile_size + padding) < int(props%shared_mem_per_block * 0.9_real64, int64)
+    end function
+
+    subroutine generate_copy_candidates(props, candidates, num_candidates)
+        type(device_props), intent(in) :: props
+        type(kernel_config), intent(out) :: candidates(:)
+        integer(int32), intent(out) :: num_candidates
+        integer(int32) :: threads
+
+        num_candidates = 0
+        threads = WARP_SIZE
+        do while (threads <= props%max_threads_per_block)
+            num_candidates = num_candidates + 1
+            ! candidates(num_candidates) = kernel_config(threads, 1, 0)
+            threads = 2 * threads
+        enddo
+    end subroutine generate_copy_candidates
+
+    subroutine generate_candidates(dims, tile_dim, other_dim, base_storage, props, input_format, output_format, candidates, num_candidates)
+        !! Generate kernel configuration candidates for given problem
+        integer(int32),      intent(in)  :: dims(:)        !! Local dimensions of the input data, always 3D
+        integer(int32),      intent(in)  :: tile_dim       !! Tile dimension
+        integer(int32),      intent(in)  :: other_dim      !! Other dimension (not tiled)
+        integer(int64),      intent(in)  :: base_storage   !! Number of bytes needed to store single element
+        type(device_props),  intent(in) :: props          !! GPU architecture properties
+        type(dtfft_format_t),intent(in) :: input_format
+        type(dtfft_format_t),intent(in) :: output_format
+        type(kernel_config), intent(out) :: candidates(:)  !! Generated kernel configurations
+        integer(int32),      intent(out) :: num_candidates !! Number of generated candidates
+        integer(int32)                   :: nx                 !! Local dimension X
+        integer(int32)                   :: ny                 !! Local dimension Y
+        integer(int32)                   :: tile_sizes(N_TILES_CANDIDATES)      !! Tile sizes to consider
+        integer(int32)                   :: block_heights(N_BLOCKS_CANDIDATES)   !! Block heights to consider
+        integer(int32)                   :: i                  !! Counter
+        integer(int32)                   :: j                  !! Counter
+        integer(int32)                   :: k                  !! Counter
+        integer(int32)                   :: tile_size          !! Current tile size
+        integer(int32)                   :: block_rows         !! Current number of block rows
+        logical                          :: is_asymmetric      !! Flag for asymmetric problem
+        logical                          :: is_square          !! Flag for square problem
+        logical                          :: is_large           !! Flag for large problem
+        logical                          :: is_found           !! Flag for found configuration
+        real(real32)                     :: aspect_ratio       !! Aspect ratio of the problem
+        real(real32)                     :: memory_bandwidth   !! Estimated memory bandwidth pressure
+        integer(int32)                   :: optimal_tile_size  !! Optimal tile size
+        integer(int32)                   :: optimal_block_rows !! Optimal number of block rows
+        integer(int32)                   :: threads_per_block  !! Number of threads per block
+        integer(int32)                   :: padding            !! Padding size
 
         ! WRITE_DEBUG("Generating kernel configuration candidates..")
         nx = dims(1);           nx = max(nx, 1)
         ny = dims(tile_dim);    ny = max(ny, 1)
 
         is_square = abs(nx - ny) <= max(nx, ny) / 10
-        is_large = 1_int64 * product(dims) > (int(props%l2_cache_size, int64) / base_storage)
-        is_asymmetric = (nx > 4 * ny) .or. (ny > 4 * nx)
+        is_large = product(int(dims,int64)) > (int(props%l2_cache_size, int64) / base_storage)
+        is_asymmetric = (nx > 4_int64 * ny) .or. (ny > 4_int64 * nx)
         aspect_ratio = real(max(nx, ny)) / real(min(nx, ny))
 
         memory_bandwidth = estimate_memory_pressure(dims, tile_dim, other_dim, base_storage, props)
@@ -562,11 +590,11 @@ contains
                 optimal_block_rows = 16
             end if
         else if (.not. is_large ) then
-        ! Small matrix with low pressure - prefer smaller blocks
+            ! Small matrix with low pressure - prefer smaller blocks
             optimal_tile_size = 16
             optimal_block_rows = 4
         else
-        ! Default case
+            ! Default case
             optimal_tile_size = 32
             if (base_storage >= DOUBLE_STORAGE_SIZE) then
                 optimal_block_rows = 4
@@ -613,9 +641,7 @@ contains
                 if (mod(tile_size * block_rows, WARP_SIZE) /= 0) cycle
 
                 padding = estimate_optimal_padding(tile_size, block_rows, base_storage)
-                shared_mem_usage = tile_size * (tile_size + padding) * base_storage
-                ! Reserving 10% of shared memory
-                if (shared_mem_usage >= int(props%shared_mem_per_block * 0.9_real64, int64)) cycle
+                if (.not. tile_fits_shared_memory(tile_size, padding, base_storage, props)) cycle
 
                 ! Checking if candidate was added before
                 is_found = .false.
@@ -637,16 +663,21 @@ contains
             end do
             if (num_candidates > size(candidates)) exit
         end do
+#ifdef DTFFT_DEBUG
+        if (num_candidates == 0) then
+            INTERNAL_ERROR("No valid CUDA launch configurations")
+        endif
+#endif
         ! WRITE_DEBUG("Generated "//to_str(num_candidates)//" candidates")
     end subroutine generate_candidates
 
     subroutine find_valid_combination(base_tile, base_rows)
-    !! This subroutine optimizes the tile size and number of rows for narrow matrices
-    !! by adjusting them to be compatible with the warp size.
-        integer(int32), intent(inout) :: base_tile    !!< Tile size
-        integer(int32), intent(inout) :: base_rows    !!< Number of rows
-        integer(int32) :: best_tile !! Optimized tile size
-        integer(int32) :: best_rows !! Optimized number of rows
+        !! This subroutine optimizes the tile size and number of rows for narrow matrices
+        !! by adjusting them to be compatible with the warp size.
+        integer(int32), intent(inout) :: base_tile    !!! Tile size
+        integer(int32), intent(inout) :: base_rows    !!! Number of rows
+        integer(int32)                :: best_tile !! Optimized tile size
+        integer(int32)                :: best_rows !! Optimized number of rows
 
         best_tile = (base_tile + WARP_SIZE - 1) / WARP_SIZE * WARP_SIZE
         best_tile = min(256, max(8, best_tile))
@@ -664,26 +695,26 @@ contains
     end subroutine find_valid_combination
 
     function evaluate_analytical_performance(dims, tile_dim, other_dim, kernel_type, config, props, base_storage, neighbor_data) result(score)
-    !! This function evaluates the performance of a kernel configuration
-    !! based on various architectural and problem-specific parameters.
-        integer(int32),           intent(in)  :: dims(:)        !! Problem dimensions
-        integer(int32),           intent(in)  :: tile_dim       !! Tile dimension
-        integer(int32),           intent(in)  :: other_dim      !! Other dimension (not tiled)
-        type(kernel_type_t),      intent(in)  :: kernel_type    !! Type of kernel_type to evaluate
-        type(kernel_config),      intent(in)  :: config         !! Kernel configuration
-        type(device_props),       intent(in)  :: props          !! GPU architecture properties
-        integer(int64),           intent(in)  :: base_storage   !! Number of bytes needed to store single element
-        integer(int32), optional, intent(in)  :: neighbor_data(:) !! Neighboring data dimensions for pipelined kernels
-        real(real32)                          :: score          !! Performance score
+        !! This function evaluates the performance of a kernel configuration
+        !! based on various architectural and problem-specific parameters.
+        integer(int32),           intent(in) :: dims(:)        !! Problem dimensions
+        integer(int32),           intent(in) :: tile_dim       !! Tile dimension
+        integer(int32),           intent(in) :: other_dim      !! Other dimension (not tiled)
+        type(kernel_type_t),      intent(in) :: kernel_type    !! Type of kernel_type to evaluate
+        type(kernel_config),      intent(in) :: config         !! Kernel configuration
+        type(device_props),       intent(in) :: props          !! GPU architecture properties
+        integer(int64),           intent(in) :: base_storage   !! Number of bytes needed to store single element
+        integer(int32), optional, intent(in) :: neighbor_data(:) !! Neighboring data dimensions for pipelined kernels
+        real(real32)                         :: score          !! Performance score
         ! integer(int32)  :: n_bank_conflicts             !! Number of bank conflicts
-        integer(int32)  :: tile_size                    !! Tile size
-        integer(int32)  :: block_rows                   !! Number of rows in a block
-        real(real32)    :: occupancy_score              !! Occupancy score
-        real(real32)    :: memory_access_score          !! Memory access score
-        real(real32)    :: computation_efficiency_score !! Computation efficiency score
-        real(real32)    :: occupancy                    !! Raw occupancy score
-        real(real32)    :: coalescing_efficiency        !! Coalescing efficiency score
-        real(real32)    :: bank_conflict_ratio          !! Bank conflict ratio
+        integer(int32) :: tile_size                    !! Tile size
+        integer(int32) :: block_rows                   !! Number of rows in a block
+        real(real32)   :: occupancy_score              !! Occupancy score
+        real(real32)   :: memory_access_score          !! Memory access score
+        real(real32)   :: computation_efficiency_score !! Computation efficiency score
+        real(real32)   :: occupancy                    !! Raw occupancy score
+        real(real32)   :: coalescing_efficiency        !! Coalescing efficiency score
+        real(real32)   :: bank_conflict_ratio          !! Bank conflict ratio
         ! real(real32)    :: x_waste                      !! X waste
         ! real(real32)    :: y_waste                      !! Y waste
         ! real(real32)    :: total_efficiency             !! Total efficiency
@@ -691,6 +722,19 @@ contains
         tile_size = config%tile_size
         block_rows = config%block_rows
 
+        if (any(kernel_type == [KERNEL_COPY, KERNEL_COPY_PIPELINED])) then
+            ! Linear copies have no shared tile. Rank blocks by active threads and useful lanes.
+            block
+                integer(int64) :: count, blocks
+                integer(int32) :: resident_blocks
+                count = product(int(dims,int64))
+                blocks = 1 + (count - 1) / tile_size
+                resident_blocks = min(props%max_blocks_per_sm, props%max_threads_per_sm / tile_size)
+                score = real(resident_blocks * tile_size,real32) / props%max_threads_per_sm &
+                        * (real(count,real32) / real(blocks * tile_size,real32))
+            end block
+            return
+        endif
         occupancy = estimate_occupancy(config, props, base_storage)
         if (occupancy >= 0.5 .and. occupancy <= 0.75) then
             occupancy_score = 1.0
@@ -736,7 +780,7 @@ contains
         score = 0.35 * occupancy_score                  &
                 + 0.55 * memory_access_score            &
                 + 0.10 * computation_efficiency_score
-            ! + 0.10 * workload_balance_score
+        ! + 0.10 * workload_balance_score
 
         score = max(0.0, min(1.0, score))
         ! n_bank_conflicts = count_bank_conflicts(tile_size, block_rows, base_storage, config%padding)
@@ -753,15 +797,15 @@ contains
     end function evaluate_analytical_performance
 
     subroutine sort_candidates_by_score(scores, num_candidates, sorted_indices)
-    !! Sorting candidates by their performance scores
+        !! Sorting candidates by their performance scores
         real(real32),   intent(in)  :: scores(:)          !! Performance scores of candidates generated by `evaluate_analytical_performance`
         integer(int32), intent(in)  :: num_candidates     !! Number of candidates
         integer(int32), intent(out) :: sorted_indices(:)  !! Sorted indices of candidates
-        integer(int32)  :: i            !! Counter
-        integer(int32)  :: j            !! Counter
-        integer(int32)  :: max_idx      !! Index of the maximum element
-        real(real32)    :: max_score    !! Maximum score found
-        logical :: used(num_candidates) !! Array to track used candidates
+        integer(int32)              :: i            !! Counter
+        integer(int32)              :: j            !! Counter
+        integer(int32)              :: max_idx      !! Index of the maximum element
+        real(real32)                :: max_score    !! Maximum score found
+        logical                     :: used(num_candidates) !! Array to track used candidates
 
         used = .false.
 
@@ -770,8 +814,8 @@ contains
             max_idx = 0
             do j = 1, num_candidates
                 if (.not. used(j) .and. scores(j) > max_score) then
-                max_score = scores(j)
-                max_idx = j
+                    max_score = scores(j)
+                    max_idx = j
                 end if
             end do
 

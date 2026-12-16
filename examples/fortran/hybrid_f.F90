@@ -90,12 +90,8 @@ implicit none
 
   call scaleComplexDouble(executor%val, c_loc(input), int(local_size, c_size_t), &
                           GLOBAL_SIZE, config%platform%val, stream)
-#ifndef DTFFT_WITH_MOCK_ENABLED
   call checkAndReportComplexDouble(GLOBAL_SIZE, tf, tb, c_loc(input), int(local_size, c_size_t), &
                                   c_loc(reference), config%platform%val)
-#else
-  call checkAndReportComplexDouble(GLOBAL_SIZE, tf, tb, c_loc(input), int(local_size, c_size_t), c_loc(reference))
-#endif
 
   call plan%mem_free(aux, ierr); DTFFT_CHECK(ierr)
   call plan%mem_free(output, ierr); DTFFT_CHECK(ierr)

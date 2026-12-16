@@ -15,7 +15,7 @@
 #endif
 
 subroutine FUNC_NAME (n_global, tf, tb, buffer, buf_size, check  &
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_WITH_MOCK_ENABLED)
+#ifdef DTFFT_WITH_CUDA
                       , platform                                 &
 #endif
 ) bind(C, name=FUNC_NAME_STR)
@@ -25,8 +25,10 @@ subroutine FUNC_NAME (n_global, tf, tb, buffer, buf_size, check  &
   type(c_ptr),       value, intent(in)  :: buffer
   integer(c_size_t), value, intent(in)  :: buf_size
   type(c_ptr),       value, intent(in)  :: check
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_WITH_MOCK_ENABLED)
+#ifdef DTFFT_WITH_CUDA
   integer(c_int32_t),value, intent(in)  :: platform
+#endif
+#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_WITH_MOCK_ENABLED)
   type(c_ptr) :: buffer_h
 #endif
   real(ERROR_PRECISION) :: local_error

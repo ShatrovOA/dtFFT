@@ -492,6 +492,11 @@ Accepted Values
     to ``cuda`` (via :ref:`DTFFT_PLATFORM<dtfft_platform_env>` or :f:type:`dtfft_config_t`).
 
 
+DTFFT_INTERLEAVED_OUTPUT
+========================
+
+For a mixed FFT plan whose last active transform is R2R after C2C or R2C, set this to ``1`` to store each real component next to its imaginary component. The default (``0``) stores all real components of each local row followed by its imaginary components. The setting applies to Fourier bricks when execution performs a final Fourier reshape and to the final pencil otherwise. Backward execution accepts the same format. Plan creation and loading both use the current setting.
+
 DTFFT_ENABLE_FOURIER_RESHAPE
 ============================
 

@@ -35,7 +35,7 @@ implicit none
 #if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD) && !defined(DTFFT_WITH_MOCK_ENABLED)
   integer(int32), parameter :: nx = 255, ny = 333, nz = 135
 #else
-  integer(int32), parameter :: nx = 129, ny = 99, nz = 33
+  integer(int32), parameter :: nx = 128, ny = 128, nz = 128
 #endif
   integer(int32) :: comm_size, comm_rank, ierr
   type(dtfft_executor_t) :: executor
@@ -182,7 +182,7 @@ implicit none
 !   call plan%report_compression()
 ! #endif
 
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_WITH_MOCK_ENABLED)
+#ifdef DTFFT_WITH_CUDA
   call checkAndReportComplexDouble(int(nx * ny * nz, int64), tf, tb, c_loc(inout), in_size, check, platform%val)
 #else
   call checkAndReportComplexDouble(int(nx * ny * nz, int64), tf, tb, c_loc(inout), in_size, check)

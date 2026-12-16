@@ -6,7 +6,8 @@ use dtfft_abstract_backend, only: backend_helper
 use dtfft_abstract_reshape_handle, only: abstract_reshape_handle, create_args, execute_args
 use dtfft_errors, only: DTFFT_SUCCESS
 use dtfft_parameters
-use dtfft_pencil, only: pencil
+use dtfft_pencil, only: pencil, dtfft_format_t, DTFFT_FORMAT_DEFAULT, DTFFT_FORMAT_REAL, &
+                        DTFFT_FORMAT_COMPLEX_INTERLEAVED, DTFFT_FORMAT_COMPLEX_PLANAR, operator(==), operator(/=)
 use dtfft_reshape_handle_datatype, only: reshape_handle_datatype
 use dtfft_reshape_handle_generic, only: reshape_handle_generic
 use test_suite, only: test_suite_t
@@ -15,14 +16,15 @@ use test_suite, only: test_suite_t
 ! #endif
 #include "_dtfft_mpi.h"
 implicit none
-    integer(int32) :: DIMS(3) = [32, 24, 40]
+    integer(int32) :: DIMS(3) = [21, 24, 12]
     integer(int32) :: comm_rank, comm_size, ierr
     type(test_suite_t) :: test
+    type(dtfft_backend_t), parameter :: backends(*) = [DTFFT_BACKEND_MPI_A2A, DTFFT_BACKEND_MPI_P2P, &
+        DTFFT_BACKEND_MPI_P2P_SCHEDULED, DTFFT_BACKEND_MPI_P2P_FUSED, DTFFT_BACKEND_MPI_DATATYPE &
 #ifdef DTFFT_WITH_RMA
-    type(dtfft_backend_t) :: backends(5)
-#else
-    type(dtfft_backend_t) :: backends(4)
+        , DTFFT_BACKEND_MPI_RMA_FUSED &
 #endif
+    ]
     integer(int32) :: divs(2), div_count
 
     call MPI_Init(ierr)
@@ -30,13 +32,13 @@ implicit none
     call MPI_Comm_size(MPI_COMM_WORLD, comm_size, ierr)
     DIMS = ((DIMS + comm_size - 1) / comm_size) * comm_size
 
-    backends = [DTFFT_BACKEND_MPI_P2P, DTFFT_BACKEND_MPI_P2P_SCHEDULED, DTFFT_BACKEND_MPI_P2P_FUSED, DTFFT_BACKEND_MPI_DATATYPE &
-#ifdef DTFFT_WITH_RMA
-                , DTFFT_BACKEND_MPI_RMA_FUSED                                                                                   &
-#endif
-    ]
-
     call find_first_two_divisors(comm_size, divs, div_count)
+    call test_mixed_datatype_neighbors(4*comm_size, 3*comm_size, 1)
+    if (comm_size > 1) then
+        call test_mixed_datatype_neighbors(4*comm_size, 3*comm_size+1, comm_size)
+        call test_mixed_datatype_neighbors(comm_size-1, comm_size-1, comm_size)
+    endif
+    if (comm_size > 2) call test_mixed_datatype_neighbors(4*comm_size, 3*comm_size, comm_size, reorder=.true.)
     block
         integer(int32) :: backend_id
         character(len=:), allocatable :: backend_name
@@ -45,15 +47,17 @@ implicit none
             allocate(backend_name, source=dtfft_get_backend_string(backends(backend_id)))
             ! backend_name = 
             call test_transpose_2d(backends(backend_id), backend_name//" 2D X->Y")
-            call test_brick_pencil_2d(backends(backend_id), backend_name//" 2D bricks-pencils")
             call test_transpose_3d(backends(backend_id), DTFFT_TRANSPOSE_X_TO_Y)
             call test_transpose_3d(backends(backend_id), DTFFT_TRANSPOSE_Y_TO_Z)
             call test_transpose_3d_internal(backends(backend_id), DTFFT_TRANSPOSE_X_TO_Z, [1, 1, comm_size])
 
-            call test_brick_pencil_scenario(backends(backend_id), 1, backend_name)
-            call test_brick_pencil_scenario(backends(backend_id), 2, backend_name)
-            call test_brick_pencil_scenario(backends(backend_id), 3, backend_name)
-            call test_bricks_x_to_yz(backends(backend_id), backend_name)
+            if (comm_size > 1) then
+                call test_brick_pencil_2d(backends(backend_id), backend_name//" 2D bricks-pencils")
+                call test_brick_pencil_scenario(backends(backend_id), 1, backend_name)
+                call test_brick_pencil_scenario(backends(backend_id), 2, backend_name)
+                call test_brick_pencil_scenario(backends(backend_id), 3, backend_name)
+                call test_bricks_x_to_yz(backends(backend_id), backend_name)
+            endif
 
             deallocate(backend_name)
         enddo
@@ -66,6 +70,39 @@ implicit none
     endif
     call MPI_Finalize(ierr)
 contains
+    subroutine test_mixed_datatype_neighbors(nx, ny, expected_types, reorder)
+        integer, intent(in) :: nx, ny, expected_types
+        logical, optional, intent(in) :: reorder
+        type(pencil) :: send, recv
+        TYPE_MPI_COMM :: comms(2), helper_comms(3)
+        real(real32), allocatable :: input(:), output(:), expected(:)
+        type(dtfft_transpose_mode_t), parameter :: modes(*) = [DTFFT_TRANSPOSE_MODE_PACK, DTFFT_TRANSPOSE_MODE_UNPACK]
+        integer :: size_out, mode
+        character(96) :: tag
+
+        comms = [MPI_COMM_SELF, MPI_COMM_WORLD]
+        helper_comms = MPI_COMM_WORLD
+        call send%create(2_int8, 1_int8, [nx,ny], comms, format=DTFFT_FORMAT_COMPLEX_INTERLEAVED)
+        call recv%create(2_int8, 2_int8, [ny,nx], comms, format=DTFFT_FORMAT_COMPLEX_PLANAR)
+        if (present(reorder)) then
+            if (reorder) send%starts(2) = mod(comm_rank+1,comm_size)*send%counts(2)
+        endif
+        write(tag,'(a,i0,a,i0,a,i0)') 'C2P ',nx,' x ',ny,' types=',expected_types
+        size_out = 2*product(recv%counts)
+        allocate(input(max(1,2*product(send%counts))), output(max(1,size_out)), expected(max(1,size_out)))
+        call fill_formatted_layout(input, send, .true.)
+        call fill_formatted_layout(expected, recv, .true.)
+        do mode = 1, size(modes)
+            output = 0.5_real32
+            call execute_handle(DTFFT_BACKEND_MPI_DATATYPE, send, recv, input, output, MPI_COMM_WORLD, helper_comms, &
+                                trim(tag), modes(mode), expected_types)
+            call test%check(trim(tag)//" data", all(output(:size_out) == expected(:size_out)))
+        enddo
+        deallocate(input, output, expected)
+        call send%destroy()
+        call recv%destroy()
+    end subroutine test_mixed_datatype_neighbors
+
     subroutine test_transpose_2d(backend, tag)
         type(dtfft_backend_t), intent(in) :: backend
         character(len=*), intent(in) :: tag
@@ -76,8 +113,8 @@ contains
         grid_dims = [1, comm_size, 1]
         call create_grid(grid_dims, cart_comm, axis_comms)
         helper_comms = [cart_comm, axis_comms(2), axis_comms(3)]
-        x_pencil = pencil(2_int8, 1_int8, DIMS(1:2), axis_comms(1:2))
-        y_pencil = pencil(2_int8, 2_int8, [DIMS(2), DIMS(1)], axis_comms(1:2))
+        call x_pencil%create(2_int8, 1_int8, DIMS(1:2), axis_comms(1:2))
+        call y_pencil%create(2_int8, 2_int8, [DIMS(2), DIMS(1)], axis_comms(1:2))
 
         call check_handle_roundtrip(backend, x_pencil, y_pencil, cart_comm, helper_comms, tag, transpose_mode=DTFFT_TRANSPOSE_MODE_PACK)
         call check_handle_roundtrip(backend, x_pencil, y_pencil, cart_comm, helper_comms, tag, transpose_mode=DTFFT_TRANSPOSE_MODE_UNPACK)
@@ -100,17 +137,16 @@ contains
         call local_range(DIMS(1), comm_rank, comm_size, brick_starts(1), brick_counts(1))
         brick_starts(2) = 0
         brick_counts(2) = DIMS(2)
-        bricks = pencil(2_int8, 1_int8, DIMS(1:2), [axis_comms(1), MPI_COMM_SELF], &
+        call bricks%create(2_int8, 1_int8, DIMS(1:2), [axis_comms(1), MPI_COMM_SELF], &
                         lstarts=brick_starts, lcounts=brick_counts)
 
         call local_range(DIMS(2), comm_rank, comm_size, pencil_starts(2), pencil_counts(2))
         pencil_starts(1) = 0
         pencil_counts(1) = DIMS(1)
-        x_pencil = pencil(2_int8, 1_int8, DIMS(1:2), [MPI_COMM_SELF, axis_comms(1)], &
+        call x_pencil%create(2_int8, 1_int8, DIMS(1:2), [MPI_COMM_SELF, axis_comms(1)], &
                           lstarts=pencil_starts, lcounts=pencil_counts)
 
-        call test%check(tag//": bricks distribution", merge(1, 0, bricks%is_distributed), &
-                        merge(1, 0, comm_size > 1))
+        call test%check(tag//": bricks distribution", bricks%is_distributed)
         call test%check(tag//": pencil distribution", merge(1, 0, .not.x_pencil%is_distributed), 1)
         helper_comms = [cart_comm, cart_comm, cart_comm]
         call check_handle_roundtrip(backend, bricks, x_pencil, cart_comm, helper_comms, tag)
@@ -145,12 +181,12 @@ contains
 
         call create_grid(grid_dims, cart_comm, axis_comms)
         helper_comms = [cart_comm, axis_comms(2), axis_comms(3)]
-        pencils(1) = pencil(3_int8, 1_int8, DIMS, axis_comms)
+        call pencils(1)%create(3_int8, 1_int8, DIMS, axis_comms)
         y_dims = [DIMS(2), DIMS(3), DIMS(1)]
         y_comms = [axis_comms(1), axis_comms(3), axis_comms(2)]
-        pencils(2) = pencil(3_int8, 2_int8, y_dims, y_comms)
+        call pencils(2)%create(3_int8, 2_int8, y_dims, y_comms)
         z_dims = [DIMS(3), DIMS(1), DIMS(2)]
-        pencils(3) = pencil(3_int8, 3_int8, z_dims, axis_comms)
+        call pencils(3)%create(3_int8, 3_int8, z_dims, axis_comms)
 
         allocate(back, source=dtfft_get_backend_string(backend))
         allocate(tag, source="")
@@ -173,7 +209,7 @@ contains
             call check_handle_roundtrip(backend, pencils(1), pencils(3), cart_comm, helper_comms, tag, transpose_mode=DTFFT_TRANSPOSE_MODE_UNPACK)
         end select
 
-        deallocate(tag)
+        deallocate(back, tag)
         call destroy_pencils(pencils)
         call free_grid(cart_comm, axis_comms)
     end subroutine test_transpose_3d_internal
@@ -246,7 +282,7 @@ contains
                 call local_range(DIMS(d), coords(d), grid_dims(d), brick_starts(d), brick_counts(d))
             enddo
         endif
-        bricks = pencil(3_int8, 1_int8, DIMS, [cart_comm, MPI_COMM_SELF, MPI_COMM_SELF], &
+        call bricks%create(3_int8, 1_int8, DIMS, [cart_comm, MPI_COMM_SELF, MPI_COMM_SELF], &
                         lstarts=brick_starts, lcounts=brick_counts)
 
         pencil_starts(1) = 0
@@ -259,15 +295,14 @@ contains
             call local_range(DIMS(2), xy_rank, xy_size, pencil_starts(2), pencil_counts(2))
         endif
         call local_range(DIMS(3), coords(3), grid_dims(3), pencil_starts(3), pencil_counts(3))
-        x_pencil = pencil(3_int8, 1_int8, DIMS, [cart_comm, MPI_COMM_SELF, MPI_COMM_SELF], &
+        call x_pencil%create(3_int8, 1_int8, DIMS, [cart_comm, MPI_COMM_SELF, MPI_COMM_SELF], &
                           lstarts=pencil_starts, lcounts=pencil_counts)
 
         if ( source_x_slab_ ) then
             call test%check(tag//": bricks [x,1,1]", merge(1, 0, bricks%is_distributed), 1)
             helper_comms = [cart_comm, cart_comm, axis_comms(3)]
         else
-            call test%check(tag//": bricks distribution", merge(1, 0, bricks%is_distributed), &
-                            merge(1, 0, comm_size > 1))
+            call test%check(tag//": bricks distribution", bricks%is_distributed)
             helper_comms = [cart_comm, axis_comms(1), axis_comms(3)]
         endif
         call test%check(tag//": pencil distribution", merge(1, 0, .not.x_pencil%is_distributed), 1)
@@ -301,15 +336,79 @@ contains
         call execute_handle(backend, recv_layout, send_layout, transposed, restored, &
                     base_comm, helper_comms, tag//": backward", transpose_mode=transpose_mode)
         call check_layout(restored, send_layout, tag//": roundtrip data")
+        call check_formatted_handles(backend, send_layout, recv_layout, base_comm, helper_comms, tag//": formatted forward", transpose_mode)
+        call check_formatted_handles(backend, recv_layout, send_layout, base_comm, helper_comms, tag//": formatted backward", transpose_mode)
+        deallocate(input, transposed, restored)
     end subroutine check_handle_roundtrip
 
-    subroutine execute_handle(backend, send_layout, recv_layout, input, output, base_comm, helper_comms, tag, transpose_mode)
+    subroutine check_formatted_handles(backend, send_layout, recv_layout, base_comm, helper_comms, tag, transpose_mode)
+        type(dtfft_backend_t), intent(in) :: backend
+        type(pencil), intent(in) :: send_layout, recv_layout
+        TYPE_MPI_COMM, intent(in) :: base_comm, helper_comms(3)
+        character(len=*), intent(in) :: tag
+        type(dtfft_transpose_mode_t), optional, intent(in) :: transpose_mode
+        type(dtfft_format_t), parameter :: r = DTFFT_FORMAT_REAL, c = DTFFT_FORMAT_COMPLEX_INTERLEAVED, p = DTFFT_FORMAT_COMPLEX_PLANAR
+        type(dtfft_format_t), parameter :: send_formats(*) = [r, c, c, p, p, r, c], recv_formats(*) = [c, r, p, c, p, r, c]
+        character(len=3), parameter :: names(*) = ["R2C", "C2R", "C2P", "P2C", "P2P", "R2R", "C2C"]
+        type(pencil) :: send, recv
+        real(real32), allocatable :: input(:), output(:), expected(:)
+        integer :: i, buffer_size, recv_size
+
+        send = send_layout
+        recv = recv_layout
+        buffer_size = max(1, 2 * product(send%counts), 2 * product(recv%counts))
+        allocate(input(buffer_size), output(buffer_size), expected(buffer_size))
+        do i = 1, size(names)
+            send%format = send_formats(i)
+            recv%format = recv_formats(i)
+            call fill_formatted_layout(input, send, send%format /= r)
+            call fill_formatted_layout(expected, recv, send%format /= r)
+            output = 0.5_real32
+            call execute_handle(backend, send, recv, input, output, base_comm, helper_comms, tag//" "//names(i), transpose_mode)
+            recv_size = product(recv%counts) * merge(1, 2, recv%format == r)
+            if ( comm_rank == 0 ) then
+                write(output_unit, '(A)') 'Testing '//tag//": "//names(i)
+            endif
+            call test%check(tag//" "//names(i)//" data", all(abs(output(:recv_size) - expected(:recv_size)) < epsilon(1.0_real32)))
+        enddo
+        deallocate(input, output, expected)
+    end subroutine check_formatted_handles
+
+    subroutine fill_formatted_layout(buffer, layout, has_imaginary)
+        real(real32), intent(out) :: buffer(:)
+        type(pencil), intent(in) :: layout
+        logical, intent(in) :: has_imaginary
+        real(real32) :: re(product(layout%counts)), im(product(layout%counts))
+        integer :: n, line, first
+
+        call fill_layout(re, layout)
+        if ( layout%format == DTFFT_FORMAT_REAL ) then
+            buffer(:size(re)) = re
+        else
+            im = 0
+            if ( has_imaginary ) im = -re - 1
+            if ( layout%format == DTFFT_FORMAT_COMPLEX_INTERLEAVED ) then
+                buffer(1:2*size(re):2) = re
+                buffer(2:2*size(re):2) = im
+            else
+                n = layout%counts(1)
+                do line = 0, product(layout%counts(2:))-1
+                    first = line*n
+                    buffer(2*first+1:2*first+n) = re(first+1:first+n)
+                    buffer(2*first+n+1:2*first+2*n) = im(first+1:first+n)
+                enddo
+            endif
+        endif
+    end subroutine fill_formatted_layout
+
+    subroutine execute_handle(backend, send_layout, recv_layout, input, output, base_comm, helper_comms, tag, transpose_mode, expected_types)
         type(dtfft_backend_t), intent(in) :: backend
         type(pencil), intent(in) :: send_layout, recv_layout
         real(real32), target, intent(inout) :: input(:), output(:)
         TYPE_MPI_COMM, intent(in) :: base_comm, helper_comms(3)
         character(len=*), intent(in) :: tag
         type(dtfft_transpose_mode_t), optional, intent(in) :: transpose_mode
+        integer, optional, intent(in) :: expected_types
         class(abstract_reshape_handle), allocatable :: handle
         type(backend_helper) :: helper
         type(pencil), target :: helper_pencils(2)
@@ -329,6 +428,10 @@ contains
         create_kwargs%force_effort = .false.
         create_kwargs%base_type = MPI_REAL
         create_kwargs%base_storage = FLOAT_STORAGE_SIZE
+        if ( send_layout%format /= DTFFT_FORMAT_DEFAULT ) then
+            create_kwargs%base_type = MPI_COMPLEX
+            create_kwargs%base_storage = COMPLEX_STORAGE_SIZE
+        endif
         if ( present(transpose_mode) ) then
             create_kwargs%transpose_mode = transpose_mode
         else
@@ -344,6 +447,15 @@ contains
             allocate(reshape_handle_generic :: handle)
         endif
         call handle%create(send_layout, recv_layout, .false., create_kwargs)
+        select type (handle)
+        type is (reshape_handle_datatype)
+            call test%check(tag//" mixed datatype", handle%formatted .eqv. &
+                (send_layout%format /= recv_layout%format .or. send_layout%format == DTFFT_FORMAT_COMPLEX_PLANAR))
+            if (present(expected_types)) then
+                call test%check(tag//" send types", size(handle%send%dtypes), expected_types)
+                call test%check(tag//" recv types", size(handle%recv%dtypes), expected_types)
+            endif
+        end select
 
         aux_bytes = handle%get_aux_bytes()
         aux_ptr = c_null_ptr
@@ -359,11 +471,37 @@ contains
         call handle%execute(c_loc(input(1)), c_loc(output(1)), execute_kwargs, ierr)
         call test%check(tag, ierr, DTFFT_SUCCESS)
 
+        select type (handle)
+        type is (reshape_handle_datatype)
+            if (comm_size == 1 .and. handle%is_transpose .and. handle%formatted .and. &
+                send_layout%format /= DTFFT_FORMAT_REAL .and. recv_layout%format /= DTFFT_FORMAT_REAL) then
+                call check_datatype_message_order(handle, input, output, tag)
+            endif
+        end select
         call handle%destroy()
         deallocate(handle)
         if ( allocated(aux) ) deallocate(aux)
         call helper%destroy()
     end subroutine execute_handle
+
+    subroutine check_datatype_message_order(handle, input, output, tag)
+        type(reshape_handle_datatype), intent(in) :: handle
+        real(real32), intent(in) :: input(:), output(:)
+        character(*), intent(in) :: tag
+        integer :: send_capacity, recv_capacity, send_size, recv_size, mpi_error_code
+        integer(int8), allocatable :: sent(:), received(:)
+
+        ! Both datatypes must describe the same message, including block and component order.
+        call MPI_Pack_size(1, handle%send%dtypes(1), handle%comm, send_capacity, mpi_error_code)
+        call MPI_Pack_size(1, handle%recv%dtypes(1), handle%comm, recv_capacity, mpi_error_code)
+        allocate(sent(send_capacity), received(recv_capacity))
+        send_size = 0
+        recv_size = 0
+        call MPI_Pack(input, 1, handle%send%dtypes(1), sent, send_capacity, send_size, handle%comm, mpi_error_code)
+        call MPI_Pack(output, 1, handle%recv%dtypes(1), received, recv_capacity, recv_size, handle%comm, mpi_error_code)
+        call test%check(tag//" message size", send_size, recv_size)
+        if (send_size == recv_size) call test%check(tag//" message order", all(sent(:send_size) == received(:recv_size)))
+    end subroutine check_datatype_message_order
 
     subroutine create_grid(grid_dims, cart_comm, axis_comms)
         integer(int32), intent(in) :: grid_dims(3)

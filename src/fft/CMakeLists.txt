@@ -31,7 +31,7 @@ if(DTFFT_WITH_FFTW)
         find_package(FFTW REQUIRED COMPONENTS FLOAT_LIB DOUBLE_LIB)
     endif()
 
-    target_include_directories(dtfft PRIVATE ${FFTW_INCLUDE_DIRS})
+    # Use the imported targets' include paths so FFTW's prefix cannot shadow mpi.h.
     target_link_libraries(dtfft PRIVATE FFTW::Double FFTW::Float)
 endif()
 

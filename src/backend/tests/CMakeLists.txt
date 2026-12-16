@@ -21,3 +21,12 @@ foreach(test ${TEST_SOURCES})
 		SKIP_RETURN_CODE 77
 	)
 endforeach()
+
+if(TARGET test_backend_compressed AND ZFP_WITH_CUDA)
+	target_compile_definitions(test_backend_compressed PRIVATE ZFP_WITH_CUDA)
+endif()
+
+if(TARGET test_backend_compressed AND CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
+	# NVFORTRAN 24.7 miscomputes MPI buffer sizes in this test with -Mnodepchk.
+	target_compile_options(test_backend_compressed PRIVATE -Mdepchk)
+endif()

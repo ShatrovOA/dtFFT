@@ -3,6 +3,7 @@
 import os
 import uuid
 
+import numpy as np
 from mpi4py import MPI
 
 import dtfft
@@ -20,7 +21,7 @@ if comm_rank == 0:
     print(f" Number of processors: {comm.Get_size()}")
 
 
-def roundtrip(label, plan, load_plan):
+def roundtrip(label, plan):
     filename = comm.bcast(
         f"test_save_load_py_{uuid.uuid4().hex}.dtfft" if comm_rank == 0 else None,
         root=0,
@@ -28,7 +29,13 @@ def roundtrip(label, plan, load_plan):
     loaded = None
     try:
         plan.save(filename)
-        loaded = load_plan(filename)
+        config = None
+        if dtfft.is_cuda_enabled() and plan.platform == dtfft.Platform.CUDA:
+            stream = 0 if plan.stream.ptr else None
+            config = dtfft.Config(platform=plan.platform, stream=stream)
+        loaded = type(plan)(filename=filename, config=config)
+        if config is not None:
+            assert loaded.stream.ptr != plan.stream.ptr, f"{label}: loading did not apply the configured stream"
 
         for attr in (
             "dims",
@@ -60,20 +67,28 @@ def roundtrip(label, plan, load_plan):
 roundtrip(
     "C2C",
     dtfft.PlanC2C(dims, executor=dtfft.Executor.NONE),
-    lambda filename: dtfft.PlanC2C(dims, filename=filename),
 )
 
 roundtrip(
     "R2R",
     dtfft.PlanR2R(dims, kinds=r2r_kinds, executor=dtfft.Executor.NONE),
-    lambda filename: dtfft.PlanR2R(dims, kinds=r2r_kinds, filename=filename),
 )
+
+mixed = dtfft.PlanMixed(
+    dims,
+    [dtfft.Transform.C2C, dtfft.Transform.C2C, dtfft.Transform.R2R],
+    precision=dtfft.Precision.SINGLE,
+)
+assert mixed.dtype == np.complex64
+buffer = mixed.get_ndarray(mixed.alloc_size)
+assert buffer.nbytes == mixed.alloc_bytes
+del buffer
+roundtrip("Mixed", mixed)
 
 if dtfft.is_fftw_enabled():
     roundtrip(
         "R2C",
         dtfft.PlanR2C(dims, executor=dtfft.Executor.FFTW3),
-        lambda filename: dtfft.PlanR2C(dims, filename=filename),
     )
 
 if comm_rank == 0:

@@ -3,6 +3,7 @@ use iso_fortran_env
 use dtfft_abstract_kernel
 use dtfft_interface_cuda_runtime, only: device_props
 use dtfft_parameters
+use dtfft_pencil
 use dtfft_rtc_block_optimizer
 use dtfft_utils, only: string
 use test_suite, only: test_suite_t
@@ -53,6 +54,16 @@ implicit none
 
     props_ampere = get_ampere_architecture()
     props_volta  = get_volta_architecture()
+
+    block
+        type(device_props) :: props
+        props = props_volta
+        props%shared_mem_per_block = 16 * 1024
+        call test%assert_true("32x33 double tile fits", tile_fits_shared_memory(32,1,DOUBLE_STORAGE_SIZE,props))
+        call test%assert_false("32x33 double2 tile exceeds the block limit", &
+            tile_fits_shared_memory(32,1,DOUBLE_COMPLEX_STORAGE_SIZE,props))
+        call test%assert_true("16x17 double2 tile fits", tile_fits_shared_memory(16,1,DOUBLE_COMPLEX_STORAGE_SIZE,props))
+    end block
 
     test_dims(:, 1) = [128, 128, 64]
     test_dims(:, 2) = [256, 96,  32]
@@ -116,7 +127,7 @@ contains
             work_dims = dims
         end if
 
-        call generate_candidates(work_dims, tile_dim, other_dim, FLOAT_STORAGE_SIZE, props, candidates, num_candidates)
+        call generate_candidates(work_dims, tile_dim, other_dim, FLOAT_STORAGE_SIZE, props, DTFFT_FORMAT_DEFAULT, DTFFT_FORMAT_DEFAULT, candidates, num_candidates)
         call test%assert_true(prefix//": num_candidates negative", num_candidates >= 0)
         call test%assert_true(prefix//": num_candidates > MAX_CANDIDATES", num_candidates <= MAX_CANDIDATES)
         call test%assert_true(prefix//": num_candidates positive", num_candidates > 0)

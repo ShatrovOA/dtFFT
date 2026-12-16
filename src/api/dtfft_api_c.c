@@ -24,7 +24,7 @@
 #include <dtfft_api.h>
 
 int32_t
-dtfft_get_version()
+dtfft_get_version(void)
 {
     return dtfft_get_version_current();
 }
@@ -39,6 +39,7 @@ dtfft_create_plan_c2c(const int8_t ndims, const int32_t* dims,
 {
     if (!dims || !plan)
         return DTFFT_ERROR_INVALID_USAGE;
+    CHECK_NDIMS(ndims);
     return (dtfft_error_t)dtfft_create_plan_c2c_c(&ndims, dims, MPI_Comm_c2f(comm), (int32_t*)&precision, (int32_t*)&effort, (int32_t*)&executor, plan);
 }
 
@@ -52,6 +53,7 @@ dtfft_create_plan_c2c_pencil(const dtfft_pencil_t* pencil,
 {
     if (!pencil || !plan)
         return DTFFT_ERROR_INVALID_USAGE;
+    CHECK_PENCIL(pencil);
     return (dtfft_error_t)dtfft_create_plan_c2c_pencil_c(pencil, MPI_Comm_c2f(comm), (int32_t*)&precision, (int32_t*)&effort, (int32_t*)&executor, plan);
 }
 
@@ -65,6 +67,7 @@ dtfft_create_plan_r2c(const int8_t ndims, const int32_t* dims,
 {
     if (!dims || !plan)
         return DTFFT_ERROR_INVALID_USAGE;
+    CHECK_NDIMS(ndims);
     return (dtfft_error_t)dtfft_create_plan_r2c_c(&ndims, dims, MPI_Comm_c2f(comm), (int32_t*)&precision, (int32_t*)&effort, (int32_t*)&executor, plan);
 }
 
@@ -78,7 +81,44 @@ dtfft_create_plan_r2c_pencil(const dtfft_pencil_t* pencil,
 {
     if (!pencil || !plan)
         return DTFFT_ERROR_INVALID_USAGE;
+    CHECK_PENCIL(pencil);
     return (dtfft_error_t)dtfft_create_plan_r2c_pencil_c(pencil, MPI_Comm_c2f(comm), (int32_t*)&precision, (int32_t*)&effort, (int32_t*)&executor, plan);
+}
+
+dtfft_error_t
+dtfft_create_plan_mixed(const int8_t ndims, const int32_t* dims,
+    const dtfft_transform_t* transforms,
+    const dtfft_r2r_kind_t* kinds,
+    MPI_Comm comm,
+    const dtfft_precision_t precision,
+    const dtfft_effort_t effort,
+    const dtfft_executor_t executor,
+    dtfft_plan_t* plan)
+{
+    if (!dims || !transforms || !plan)
+        return DTFFT_ERROR_INVALID_USAGE;
+    CHECK_NDIMS(ndims);
+    return (dtfft_error_t)dtfft_create_plan_mixed_c(&ndims, dims, (const int32_t*)transforms,
+        (const int32_t*)kinds, MPI_Comm_c2f(comm), (const int32_t*)&precision,
+        (const int32_t*)&effort, (const int32_t*)&executor, plan);
+}
+
+dtfft_error_t
+dtfft_create_plan_mixed_pencil(
+    const dtfft_pencil_t* pencil,
+    const dtfft_transform_t* transforms,
+    const dtfft_r2r_kind_t* kinds,
+    MPI_Comm comm,
+    dtfft_precision_t precision,
+    dtfft_effort_t effort,
+    dtfft_executor_t executor,
+    dtfft_plan_t* plan)
+{
+    if (!pencil || !transforms || !plan)
+        return DTFFT_ERROR_INVALID_USAGE;
+    CHECK_PENCIL(pencil);
+    return (dtfft_error_t)dtfft_create_plan_mixed_pencil_c(pencil, (int32_t*)transforms, (int32_t*)kinds, 
+        MPI_Comm_c2f(comm), (int32_t*)&precision, (int32_t*)&effort, (int32_t*)&executor, plan);
 }
 
 dtfft_error_t
@@ -92,7 +132,9 @@ dtfft_create_plan_r2r(const int8_t ndims, const int32_t* dims,
 {
     if (!dims || !plan)
         return DTFFT_ERROR_INVALID_USAGE;
-    return (dtfft_error_t)dtfft_create_plan_r2r_c(&ndims, dims, (int32_t*)kinds, MPI_Comm_c2f(comm), (int32_t*)&precision, (int32_t*)&effort, (int32_t*)&executor, plan);
+    CHECK_NDIMS(ndims);
+    return (dtfft_error_t)dtfft_create_plan_r2r_c(&ndims, dims, (int32_t*)kinds, 
+        MPI_Comm_c2f(comm), (int32_t*)&precision, (int32_t*)&effort, (int32_t*)&executor, plan);
 }
 
 dtfft_error_t
@@ -106,7 +148,9 @@ dtfft_create_plan_r2r_pencil(const dtfft_pencil_t* pencil,
 {
     if (!pencil || !plan)
         return DTFFT_ERROR_INVALID_USAGE;
-    return (dtfft_error_t)dtfft_create_plan_r2r_pencil_c(pencil, (int32_t*)kinds, MPI_Comm_c2f(comm), (int32_t*)&precision, (int32_t*)&effort, (int32_t*)&executor, plan);
+    CHECK_PENCIL(pencil);
+    return (dtfft_error_t)dtfft_create_plan_r2r_pencil_c(pencil, (int32_t*)kinds, 
+        MPI_Comm_c2f(comm), (int32_t*)&precision, (int32_t*)&effort, (int32_t*)&executor, plan);
 }
 
 dtfft_error_t
@@ -278,12 +322,12 @@ dtfft_get_aux_bytes_transpose(dtfft_plan_t plan, size_t* aux_bytes)
 static const char*
 get_string_helper(const int32_t value, size_t initial_size, void (*func)(const int32_t*, char*, size_t*))
 {
-    char* string = malloc(initial_size * sizeof(char));
+    char* string = (char*)malloc(initial_size * sizeof(char));
     if (!string)
         return NULL;
     size_t final_size;
     func(&value, string, &final_size);
-    char* resized_string = realloc(string, sizeof(char) * final_size);
+    char* resized_string = (char*)realloc(string, sizeof(char) * final_size);
     if (!resized_string) {
         free(string);
         return NULL;

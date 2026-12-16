@@ -77,6 +77,12 @@ Enumerators
 
 .. doxygenenum:: dtfft_layout_t
 
+.. doxygenenum:: dtfft_format_t
+
+---------
+
+.. doxygenenum:: dtfft_transform_t
+
 ---------
 
 .. doxygenenum:: dtfft_compression_lib_t
@@ -173,6 +179,14 @@ All plan constructors must be called after ``MPI_Init``. Plan must be destroyed 
 ---------
 
 .. doxygenfunction:: dtfft_create_plan_r2c_pencil
+
+---------
+
+.. doxygenfunction:: dtfft_create_plan_mixed
+
+---------
+
+.. doxygenfunction:: dtfft_create_plan_mixed_pencil
 
 Plan destructor
 ======================

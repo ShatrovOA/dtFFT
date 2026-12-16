@@ -114,7 +114,7 @@ contains
 #endif
         error_code = DTFFT_SUCCESS
 
-        n_elements = product(fft_sizes) * how_many
+        n_elements = idist * how_many
         if ( fft_type == FFT_C2C .or. fft_type == FFT_R2C ) then
             n_elements = n_elements * 2
         endif
@@ -175,17 +175,11 @@ contains
                 need_inverse = .not. all( inverse_kinds == r2r_kinds(:fft_rnk) )
                 iknds(:) = int(inverse_kinds(:)%val, C_FFTW_R2R_KIND)
 
-                if ( precision == DTFFT_SINGLE ) then
-                    self%plan_forward = fftwf_plan_many_r2r(fft_rnk, fft_sizes, how_many, ptr, inembed, 1, idist, ptr, onembed, 1, odist, knds, FFTW3_FLAGS)
-                    if ( need_inverse ) then
-                        self%plan_backward = fftwf_plan_many_r2r(fft_rnk, fft_sizes, how_many, ptr, inembed, 1, idist, ptr, onembed, 1, odist, iknds, FFTW3_FLAGS)
-                    endif
+                self%plan_forward = make_r2r_plan(knds)
+                if (need_inverse) self%plan_backward = make_r2r_plan(iknds)
+                if (precision == DTFFT_SINGLE) then
                     self%apply => fftwf_execute_r2r
                 else
-                    self%plan_forward = fftw_plan_many_r2r(fft_rnk, fft_sizes, how_many, ptr, inembed, 1, idist, ptr, onembed, 1, odist, knds, FFTW3_FLAGS)
-                    if ( need_inverse ) then
-                        self%plan_backward = fftw_plan_many_r2r(fft_rnk, fft_sizes, how_many, ptr, inembed, 1, idist, ptr, onembed, 1, odist, iknds, FFTW3_FLAGS)
-                    endif
                     self%apply => fftw_execute_r2r
                 endif
                 self%apply_inverse => NULL()
@@ -199,6 +193,32 @@ contains
         endselect
 
         call self%mem_free(ptr)
+    contains
+        function make_r2r_plan(kinds) result(plan)
+        !! Creates a local FFTW plan with one R2R transform kind per transformed axis.
+            integer(C_FFTW_R2R_KIND), intent(in) :: kinds(:) !! Forward or inverse kinds in FFTW dimension order.
+            type(c_ptr) :: plan                              !! FFTW plan handle for this direction.
+            type(fftw_iodim) :: dims(2), batches(2)
+
+            if (inembed(fft_rnk) == fft_sizes(fft_rnk)) then
+                if (precision == DTFFT_SINGLE) then
+                    plan = fftwf_plan_many_r2r(fft_rnk, fft_sizes, how_many, ptr, inembed, 1, idist, ptr, onembed, 1, odist, kinds, FFTW3_FLAGS)
+                else
+                    plan = fftw_plan_many_r2r(fft_rnk, fft_sizes, how_many, ptr, inembed, 1, idist, ptr, onembed, 1, odist, kinds, FFTW3_FLAGS)
+                endif
+            else
+                ! Planar slab in Fortran order (Y, Re/Im, Z, local X).
+                dims(1) = fftw_iodim(fft_sizes(1), inembed(2), onembed(2))
+                dims(2) = fftw_iodim(fft_sizes(2), 1, 1)
+                batches(1) = fftw_iodim(how_many, idist, odist)
+                batches(2) = fftw_iodim(2, fft_sizes(2), fft_sizes(2))
+                if (precision == DTFFT_SINGLE) then
+                    plan = fftwf_plan_guru_r2r(2, dims, 2, batches, ptr, ptr, kinds, FFTW3_FLAGS)
+                else
+                    plan = fftw_plan_guru_r2r(2, dims, 2, batches, ptr, ptr, kinds, FFTW3_FLAGS)
+                endif
+            endif
+        end function make_r2r_plan
     end subroutine create
 
     subroutine execute(self, a, b, sign)

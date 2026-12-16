@@ -14,7 +14,7 @@ import weakref
 from abc import ABC
 from collections.abc import Iterable
 from contextlib import suppress
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TYPE_CHECKING, Any, SupportsInt, TypeAlias
 
 import numpy as np
 from mpi4py import MPI
@@ -97,10 +97,12 @@ if TYPE_CHECKING:
     Effort: TypeAlias = Any
     Execute: TypeAlias = Any
     Executor: TypeAlias = Any
+    Format: TypeAlias = Any
     Layout: TypeAlias = Any
     Precision: TypeAlias = Any
     R2RKind: TypeAlias = Any
     Reshape: TypeAlias = Any
+    Transform: TypeAlias = Any
     Transpose: TypeAlias = Any
     TransposeMode: TypeAlias = Any
     if is_cuda_enabled():
@@ -115,10 +117,12 @@ else:
     Effort = _dtfft.Effort
     Execute = _dtfft.Execute
     Executor = _dtfft.Executor
+    Format = _dtfft.Format
     Layout = _dtfft.Layout
     Precision = _dtfft.Precision
     R2RKind = _dtfft.R2RKind
     Reshape = _dtfft.Reshape
+    Transform = _dtfft.Transform
     Transpose = _dtfft.Transpose
     TransposeMode = _dtfft.TransposeMode
     if is_cuda_enabled():
@@ -150,8 +154,10 @@ def _check_method_supported(cls, func: str):
         raise UnsupportedMethod(func)
 
 
-def _mpi_handle(comm: MPI.Comm) -> int:
-    return comm.handle if hasattr(comm, "handle") else int(comm)
+def _mpi_handle(comm: MPI.Comm | SupportsInt) -> int:
+    if isinstance(comm, MPI.Comm):
+        return comm.handle if hasattr(comm, "handle") else MPI._handleof(comm)
+    return int(comm)
 
 
 class Pencil:
@@ -175,9 +181,9 @@ class Pencil:
 
     def __init__(
         self,
-        starts: list[int] = None,
-        counts: list[int] = None,
-        pencil: _dtfft.Pencil = None,
+        starts: list[int] | None = None,
+        counts: list[int] | None = None,
+        pencil: _dtfft.Pencil | None = None,
     ):
         if pencil is not None:
             self._p = pencil
@@ -196,7 +202,7 @@ class Pencil:
         return cls(pencil=pencil)
 
     def __getattr__(self, name):
-        if name in ("ndims", "dim", "starts", "counts", "size"):
+        if name in ("ndims", "dim", "starts", "counts", "size", "format"):
             return getattr(self._p, f"get_{name}")()
         raise AttributeError(f"`Pencil` object has no attribute '{name}'")
 
@@ -232,6 +238,8 @@ class Config:
         Whether fused backends are enabled for ``PATIENT`` effort (default: ``True``).
     enable_kernel_autotune : bool, optional
         Whether kernel launch parameter autotuning is enabled below ``EXHAUSTIVE`` (default: ``False``).
+    interleaved_output : bool, optional
+        Store complex output when the last active transform is R2R as interleaved pairs. Defaults to False.
     enable_fourier_reshape : bool, optional
         Whether Fourier-space reshapes are executed during ``Plan.execute`` (default: ``False``).
     transpose_mode : TransposeMode, optional
@@ -262,8 +270,8 @@ class Config:
 
     Notes
     -----
-    Values are passed to dtFFT via :func:`set_config` right before plan
-    construction when a config is provided to a plan constructor.
+    Values are passed to dtFFT via :func:`set_config` before a plan is created
+    or loaded from a file.
     """
 
     def __init__(
@@ -292,16 +300,17 @@ class Config:
         enable_compressed_backends: bool | None = None,
         compression_config_transpose: CompressionConfig | None = None,
         compression_config_reshape: CompressionConfig | None = None,
+        interleaved_output: bool | None = None,
     ):
         params = {k: v for k, v in locals().items() if k != "self" and v is not None}
         self._cfg = _dtfft.Config()
         for name, value in params.items():
-            self._call_setter(f"set_{name}", value)
+            setattr(self, name, value)
 
     def _commit(self):
         _dtfft.set_config(self._cfg)
 
-    def _call_setter(self, name: str, *args) -> Config:
+    def _call_setter(self, name: str, *args) -> None:
         _check_method_supported(self._cfg, name)
         fn = getattr(self._cfg, name)
         fn(*args)
@@ -426,7 +435,10 @@ class Plan(ABC):
     y_slab_enabled : bool
         Return whether Y-slab optimization is enabled for this plan.
     alloc_size : int
-        Return minimum number of elements required for main buffers.
+        Capacity of each local input and output buffer in forward-input elements.
+        R2R and R2C count real scalars. C2C counts complex elements. For a mixed
+        plan the first non-NONE forward transform selects the unit by the same rule.
+        With real input, the count already includes both components of any complex data.
     aux_size : int
         Return auxiliary buffer size (in elements) for ``execute``.
     aux_bytes : int
@@ -446,9 +458,9 @@ class Plan(ABC):
     grid_dims : list[int]
         Return MPI grid dimensions in natural Fortran order.
     element_size : int
-        Return size (in bytes) of one data element for this plan.
+        Size in bytes of one forward-input element.
     alloc_bytes : int
-        Return minimum bytes required for input/output buffers.
+        Capacity of each local input and output buffer in bytes (``alloc_size * element_size``).
     executor : Executor
         Return executor selected for this plan.
     precision : Precision
@@ -491,7 +503,11 @@ class Plan(ABC):
         self._alloc_count = 0
         self._destroyed = False
         element_size = self.element_size
-        if isinstance(self, PlanC2C):
+        complex_input = isinstance(self, PlanC2C)
+        if isinstance(self, PlanMixed):
+            complex_size = _ELEMENT_SIZE_C128 if self.precision == Precision.DOUBLE else _ELEMENT_SIZE_F64
+            complex_input = element_size == complex_size
+        if complex_input:
             self._dtype = np.complex128 if element_size == _ELEMENT_SIZE_C128 else np.complex64
         else:
             self._dtype = np.float64 if element_size == _ELEMENT_SIZE_F64 else np.float32
@@ -690,7 +706,7 @@ class Plan(ABC):
     def get_ndarray(
         self,
         size: int,
-        shape: int | tuple[int, ...] | None = None,
+        shape: int | tuple[int, ...] | list[int] | None = None,
         dtype: Any = None,
         order: str = "C",
     ) -> np.ndarray | cp.ndarray:
@@ -758,9 +774,9 @@ class PlanC2C(Plan):
 
     Parameters
     ----------
-    dims_or_pencil : list[int] | Pencil
+    dims_or_pencil : list[int] | Pencil | None, optional
         Global dimensions (natural Fortran order) or already prepared input
-        ``Pencil``.
+        ``Pencil``. Required when creating a plan without ``filename``.
     comm : mpi4py.MPI.Comm | int, optional
         MPI communicator object or raw handle.
     precision : Precision, optional
@@ -770,14 +786,14 @@ class PlanC2C(Plan):
     executor : Executor, optional
         Preferred FFT executor.
     config : Config | None, optional
-        Optional configuration applied before plan creation.
+        Optional configuration applied before plan creation or loading.
     filename : str | None, optional
-        Name of the file containing the plan. If present, all other options, for the exception of `config.stream` and `comm`, are ignored
+        Name of the saved plan to load on ``comm``.
     """
 
     def __init__(
         self,
-        dims_or_pencil: list[int] | Pencil,
+        dims_or_pencil: list[int] | Pencil | None = None,
         comm: MPI.Comm = MPI.COMM_WORLD,
         precision: Precision = Precision.DOUBLE,
         effort: Effort = Effort.ESTIMATE,
@@ -786,10 +802,13 @@ class PlanC2C(Plan):
         filename: str | None = None,
     ) -> None:
         comm_handle = _mpi_handle(comm)
+        if filename is None and dims_or_pencil is None:
+            raise ValueError("Either dims_or_pencil or filename must be provided")
+
+        Plan._apply_config(config)
         if filename is not None:
             plan = _dtfft.PlanC2C(filename, comm_handle)
         else:
-            Plan._apply_config(config)
             plan = _dtfft.PlanC2C(
                 dims_or_pencil._p if isinstance(dims_or_pencil, Pencil) else dims_or_pencil,
                 comm_handle,
@@ -805,9 +824,9 @@ class PlanR2C(Plan):
 
     Parameters
     ----------
-    dims_or_pencil : list[int] | Pencil
+    dims_or_pencil : list[int] | Pencil | None, optional
         Global dimensions (natural Fortran order) or already prepared input
-        ``Pencil``.
+        ``Pencil``. Required when creating a plan without ``filename``.
     executor : Executor
         FFT executor for local real/complex transforms.
     comm : mpi4py.MPI.Comm | int, optional
@@ -817,14 +836,14 @@ class PlanR2C(Plan):
     effort : Effort, optional
         Planning effort level.
     config : Config | None, optional
-        Optional configuration applied before plan creation.
+        Optional configuration applied before plan creation or loading.
     filename : str | None, optional
-        Name of the file containing the plan. If present, all other options, for the exception of `config.stream` and `comm`, are ignored
+        Name of the saved plan to load on ``comm``.
     """
 
     def __init__(
         self,
-        dims_or_pencil: list[int] | Pencil,
+        dims_or_pencil: list[int] | Pencil | None = None,
         comm: MPI.Comm = MPI.COMM_WORLD,
         precision: Precision = Precision.DOUBLE,
         effort: Effort = Effort.ESTIMATE,
@@ -833,10 +852,13 @@ class PlanR2C(Plan):
         filename: str | None = None,
     ) -> None:
         comm_handle = _mpi_handle(comm)
+        if filename is None and dims_or_pencil is None:
+            raise ValueError("Either dims_or_pencil or filename must be provided")
+
+        Plan._apply_config(config)
         if filename is not None:
             plan = _dtfft.PlanR2C(filename, comm_handle)
         else:
-            Plan._apply_config(config)
             plan = _dtfft.PlanR2C(
                 dims_or_pencil._p if isinstance(dims_or_pencil, Pencil) else dims_or_pencil,
                 comm_handle,
@@ -852,9 +874,9 @@ class PlanR2R(Plan):
 
     Parameters
     ----------
-    dims_or_pencil : list[int] | Pencil
+    dims_or_pencil : list[int] | Pencil | None, optional
         Global dimensions (natural Fortran order) or already prepared input
-        ``Pencil``.
+        ``Pencil``. Required when creating a plan without ``filename``.
     kinds : list[R2RKind] | None, optional
         Transform kinds for each transformed axis.
     comm : mpi4py.MPI.Comm | int, optional
@@ -866,14 +888,14 @@ class PlanR2R(Plan):
     executor : Executor, optional
         Preferred FFT executor.
     config : Config | None, optional
-        Optional configuration applied before plan creation.
+        Optional configuration applied before plan creation or loading.
     filename : str | None, optional
-        Name of the file containing the plan. If present, all other options, for the exception of `config.stream` and `comm`, are ignored
+        Name of the saved plan to load on ``comm``.
     """
 
     def __init__(
         self,
-        dims_or_pencil: list[int] | Pencil,
+        dims_or_pencil: list[int] | Pencil | None = None,
         kinds: list[R2RKind] | None = None,
         comm: MPI.Comm = MPI.COMM_WORLD,
         precision: Precision = Precision.DOUBLE,
@@ -881,16 +903,89 @@ class PlanR2R(Plan):
         executor: Executor = Executor.NONE,
         config: Config | None = None,
         filename: str | None = None,
-    ) -> PlanR2R:
+    ) -> None:
         comm_handle = _mpi_handle(comm)
+        if filename is None and dims_or_pencil is None:
+            raise ValueError("Either dims_or_pencil or filename must be provided")
+
+        Plan._apply_config(config)
         if filename is not None:
             plan = _dtfft.PlanR2R(filename, comm_handle)
         else:
             if kinds is None:
                 kinds = []
-            Plan._apply_config(config)
             plan = _dtfft.PlanR2R(
                 dims_or_pencil._p if isinstance(dims_or_pencil, Pencil) else dims_or_pencil,
+                kinds,
+                comm_handle,
+                precision,
+                effort,
+                executor,
+            )
+        super().__init__(plan)
+
+
+class PlanMixed(Plan):
+    """Create a dtFFT plan with a transform type for each axis.
+
+    ``Transform.NONE`` preserves an axis during redistribution. At least one axis
+    must be active. The first active axis selects real (R2R/R2C) or complex (C2C) input.
+    At most one axis can use ``Transform.R2C``, and it must precede all
+    ``Transform.C2C`` axes. A transpose-only plan containing ``Transform.R2C``
+    supports individual transposes.
+
+    Parameters
+    ----------
+    dims_or_pencil : list[int] | Pencil | None, optional
+        Global dimensions (natural Fortran order) or already prepared input
+        ``Pencil``. Required when creating a plan without ``filename``.
+    transforms : list[Transform] | None, optional
+        One transform type per axis, in the same order as the dimensions.
+        Required when creating a plan without ``filename``.
+    kinds : list[R2RKind] | None, optional
+        One entry per axis when provided. Only entries on R2R axes are used.
+        Required for R2R axes when an FFT executor is used.
+    comm : mpi4py.MPI.Comm | int, optional
+        MPI communicator object or raw handle.
+    precision : Precision, optional
+        Scalar precision used by the plan.
+    effort : Effort, optional
+        Planning effort level.
+    executor : Executor, optional
+        Preferred FFT executor. Defaults to ``Executor.NONE`` for a transpose-only plan.
+    config : Config | None, optional
+        Optional configuration applied before plan creation or loading.
+    filename : str | None, optional
+        Name of the saved plan to load on ``comm``.
+    """
+
+    def __init__(
+        self,
+        dims_or_pencil: list[int] | Pencil | None = None,
+        transforms: list[Transform] | None = None,
+        kinds: list[R2RKind] | None = None,
+        comm: MPI.Comm | int = MPI.COMM_WORLD,
+        precision: Precision = Precision.DOUBLE,
+        effort: Effort = Effort.ESTIMATE,
+        executor: Executor = Executor.NONE,
+        config: Config | None = None,
+        filename: str | None = None,
+    ) -> None:
+        comm_handle = _mpi_handle(comm)
+        Plan._apply_config(config)
+        if filename is not None:
+            plan = _dtfft.PlanMixed(filename, comm_handle)
+        else:
+            if dims_or_pencil is None:
+                raise ValueError("Either dims_or_pencil or filename must be provided")
+            if transforms is None:
+                raise ValueError("transforms must be provided when creating a mixed plan")
+
+            if kinds is None:
+                kinds = []
+            plan = _dtfft.PlanMixed(
+                dims_or_pencil._p if isinstance(dims_or_pencil, Pencil) else dims_or_pencil,
+                transforms,
                 kinds,
                 comm_handle,
                 precision,

@@ -58,6 +58,9 @@ implicit none
     global_sizes(3) = 75
     global_sizes(4) = 115
 
+    ! Give each source-destination pair exactly two elements.
+    call run_backend(DTFFT_BACKEND_MPI_A2A, 2 * comm_size**2, DTFFT_PLATFORM_HOST)
+
     block
         integer(int32) :: i, j, k
         do k = 1, n_platforms
@@ -129,7 +132,7 @@ contains
     integer(int32) :: r, err_local, buffer_size, ierr
     integer(int32) :: my_local_size, my_start    ! this rank's slice of N_GLOBAL
     integer(int32) :: rs, rc                     ! remote start/count (temp)
-    integer(int64) :: aux_bytes, buffer_bytes
+    integer(int64) :: aux_bytes, buffer_bytes, input_bytes
     integer(int32) :: total_recv
     real(real32)   :: expected, got
 
@@ -204,6 +207,10 @@ contains
                         send_displs, send_counts, recv_displs, recv_counts, &
                         FLOAT_STORAGE_SIZE)
 
+    if (b == DTFFT_BACKEND_MPI_A2A .and. platform == DTFFT_PLATFORM_HOST) then
+        call test%check("MPI_A2A uses fixed counts only for uniform blocks", &
+                        backend%use_alltoall .eqv. (mod(global_size, comm_size**2) == 0))
+    endif
 
     call pack%create([max(my_local_size, 1)], DTFFT_ESTIMATE, FLOAT_STORAGE_SIZE, KERNEL_COPY_PIPELINED, pack_locals)
     call unpack%create([max(total_recv, 1)], DTFFT_ESTIMATE, FLOAT_STORAGE_SIZE, KERNEL_COPY_PIPELINED, unpack_locals)
@@ -213,7 +220,6 @@ contains
     end if
 
 
-    ! The backend can access the full workspace size in either buffer.
     buffer_size = max(my_local_size, total_recv, 1)
     allocate(in_buf(buffer_size), out_buf(buffer_size))
     in_buf  = 0.0_real32
@@ -226,7 +232,7 @@ contains
     out_ptr = c_loc(out_buf)
     aux_ptr = c_null_ptr
     aux_bytes = backend%get_aux_bytes()
-    ALL_REDUCE(aux_bytes, MPI_INTEGER8, MPI_MAX, MPI_COMM_WORLD, ierr)
+    ALL_REDUCE_INPLACE(aux_bytes, MPI_INTEGER8, MPI_MAX, MPI_COMM_WORLD, ierr)
     ! if (comm_rank == 0) 
     ! print*,'aux_bytes = ',aux_bytes
     if (aux_bytes > 0) then
@@ -237,9 +243,12 @@ contains
 
     buffer_bytes = buffer_size * FLOAT_STORAGE_SIZE
     if (platform == DTFFT_PLATFORM_CUDA) then
-        in_ptr = alloc_buffer(platform, buffer_bytes)
+        ! A receive-heavy rank may have only its outgoing data in the input allocation.
+        input_bytes = buffer_bytes
+        if (b == DTFFT_BACKEND_MPI_P2P .or. b == DTFFT_BACKEND_MPI_A2A) input_bytes = max(1, my_local_size) * FLOAT_STORAGE_SIZE
+        in_ptr = alloc_buffer(platform, input_bytes)
         out_ptr = alloc_buffer(platform, buffer_bytes)
-        call copy_to_platform(platform, in_ptr, c_loc(in_buf), buffer_bytes)
+        call copy_to_platform(platform, in_ptr, c_loc(in_buf), input_bytes)
         call copy_to_platform(platform, out_ptr, c_loc(out_buf), buffer_bytes)
         if (aux_bytes > 0) then
             aux_ptr = alloc_buffer(platform, aux_bytes)

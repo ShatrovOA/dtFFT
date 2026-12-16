@@ -1,6 +1,9 @@
-set(TEST_SOURCES "test_kernel_host.F90")
+target_sources(test_suite PRIVATE test_kernel_datatype.F90)
+
+set(TEST_SOURCES "test_kernel_host.F90" "test_kernel_host_mixed.F90")
 if ( DTFFT_WITH_CUDA AND NOT SKIP_CUDA_COVERAGE )
   list(APPEND TEST_SOURCES "test_kernel_device.F90")
+  list(APPEND TEST_SOURCES "test_kernel_device_mixed.F90")
   list(APPEND TEST_SOURCES "test_rtc_block_optimizer.F90")
   list(APPEND TEST_SOURCES "test_rtc_module_cache.F90")
 endif()

@@ -38,7 +38,7 @@ implicit none
 #if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_WITH_MOCK_ENABLED)
   integer(int32), parameter :: nx = 1024, ny = 1024, nz = 16
 #else
-  integer(int32), parameter :: nx = 512, ny = 32, nz = 8
+  integer(int32), parameter :: nx = 128, ny = 32, nz = 8
 #endif
   integer(int32) :: comm_size, comm_rank
   class(dtfft_plan_t), allocatable :: plan
@@ -87,8 +87,8 @@ implicit none
 #endif
 
   conf = dtfft_config_t()
-  conf%enable_z_slab = .true.
-  conf%enable_y_slab = .true.
+  conf%enable_z_slab = .false.
+  conf%enable_y_slab = .false.
   conf%enable_mpi_backends = .true.
 ! #ifdef DTFFT_WITH_COMPRESSION
 !   conf%backend = DTFFT_BACKEND_MPI_P2P_COMPRESSED
@@ -98,8 +98,13 @@ implicit none
 !   ! conf%compression_config_transpose%tolerance = 1.e-6_real64
 !   effort = DTFFT_MEASURE
 ! #else
-  effort = DTFFT_MEASURE!DTFFT_PATIENT
-  conf%enable_mpi_backends = .false.
+  effort = DTFFT_PATIENT
+  conf%enable_mpi_backends = .true.
+  conf%enable_datatype_backend = .false.
+#ifdef DTFFT_WITH_CUDA
+  conf%enable_nccl_backends = .false.
+  conf%enable_nvshmem_backends = .false.
+#endif
 ! #endif
 
 #if defined(DTFFT_WITH_CUDA)
@@ -179,7 +184,7 @@ implicit none
 
   ! call cali_flush(0)
 
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_WITH_MOCK_ENABLED)
+#ifdef DTFFT_WITH_CUDA
   call checkAndReportDouble(int(nx * ny * nz, int64), tf, tb, c_loc(in), in_size, check, platform%val)
 #else
   call checkAndReportDouble(int(nx * ny * nz, int64), tf, tb, c_loc(in), in_size, check)

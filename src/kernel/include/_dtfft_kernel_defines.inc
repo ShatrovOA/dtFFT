@@ -5,3 +5,4 @@
 #define GET_CO_SUB_NAME(name) CONCAT(GET_SUB_NAME(name),_co)
 
 #define CONVERT_POINTER(in, out) call c_f_pointer(in, out, [product(self%dims)])
+#define CONVERT_POINTER2(in, out) call c_f_pointer(in, out, [2 * product(self%dims)])

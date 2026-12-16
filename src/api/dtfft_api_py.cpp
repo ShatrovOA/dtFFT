@@ -1,5 +1,5 @@
 #include <dtfft.hpp>
-#include <iostream>
+#include <stdexcept>
 #include <mpi.h>
 #include <pybind11/native_enum.h>
 #include <pybind11/numpy.h>
@@ -8,16 +8,28 @@
 
 namespace py = pybind11;
 
-#define DTFFT_PYTHON_CALL(call)                                            \
-    do {                                                                   \
-        dtfft::Error ierr = call;                                          \
-        if (ierr != dtfft::Error::SUCCESS) {                               \
-            py::set_error(                                                 \
-                dtfft_exception,                                           \
-                dtfft_get_error_string(static_cast<dtfft_error_t>(ierr))); \
-            throw py::error_already_set();                                 \
-        }                                                                  \
+[[noreturn]] static void raise_dtfft_error(py::handle exception, dtfft::Error error)
+{
+    py::set_error(exception, dtfft_get_error_string(static_cast<dtfft_error_t>(error)));
+    throw py::error_already_set();
+}
+
+#define DTFFT_PYTHON_CALL(call)                                      \
+    do {                                                             \
+        const dtfft::Error error = (call);                           \
+        if (error != dtfft::Error::SUCCESS)                          \
+            raise_dtfft_error(dtfft_exception, error);               \
     } while (false);
+
+#define DTFFT_PYTHON_RETURN(call)                                    \
+    try {                                                            \
+        return (call);                                               \
+    } catch (const dtfft::Exception& ex) {                           \
+        raise_dtfft_error(dtfft_exception, ex.get_error_code());     \
+    } catch (const std::invalid_argument& ex) {                      \
+        py::set_error(PyExc_ValueError, ex.what());                  \
+        throw py::error_already_set();                               \
+    }
 
 // Trampoline class for Plan to allow inheritance in Python
 class PyPlan : public dtfft::Plan {
@@ -261,9 +273,9 @@ PYBIND11_MODULE(_dtfft, m)
 #ifdef DTFFT_WITH_CUDA
     m.def("is_cuda_enabled", []() { return py::bool_(true); }, "Check if CUDA is available.");
 
-    py::native_enum<dtfft::Platform>(m, "Platform", "enum.Enum", "Class that specifies runtime platform, e.g. Host, CUDA, HIP")
-        .value("HOST", dtfft::Platform::HOST, "Host platform")
-        .value("CUDA", dtfft::Platform::CUDA, "CUDA platform")
+    py::native_enum<dtfft::Platform>(m, "Platform", "enum.Enum", "Execution platform for dtFFT plans.")
+        .value("HOST", dtfft::Platform::HOST, "Run on the CPU. This is the default even when dtFFT is built with CUDA support.")
+        .value("CUDA", dtfft::Platform::CUDA, "Run on a CUDA-capable GPU.")
         .finalize();
 #else
     m.def("is_cuda_enabled", []() { return py::bool_(false); }, "Check if CUDA is available.");
@@ -321,10 +333,11 @@ PYBIND11_MODULE(_dtfft, m)
     py::native_enum<dtfft::Reshape>(m, "Reshape", "enum.Enum", "This class lists valid reshape types that can be passed to Plan.reshape.")
         .value("X_BRICKS_TO_PENCILS", dtfft::Reshape::X_BRICKS_TO_PENCILS, "Reshape from X bricks to X pencils")
         .value("X_PENCILS_TO_BRICKS", dtfft::Reshape::X_PENCILS_TO_BRICKS, "Reshape from X pencils to X bricks")
-        .value("Z_BRICKS_TO_PENCILS", dtfft::Reshape::Z_BRICKS_TO_PENCILS, "Reshape from Z bricks to Z pencils")
-        .value("Z_PENCILS_TO_BRICKS", dtfft::Reshape::Z_PENCILS_TO_BRICKS, "Reshape from Z pencils to Z bricks")
-        .value("Y_BRICKS_TO_PENCILS", dtfft::Reshape::Y_BRICKS_TO_PENCILS, "Reshape from Y bricks to Y pencils")
-        .value("Y_PENCILS_TO_BRICKS", dtfft::Reshape::Y_PENCILS_TO_BRICKS, "Reshape from Y pencils to Y bricks")
+        .value("Z_BRICKS_TO_PENCILS", dtfft::Reshape::Z_BRICKS_TO_PENCILS, "Reshape from Z bricks to Z pencils in 3D or from Y bricks to Y pencils in 2D.")
+        .value("Z_PENCILS_TO_BRICKS", dtfft::Reshape::Z_PENCILS_TO_BRICKS, "Reshape from Z pencils to Z bricks in 3D or from Y pencils to Y bricks in 2D.")
+        // Y aliases share the Z members' __doc__ in Python.
+        .value("Y_BRICKS_TO_PENCILS", dtfft::Reshape::Y_BRICKS_TO_PENCILS)
+        .value("Y_PENCILS_TO_BRICKS", dtfft::Reshape::Y_PENCILS_TO_BRICKS)
         .finalize();
 
     py::native_enum<dtfft::TransposeMode>(m, "TransposeMode", "enum.Enum", "This class lists possible local transposition modes for generic backends.")
@@ -369,6 +382,13 @@ PYBIND11_MODULE(_dtfft, m)
         .value("DST_4", dtfft::R2RKind::DST_4, "DST-IV (Logical N=2*n, inverse is R2RKind::DST_4)")
         .finalize();
 
+    py::native_enum<dtfft::Transform>(m, "Transform", "enum.Enum", "Transform types for individual axes of a mixed plan.")
+        .value("NONE", dtfft::Transform::NONE, "Preserve values along this axis during redistribution")
+        .value("C2C", dtfft::Transform::C2C, "Complex-to-complex Fourier transform")
+        .value("R2C", dtfft::Transform::R2C, "Real-to-complex Fourier transform")
+        .value("R2R", dtfft::Transform::R2R, "Real-to-real transform selected by R2RKind")
+        .finalize();
+
 
 
     static py::exception<dtfft::Exception> dtfft_exception(m, "Exception", PyExc_RuntimeError);
@@ -389,44 +409,21 @@ PYBIND11_MODULE(_dtfft, m)
         .def_static("get", static_cast<int32_t (*)() noexcept>(&dtfft::Version::get), "Get Version Code defined during compilation")
         .def_static("get", static_cast<int32_t (*)(int32_t, int32_t, int32_t) noexcept>(&dtfft::Version::get), "Get Version Code based on input parameters", py::arg("major"), py::arg("minor"), py::arg("patch"));
 
+    py::native_enum<dtfft::Format>(m, "Format", "enum.Enum", "Physical storage format of pencil elements.")
+        .value("REAL", dtfft::Format::REAL, "One real scalar per element.")
+        .value("COMPLEX_INTERLEAVED", dtfft::Format::COMPLEX_INTERLEAVED, "Alternating real and imaginary components.")
+        .value("COMPLEX_PLANAR", dtfft::Format::COMPLEX_PLANAR, "Each row stores its real components followed by its imaginary components.")
+        .finalize();
+
     py::class_<dtfft::Pencil>(m, "Pencil", "Class to handle Pencils")
-        .def(py::init([&](const std::vector<int32_t>& starts, const std::vector<int32_t>& counts) { return std::make_unique<dtfft::Pencil>(starts, counts); }),
+        .def(py::init([](const std::vector<int32_t>& starts, const std::vector<int32_t>& counts) { DTFFT_PYTHON_RETURN(std::make_unique<dtfft::Pencil>(starts, counts)) }),
             py::arg("starts"), py::arg("counts"), "Creates Pencil from local starts and counts in natural Fortran order.")
-        .def("get_ndims", [&](const dtfft::Pencil& p) {
-            try {
-                return p.get_ndims();
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            } }, "Number of dimensions in a pencil")
-        .def("get_dim", [&](const dtfft::Pencil& p) {
-            try {
-                return p.get_dim();
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            } }, "Aligned dimension id starting from 1")
-        .def("get_starts", [&](const dtfft::Pencil& p) {
-            try {
-                return p.get_starts();
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            } }, "Local starts in natural Fortran order")
-        .def("get_counts", [&](const dtfft::Pencil& p) {
-            try {
-                return p.get_counts();
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            } }, "Local counts in natural Fortran order")
-        .def("get_size", [&](const dtfft::Pencil& p) {
-            try {
-                return p.get_size();
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            } }, "Total number of elements in a pencil");
+        .def("get_ndims", [](const dtfft::Pencil& pencil) { DTFFT_PYTHON_RETURN(pencil.get_ndims()) }, "Number of dimensions in a pencil")
+        .def("get_dim", [](const dtfft::Pencil& pencil) { DTFFT_PYTHON_RETURN(pencil.get_dim()) }, "Aligned dimension id starting from 1")
+        .def("get_starts", [](const dtfft::Pencil& pencil) { DTFFT_PYTHON_RETURN(pencil.get_starts()) }, "Local starts in natural Fortran order")
+        .def("get_counts", [](const dtfft::Pencil& pencil) { DTFFT_PYTHON_RETURN(pencil.get_counts()) }, "Local counts in natural Fortran order")
+        .def("get_format", [](const dtfft::Pencil& pencil) { DTFFT_PYTHON_RETURN(pencil.get_format()) }, "Physical storage format of a pencil obtained from the plan.")
+        .def("get_size", [](const dtfft::Pencil& pencil) { DTFFT_PYTHON_RETURN(pencil.get_size()) }, "Total number of elements in a pencil");
 
     py::class_<dtfft::Config> config(m, "Config", "Class to set additional configuration parameters");
     config.def(py::init<>(), "Creates and sets default configuration values")
@@ -443,6 +440,7 @@ PYBIND11_MODULE(_dtfft, m)
         .def("set_enable_rma_backends", &dtfft::Config::set_enable_rma_backends, "Sets whether RMA backends be enabled when `effort` is Effort::PATIENT or not (default: true).", py::arg("enable_rma_backends"))
         .def("set_enable_fused_backends", &dtfft::Config::set_enable_fused_backends, "Sets whether fused backends be enabled when `effort` is Effort::PATIENT or not (default: true).", py::arg("enable_fused_backends"))
         .def("set_enable_kernel_autotune", &dtfft::Config::set_enable_kernel_autotune, "Sets whether kernel launch parameter autotuning is enabled for effort levels below EXHAUSTIVE (default: false).", py::arg("enable_kernel_autotune"))
+        .def("set_interleaved_output", &dtfft::Config::set_interleaved_output, "Use interleaved complex output for mixed plans ending in R2R.", py::arg("interleaved_output"))
         .def("set_enable_fourier_reshape", &dtfft::Config::set_enable_fourier_reshape, "Sets whether reshapes between pencils and bricks are also executed in Fourier space during Plan.execute (default: false).", py::arg("enable_fourier_reshape"))
         .def("set_transpose_mode", &dtfft::Config::set_transpose_mode, "Sets at which stage local transposition is performed for generic backends.", py::arg("transpose_mode"))
         .def("set_access_mode", &dtfft::Config::set_access_mode, "Sets memory access mode for local transposition in generic backends.", py::arg("access_mode"));
@@ -530,7 +528,9 @@ PYBIND11_MODULE(_dtfft, m)
             size_t alloc_size;
             DTFFT_PYTHON_CALL(p.get_alloc_size(&alloc_size));
             return alloc_size;
-        }, "Minimum number of elements to be allocated for `in`, `out` or `aux` buffers.")
+        }, "Capacity of each local input and output buffer in forward-input elements. "
+           "R2R and R2C count real scalars. C2C counts complex elements. "
+           "For mixed plans the first non-NONE forward transform selects the unit.")
         .def("get_aux_size", [&](const dtfft::Plan& p) {
             size_t aux_size;
             DTFFT_PYTHON_CALL(p.get_aux_size(&aux_size));
@@ -641,90 +641,70 @@ PYBIND11_MODULE(_dtfft, m)
 #endif
 
     py::class_<dtfft::PlanC2C, dtfft::Plan>(m, "PlanC2C", "Complex-to-Complex Plan")
-        .def(py::init([&](const std::vector<int32_t>& dims, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
-            try {
-                return std::make_unique<dtfft::PlanC2C>(dims, (MPI_Comm)comm, precision, effort, executor);
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            } }),
+        .def(py::init([](const std::vector<int32_t>& dims, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanC2C>(dims, (MPI_Comm)comm, precision, effort, executor))
+        }),
             py::arg("dims"), py::arg("comm_handle"), py::arg("precision"), py::arg("effort"), py::arg("executor"),
             "Complex-to-Complex Plan constructor.")
-        .def(py::init([&](const dtfft::Pencil& pencil, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
-            try {
-                return std::make_unique<dtfft::PlanC2C>(pencil, (MPI_Comm)comm, precision, effort, executor);
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            } }),
+        .def(py::init([](const dtfft::Pencil& pencil, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanC2C>(pencil, (MPI_Comm)comm, precision, effort, executor))
+        }),
             py::arg("pencil"), py::arg("comm_handle"), py::arg("precision"), py::arg("effort"), py::arg("executor"),
             "Complex-to-Complex Plan constructor from Pencil decomposition.")
-        .def(py::init([&](const std::string filename, intptr_t comm) {
-            try {
-                return std::make_unique<dtfft::PlanC2C>(filename, (MPI_Comm)comm);
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            }}),
+        .def(py::init([](const std::string filename, intptr_t comm) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanC2C>(filename, (MPI_Comm)comm))
+        }),
             py::arg("filename"), py::arg("comm_handle"),
             "Loads plan from file");
 
     py::class_<dtfft::PlanR2C, dtfft::Plan>(m, "PlanR2C", "Real-to-Complex Plan")
-        .def(py::init([&](const std::vector<int32_t>& dims, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
-            try {
-                return std::make_unique<dtfft::PlanR2C>(dims, (MPI_Comm)comm, precision, effort, executor);
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            } }),
+        .def(py::init([](const std::vector<int32_t>& dims, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanR2C>(dims, (MPI_Comm)comm, precision, effort, executor))
+        }),
             py::arg("dims"), py::arg("comm_handle"), py::arg("precision"), py::arg("effort"), py::arg("executor"),
             "Real-to-Complex Plan constructor. `executor` cannot be Executor::NONE.")
-        .def(py::init([&](const dtfft::Pencil& pencil, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
-            try {
-                return std::make_unique<dtfft::PlanR2C>(pencil, (MPI_Comm)comm, precision, effort, executor);
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            }
+        .def(py::init([](const dtfft::Pencil& pencil, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanR2C>(pencil, (MPI_Comm)comm, precision, effort, executor))
         }),
             py::arg("pencil"), py::arg("comm_handle"), py::arg("precision"), py::arg("effort"), py::arg("executor"),
             "Real-to-Complex Plan constructor from Pencil decomposition. `executor` cannot be Executor::NONE.")
-        .def(py::init([&](const std::string filename, intptr_t comm) {
-            try {
-                return std::make_unique<dtfft::PlanR2C>(filename, (MPI_Comm)comm);
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            }}),
+        .def(py::init([](const std::string filename, intptr_t comm) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanR2C>(filename, (MPI_Comm)comm))
+        }),
             py::arg("filename"), py::arg("comm_handle"),
             "Loads plan from file");
 
     py::class_<dtfft::PlanR2R, dtfft::Plan>(m, "PlanR2R", "Real-to-Real Plan")
-        .def(py::init([&](const std::vector<int32_t>& dims, const std::vector<dtfft::R2RKind>& kinds, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
-            try {
-                return std::make_unique<dtfft::PlanR2R>(dims, kinds, (MPI_Comm)comm, precision, effort, executor);
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            } }),
+        .def(py::init([](const std::vector<int32_t>& dims, const std::vector<dtfft::R2RKind>& kinds, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanR2R>(dims, kinds, (MPI_Comm)comm, precision, effort, executor))
+        }),
             py::arg("dims"), py::arg("kinds"), py::arg("comm_handle"), py::arg("precision"), py::arg("effort"), py::arg("executor"),
             "Real-to-Real Plan constructor.")
-        .def(py::init([&](const dtfft::Pencil& pencil, const std::vector<dtfft::R2RKind>& kinds, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
-            try {
-                return std::make_unique<dtfft::PlanR2R>(pencil, kinds, (MPI_Comm)comm, precision, effort, executor);
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            } }),
+        .def(py::init([](const dtfft::Pencil& pencil, const std::vector<dtfft::R2RKind>& kinds, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanR2R>(pencil, kinds, (MPI_Comm)comm, precision, effort, executor))
+        }),
             py::arg("pencil"), py::arg("kinds"), py::arg("comm_handle"), py::arg("precision"), py::arg("effort"), py::arg("executor"),
             "Real-to-Real Plan constructor from Pencil decomposition.")
-        .def(py::init([&](const std::string filename, intptr_t comm) {
-            try {
-                return std::make_unique<dtfft::PlanR2R>(filename, (MPI_Comm)comm);
-            } catch (const dtfft::Exception& ex) {
-                py::set_error(dtfft_exception, dtfft_get_error_string(static_cast<dtfft_error_t>(ex.get_error_code())));
-                throw py::error_already_set();
-            }}),
+        .def(py::init([](const std::string filename, intptr_t comm) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanR2R>(filename, (MPI_Comm)comm))
+        }),
+            py::arg("filename"), py::arg("comm_handle"),
+            "Loads plan from file");
+
+    py::class_<dtfft::PlanMixed, dtfft::Plan>(m, "PlanMixed", "Mixed FFT Plan")
+        .def(py::init([](const std::vector<int32_t>& dims, const std::vector<dtfft::Transform>& transforms, const std::vector<dtfft::R2RKind>& kinds, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanMixed>(dims, transforms, kinds, (MPI_Comm)comm, precision, effort, executor))
+        }),
+            py::arg("dims"), py::arg("transforms"), py::arg("kinds"), py::arg("comm_handle"), py::arg("precision"), py::arg("effort"), py::arg("executor"),
+            "Mixed FFT Plan constructor.")
+        .def(py::init([](const dtfft::Pencil& pencil, const std::vector<dtfft::Transform>& transforms, const std::vector<dtfft::R2RKind>& kinds, intptr_t comm, dtfft::Precision precision, dtfft::Effort effort, dtfft::Executor executor) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanMixed>(pencil, transforms, kinds, (MPI_Comm)comm, precision, effort, executor))
+        }),
+            py::arg("pencil"), py::arg("transforms"), py::arg("kinds"), py::arg("comm_handle"), py::arg("precision"), py::arg("effort"), py::arg("executor"),
+            "Mixed FFT Plan constructor from Pencil decomposition.")
+        .def(py::init([](const std::string filename, intptr_t comm) {
+            DTFFT_PYTHON_RETURN(std::make_unique<dtfft::PlanMixed>(filename, (MPI_Comm)comm))
+        }),
             py::arg("filename"), py::arg("comm_handle"),
             "Loads plan from file");
 }

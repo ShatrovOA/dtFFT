@@ -29,7 +29,7 @@
 
 #include "dtfft.h"
 #include <cstdint>
-#include <stdexcept>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -119,7 +119,7 @@ enum class Error {
     MISSING_R2R_KINDS = DTFFT_ERROR_MISSING_R2R_KINDS,
     /** Invalid values detected in `kinds` parameter */
     INVALID_R2R_KINDS = DTFFT_ERROR_INVALID_R2R_KINDS,
-    /** Transpose plan is not supported in R2C, use R2R or C2C plan instead */
+    /** Legacy error code for requesting a transpose-only R2C plan. */
     R2C_TRANSPOSE_PLAN = DTFFT_ERROR_R2C_TRANSPOSE_PLAN,
     /** Inplace transpose is not supported */
     INPLACE_TRANSPOSE = DTFFT_ERROR_INPLACE_TRANSPOSE,
@@ -189,7 +189,7 @@ enum class Error {
     INVALID_EXECUTE_TYPE = DTFFT_ERROR_INVALID_EXECUTE_TYPE,
     /** Reshape is not supported for this plan */
     RESHAPE_NOT_SUPPORTED = DTFFT_ERROR_RESHAPE_NOT_SUPPORTED,
-    /** Execute called for transpose-only R2C Plan */
+    /** Execute called for a transpose-only R2C plan or a transpose-only mixed plan containing R2C. */
     R2C_EXECUTE_CALLED = DTFFT_ERROR_R2C_EXECUTE_CALLED,
     /** Invalid cartesian communicator provided */
     INVALID_CART_COMM = DTFFT_ERROR_INVALID_CART_COMM,
@@ -521,12 +521,13 @@ std::string get_backend_string(Backend backend);
 
 /**
  * @brief Returns true if passed backend is pipelined and false otherwise.
+ * @deprecated For auxiliary buffer sizing, use `Plan::get_aux_bytes()`.
  *
  * @param[in]         backend    Backend to check
  *
  * @return Logical flag
  */
-bool get_backend_pipelined(Backend backend);
+DTFFT_DEPRECATED bool get_backend_pipelined(Backend backend);
 
 #ifdef DTFFT_WITH_CUDA
 /** Enum that specifies runtime platform, e.g. Host, CUDA, HIP */
@@ -553,6 +554,9 @@ enum class CompressionMode {
 
 /** Enum that specifies compression library */
 enum class CompressionLib {
+    /** No compression library selected. */
+    NONE = DTFFT_COMPRESSION_LIB_NONE,
+
     /** ZFP compression library.
      * Supported modes:
      *  Host: all modes
@@ -678,6 +682,16 @@ public:
     int get_line() const noexcept;
 };
 
+/** Physical storage format of pencil elements. */
+enum class Format {
+    /** One real scalar per element. */
+    REAL = DTFFT_FORMAT_REAL,
+    /** Each element stores its real component followed by its imaginary component. */
+    COMPLEX_INTERLEAVED = DTFFT_FORMAT_COMPLEX_INTERLEAVED,
+    /** Each contiguous row stores all its real components followed by all its imaginary components. */
+    COMPLEX_PLANAR = DTFFT_FORMAT_COMPLEX_PLANAR
+};
+
 /** Class to handle Pencils. This is wrapper around `dtfft_pencil_t` C
  * structure.
  *
@@ -712,14 +726,17 @@ public:
      *                                      be 2 or 3
      * @param[in]    starts                 Local starts in natural Fortran order
      * @param[in]    counts                 Local counts in natural Fortran order
+     * @throws Exception With Error::INVALID_N_DIMENSIONS for an unsupported rank.
      */
-    explicit Pencil(int32_t n_dims, const int32_t* starts, const int32_t* counts);
+    explicit Pencil(uint8_t n_dims, const int32_t* starts, const int32_t* counts);
 
     /** Pencil constructor. After calling this constructor, this pencil can be
      * used to create Plan
      *
      * @param[in]    starts                 Local starts in natural Fortran order
      * @param[in]    counts                 Local counts in natural Fortran order
+     * @throws Exception With Error::INVALID_N_DIMENSIONS for an unsupported rank.
+     * @throws std::invalid_argument If the vectors have different lengths.
      */
     explicit Pencil(const std::vector<int32_t>& starts,
         const std::vector<int32_t>& counts);
@@ -739,12 +756,15 @@ public:
     /** @return Total number of elements in a pencil */
     size_t get_size() const;
 
+    /** @return Element storage format of a pencil obtained from the plan. */
+    Format get_format() const;
+
     /** @return Underlying C structure */
     const dtfft_pencil_t& c_struct() const;
 };
 
 /** This enum specifies at which stage the local transposition is performed during global exchange.
- * It affects only Generic backends that perform explicit packing/unpacking.
+ * For the MPI datatype backend this selects the traversal order in the send and receive datatypes.
  */
 enum class TransposeMode {
     /** Perform transposition during the packing stage (Sender side). */
@@ -768,19 +788,94 @@ enum class AccessMode {
     CACHE_OBLIVIOUS = DTFFT_ACCESS_MODE_CACHE_OBLIVIOUS
 };
 
-/** Class to set additional configuration parameters to dtFFT
+/** Transform type for one axis of a mixed plan. */
+enum class Transform {
+    /** Complex-to-complex Fourier transform with N complex output coefficients for N input values. */
+    C2C = DTFFT_TRANSFORM_C2C,
+
+    /** Real-to-complex Fourier transform with floor(N/2) + 1 complex output coefficients for N real input values. */
+    R2C = DTFFT_TRANSFORM_R2C,
+
+    /** Real-to-real transform selected by R2RKind. After a C2C or R2C axis,
+     * the mixed plan applies the same transform to the real and imaginary component vectors along this axis. */
+    R2R = DTFFT_TRANSFORM_R2R,
+
+    /** Preserve this axis and redistribute its data with the other axes. */
+    NONE = DTFFT_TRANSFORM_NONE
+};
+
+/** Additional configuration parameters for dtFFT.
+ * Assign fields directly or use the chainable setters to update the same values.
  * @see set_config()
  */
 struct Config {
-protected:
-    /** Underlying C structure */
-    dtfft_config_t config;
-
 public:
-    /** Creates and sets default configuration values */
-    explicit Config() {
-        DTFFT_CXX_CALL(static_cast<Error>(dtfft_create_config(&config)))
-    }
+    /** Print autotuning and plan selection information. Defaults to `false`. */
+    bool enable_log;
+    /** Enable the Z-slab optimization. Defaults to `true`. */
+    bool enable_z_slab;
+    /** Enable the Y-slab optimization to skip the transpose between Y and Z pencils when possible. Defaults to `false`. */
+    bool enable_y_slab;
+    /** Number of warmup iterations before timing a backend or kernel at Effort::MEASURE or higher. Defaults to 2. */
+    int32_t n_measure_warmup_iters;
+    /** Number of timed iterations per backend or kernel at Effort::MEASURE or higher. Defaults to 5. */
+    int32_t n_measure_iters;
+#ifdef DTFFT_WITH_CUDA
+    /** Execution platform for new plans. Defaults to Platform::HOST. */
+    Platform platform;
+    /** CUDA stream used by the plan. By default dtFFT manages the stream. Set to `nullptr` for CUDA stream 0.
+     * A user-provided stream must remain valid until the plan is destroyed. */
+    dtfft_stream_t stream;
+#endif
+    /** Backend for pencil transpositions at Effort::ESTIMATE or Effort::MEASURE. */
+    Backend backend;
+    /** Backend for reshaping between bricks and pencils at Effort::ESTIMATE or Effort::MEASURE. */
+    Backend reshape_backend;
+    /** Include Backend::MPI_DATATYPE in host autotuning at Effort::PATIENT or Effort::EXHAUSTIVE. Defaults to `true`. */
+    bool enable_datatype_backend;
+    /** Include MPI backends in autotuning at Effort::PATIENT or Effort::EXHAUSTIVE. Defaults to `false`.
+     * The enable_datatype_backend field controls Backend::MPI_DATATYPE separately. */
+    bool enable_mpi_backends;
+    /** Include pipelined backends in autotuning at Effort::PATIENT or Effort::EXHAUSTIVE. Defaults to `true`. */
+    bool enable_pipelined_backends;
+    /** Include MPI RMA backends in autotuning at Effort::PATIENT or Effort::EXHAUSTIVE. Defaults to `true`. */
+    bool enable_rma_backends;
+    /** Include fused backends in autotuning at Effort::PATIENT or Effort::EXHAUSTIVE. Defaults to `true`. */
+    bool enable_fused_backends;
+#ifdef DTFFT_WITH_CUDA
+    /** Include NCCL backends in autotuning at Effort::PATIENT or Effort::EXHAUSTIVE. Defaults to `true`. */
+    bool enable_nccl_backends;
+    /** Include NVSHMEM backends in autotuning at Effort::PATIENT or Effort::EXHAUSTIVE. Defaults to `true`. */
+    bool enable_nvshmem_backends;
+#endif
+    /** Tune kernel launch parameters at effort levels below Effort::EXHAUSTIVE. Defaults to `false`. */
+    bool enable_kernel_autotune;
+    /** Reshape between pencils and bricks in Fourier space during Plan::execute(). Defaults to `false`. */
+    bool enable_fourier_reshape;
+    /** Stage at which host backends transpose local data below Effort::EXHAUSTIVE. Defaults to TransposeMode::PACK. */
+    TransposeMode transpose_mode;
+    /** Memory access pattern for local transposition in generic backends. Defaults to AccessMode::WRITE. */
+    AccessMode access_mode;
+    /** Tile edge length in elements for blocked host kernels when autotuning is disabled.
+     * Allowed values are 0, 4, 8, 16, 32 and 64. The default of 0 disables blocking. */
+    int32_t block_size;
+    /** Maximum number of elements processed directly by a cache-oblivious host kernel before subdivision. Defaults to 1024. */
+    int32_t co_threshold;
+#ifdef DTFFT_WITH_COMPRESSION
+    /** Include compressed backends in autotuning at Effort::PATIENT or Effort::EXHAUSTIVE. Defaults to `false`.
+     * Autotuning requires CompressionMode::FIXED_RATE and a compression rate. */
+    bool enable_compressed_backends;
+    /** Compression settings for pencil transpositions. */
+    CompressionConfig compression_config_transpose;
+    /** Compression settings for reshapes between bricks and pencils. */
+    CompressionConfig compression_config_reshape;
+#endif
+    /** Store complex output as interleaved real/imaginary pairs when a mixed plan ends in an active Transform::R2R
+     * following Transform::C2C or Transform::R2C. Defaults to `false` (planar rows). */
+    bool interleaved_output;
+
+    /** Initialize all fields with the defaults from dtfft_create_config(). */
+    explicit Config();
 
     /**
      * @brief Sets whether dtFFT should print additional information or not.
@@ -789,7 +884,7 @@ public:
      */
     Config& set_enable_log(const bool enable_log) noexcept
     {
-        config.enable_log = enable_log;
+        this->enable_log = enable_log;
         return *this;
     }
 
@@ -806,7 +901,7 @@ public:
      */
     Config& set_enable_z_slab(bool enable_z_slab) noexcept
     {
-        config.enable_z_slab = enable_z_slab;
+        this->enable_z_slab = enable_z_slab;
         return *this;
     }
 
@@ -824,7 +919,7 @@ public:
      */
     Config& set_enable_y_slab(bool enable_y_slab) noexcept
     {
-        config.enable_y_slab = enable_y_slab;
+        this->enable_y_slab = enable_y_slab;
         return *this;
     }
 
@@ -835,7 +930,7 @@ public:
      */
     Config& set_measure_warmup_iters(int32_t n_measure_warmup_iters) noexcept
     {
-        config.n_measure_warmup_iters = n_measure_warmup_iters;
+        this->n_measure_warmup_iters = n_measure_warmup_iters;
         return *this;
     }
     /**
@@ -844,7 +939,7 @@ public:
      */
     Config& set_measure_iters(int32_t n_measure_iters) noexcept
     {
-        config.n_measure_iters = n_measure_iters;
+        this->n_measure_iters = n_measure_iters;
         return *this;
     }
 
@@ -860,7 +955,7 @@ public:
      */
     Config& set_platform(Platform platform) noexcept
     {
-        config.platform = static_cast<dtfft_platform_t>(platform);
+        this->platform = platform;
         return *this;
     }
     /**
@@ -876,7 +971,7 @@ public:
      */
     Config& set_stream(dtfft_stream_t stream) noexcept
     {
-        config.stream = stream;
+        this->stream = stream;
         return *this;
     }
 #endif
@@ -891,7 +986,7 @@ public:
      */
     Config& set_backend(Backend backend) noexcept
     {
-        config.backend = static_cast<dtfft_backend_t>(backend);
+        this->backend = backend;
         return *this;
     }
 
@@ -904,7 +999,7 @@ public:
      */
     Config& set_reshape_backend(Backend backend) noexcept
     {
-        config.reshape_backend = static_cast<dtfft_backend_t>(backend);
+        this->reshape_backend = backend;
         return *this;
     }
 
@@ -919,7 +1014,7 @@ public:
      */
     Config& set_enable_datatype_backend(bool enable_datatype_backend) noexcept
     {
-        config.enable_datatype_backend = enable_datatype_backend;
+        this->enable_datatype_backend = enable_datatype_backend;
         return *this;
     }
 
@@ -950,7 +1045,7 @@ public:
      */
     Config& set_enable_mpi_backends(bool enable_mpi_backends) noexcept
     {
-        config.enable_mpi_backends = enable_mpi_backends;
+        this->enable_mpi_backends = enable_mpi_backends;
         return *this;
     }
 
@@ -963,7 +1058,7 @@ public:
     Config&
     set_enable_pipelined_backends(bool enable_pipelined_backends) noexcept
     {
-        config.enable_pipelined_backends = enable_pipelined_backends;
+        this->enable_pipelined_backends = enable_pipelined_backends;
         return *this;
     }
 
@@ -976,7 +1071,7 @@ public:
     Config&
     set_enable_rma_backends(bool enable_rma_backends) noexcept
     {
-        config.enable_rma_backends = enable_rma_backends;
+        this->enable_rma_backends = enable_rma_backends;
         return *this;
     }
 
@@ -989,7 +1084,7 @@ public:
     Config&
     set_enable_fused_backends(bool enable_fused_backends) noexcept
     {
-        config.enable_fused_backends = enable_fused_backends;
+        this->enable_fused_backends = enable_fused_backends;
         return *this;
     }
 
@@ -1003,7 +1098,7 @@ public:
      */
     Config& set_enable_nccl_backends(bool enable_nccl_backends) noexcept
     {
-        config.enable_nccl_backends = enable_nccl_backends;
+        this->enable_nccl_backends = enable_nccl_backends;
         return *this;
     }
 
@@ -1016,7 +1111,7 @@ public:
      */
     Config& set_enable_nvshmem_backends(bool enable_nvshmem_backends) noexcept
     {
-        config.enable_nvshmem_backends = enable_nvshmem_backends;
+        this->enable_nvshmem_backends = enable_nvshmem_backends;
         return *this;
     }
 #endif
@@ -1033,7 +1128,7 @@ public:
     Config&
     set_enable_kernel_autotune(bool enable_kernel_autotune) noexcept
     {
-        config.enable_kernel_autotune = enable_kernel_autotune;
+        this->enable_kernel_autotune = enable_kernel_autotune;
         return *this;
     }
 
@@ -1049,7 +1144,18 @@ public:
     Config&
     set_enable_fourier_reshape(bool enable_fourier_reshape) noexcept
     {
-        config.enable_fourier_reshape = enable_fourier_reshape;
+        this->enable_fourier_reshape = enable_fourier_reshape;
+        return *this;
+    }
+
+    /** @brief Select interleaved complex output for a mixed FFT plan whose last active transform is R2R after C2C or R2C.
+     * The default is planar rows. See Plan::execute and Plan::transpose for the output layouts.
+     * @param interleaved_output Enable interleaved real/imaginary pairs.
+     */
+    Config&
+    set_interleaved_output(bool interleaved_output) noexcept
+    {
+        this->interleaved_output = interleaved_output;
         return *this;
     }
 
@@ -1065,7 +1171,7 @@ public:
     Config&
     set_transpose_mode(TransposeMode transpose_mode) noexcept
     {
-        config.transpose_mode = static_cast<dtfft_transpose_mode_t>(transpose_mode);
+        this->transpose_mode = transpose_mode;
         return *this;
     }
 
@@ -1083,7 +1189,7 @@ public:
     Config&
     set_access_mode(AccessMode access_mode) noexcept
     {
-        config.access_mode = static_cast<dtfft_access_mode_t>(access_mode);
+        this->access_mode = access_mode;
         return *this;
     }
 
@@ -1100,7 +1206,7 @@ public:
     Config&
     set_block_size(int32_t block_size) noexcept
     {
-        config.block_size = block_size;
+        this->block_size = block_size;
         return *this;
     }
 
@@ -1115,7 +1221,7 @@ public:
     Config&
     set_co_threshold(int32_t co_threshold) noexcept
     {
-        config.co_threshold = co_threshold;
+        this->co_threshold = co_threshold;
         return *this;
     }
 
@@ -1130,7 +1236,7 @@ public:
      */
     Config& set_enable_compressed_backends(bool enable_compressed_backends) noexcept
     {
-        config.enable_compressed_backends = enable_compressed_backends;
+        this->enable_compressed_backends = enable_compressed_backends;
         return *this;
     }
 
@@ -1139,11 +1245,7 @@ public:
      */
     Config& set_compression_config_transpose(const CompressionConfig& compression_config) noexcept
     {
-        config.compression_config_transpose.compression_lib = static_cast<dtfft_compression_lib_t>(compression_config.compression_lib);
-        config.compression_config_transpose.compression_mode = static_cast<dtfft_compression_mode_t>(compression_config.compression_mode);
-        config.compression_config_transpose.rate = compression_config.rate;
-        config.compression_config_transpose.precision = compression_config.precision;
-        config.compression_config_transpose.tolerance = compression_config.tolerance;
+        this->compression_config_transpose = compression_config;
         return *this;
     }
 
@@ -1152,17 +1254,13 @@ public:
      */
     Config& set_compression_config_reshape(const CompressionConfig& compression_config) noexcept
     {
-        config.compression_config_reshape.compression_lib = static_cast<dtfft_compression_lib_t>(compression_config.compression_lib);
-        config.compression_config_reshape.compression_mode = static_cast<dtfft_compression_mode_t>(compression_config.compression_mode);
-        config.compression_config_reshape.rate = compression_config.rate;
-        config.compression_config_reshape.precision = compression_config.precision;
-        config.compression_config_reshape.tolerance = compression_config.tolerance;
+        this->compression_config_reshape = compression_config;
         return *this;
     }
 #endif
 
-    /** @return Underlying C structure */
-    dtfft_config_t c_struct() const { return config; }
+    /** @return C configuration populated from the current field values. */
+    dtfft_config_t c_struct() const;
 };
 
 /** @brief Sets configuration values to dtFFT. Must be called before plan
@@ -1177,6 +1275,10 @@ Error set_config(const Config& config) noexcept;
 /** Abstract plan for all dtFFT plans.
  * @details This class does not have any constructors. To create a plan user
  * should use one of the inherited classes.
+ * Plan constructors support ranks 2 and 3. An unsupported rank raises
+ * Exception with Error::INVALID_N_DIMENSIONS. A per-axis vector of the wrong
+ * length raises std::invalid_argument.
+ * An empty vector of R2R kinds is passed to the planner as omitted.
  */
 class Plan {
 protected:
@@ -1260,6 +1362,15 @@ public:
     Pencil get_pencil(Layout layout) const;
 
     /** @brief Plan execution
+     *
+     * @note For an R2C plan or a mixed plan containing `Transform::R2C`, execution in either
+     * direction returns `Error::R2C_EXECUTE_CALLED` when the executor is `Executor::NONE`.
+     *
+     * @note A mixed FFT plan whose last active transform is R2R after C2C or R2C writes planar complex rows by default.
+     * Each local row stores its real components followed by its imaginary components. Use
+     * `Config::set_interleaved_output(true)` to write interleaved real/imaginary pairs instead.
+     * The selected format applies to Fourier bricks when execution performs a final reshape,
+     * and to the final pencil otherwise. Backward execution expects the selected format as input.
      *
      * @param[inout]   in                   Input pointer
      * @param[out]     out                  Result pointer
@@ -1494,6 +1605,9 @@ public:
     /** @brief Transpose data in single dimension, e.g. X align -> Y align
      * @attention `in` and `out` cannot be the same pointers
      *
+     * @details The output uses the destination pencil's format. A transpose into an R2R pencil
+     * after C2C or R2C writes planar complex rows regardless of `Config::set_interleaved_output`.
+     *
      * @param[inout]   in                    Input pointer
      * @param[out]     out                   Pointer of transposed data
      * @param[in]      transpose_type        Type of transpose to perform.
@@ -1619,7 +1733,12 @@ public:
      */
     Error reshape_end(dtfft_request_t request) const noexcept;
 
-    /** @brief Wrapper around `Plan.get_local_sizes` to obtain `alloc_size` only
+    /** @brief Get the capacity required for each local input and output buffer in forward-input elements.
+     *
+     * R2R and R2C count real scalars. C2C counts complex elements. For a mixed plan,
+     * the first non-NONE forward transform selects the unit by the same rule.
+     * With real input, the count already includes both components of any complex data.
+     * Use Plan::get_alloc_bytes() for the capacity in bytes.
      *
      * @param[out]     alloc_size       Minimum number of elements to be allocated
      *                                  for `in` and `out` buffers required by `Plan::execute`, `Plan::transpose`, and `Plan::reshape`.
@@ -1629,7 +1748,7 @@ public:
      */
     Error get_alloc_size(size_t* alloc_size) const noexcept;
 
-    /** @brief Wrapper around Plan.get_local_sizes to obtain `alloc_size` only
+    /** @brief Return the same forward-input element count as Plan::get_alloc_size(size_t*) const.
      *
      * @return Minimum number of elements to be allocated for `in` and `out` buffers required by `Plan::execute`, `Plan::transpose`, and `Plan::reshape`.
      *
@@ -1741,8 +1860,7 @@ public:
      * @param[out]   out_counts             Sizes  of local portion of data in
      * 'fourier' space in reversed order
      * @param[out]   alloc_size             Minimum number of elements to be
-     * allocated for `in`, `out` buffers. Size of each element in bytes
-     * can be obtained by calling `Plan::get_element_size`.
+     * allocated for each local input and output buffer, in the units of Plan::get_alloc_size().
      *
      * @return Error::SUCCESS on success or error code on failure.
      *
@@ -1768,8 +1886,7 @@ public:
      * @param[out]   out_counts             Sizes  of local portion of data in
      * 'fourier' space in reversed order
      * @param[out]   alloc_size             Minimum number of elements needs to be
-     * allocated for `in`, `out` buffers. Size of each element in bytes
-     * can be obtained by calling `Plan.get_element_size`.
+     * allocated for each local input and output buffer, in the units of Plan::get_alloc_size().
      *
      * @return Error::SUCCESS on success or error code on failure.
      */
@@ -2373,39 +2490,178 @@ public:
         Executor executor = Executor::NONE);
 };
 
-// class PlanMixed final : public Plan {
-// public:
+/** @brief Mixed FFT plan with a C2C, R2C, or R2R transform specified for each axis.
+ *
+ * A plan can contain at most one `Transform::R2C` axis. It must precede every
+ * `Transform::C2C` axis. For example, `{R2C, C2C, R2R}` and `{R2C, R2R, C2C}`
+ * are valid, while `{C2C, R2C, R2R}` and `{R2C, R2C, R2R}` are invalid.
+ *
+ * A transpose-only plan containing `Transform::R2C` supports individual transposes.
+ * Calling `execute`, `forward`, or `backward` on that plan returns `Error::R2C_EXECUTE_CALLED`
+ * or throws Exception for the throwing overloads.
+ *
+ * Vector constructors throw `std::invalid_argument` if `transforms` or a
+ * nonempty `kinds` vector has a different length from the rank.
+ *
+ * @see dtfft_create_plan_mixed(), dtfft_create_plan_mixed_pencil()
+ */
+class PlanMixed final : public Plan {
+public:
+    /** @brief Loads a plan saved by Plan::save.
+     *
+     * @param[in]    filename               Name of the file containing the plan.
+     * @param[in]    comm                   MPI communicator used to load the plan.
+     * @throws Exception If the plan cannot be loaded.
+     */
+    explicit PlanMixed(const std::string& filename, MPI_Comm comm = MPI_COMM_WORLD)
+        : Plan(filename, comm) { }
 
-//     /**
-//      * @brief This constructor creates a plan from a file. The file must have been created by a previous call to Plan::save.
-//      *
-//      * @param[in]   filename                Name of the file containing the plan
-//      * @param[in]   comm                    MPI communicator: `MPI_COMM_WORLD` or Cartesian communicator
-//      */
-//     explicit PlanMixed(const std::string& filename, MPI_Comm comm = MPI_COMM_WORLD)
-//         : Plan(filename, comm) { };
+    /** @brief Mixed Plan constructor.
+     *
+     * @param[in]    dims                   Two or three global dimensions, fastest axis first.
+     * @param[in]    transforms             One transform type per axis, in the same order as dims.
+     * @param[in]    kinds                  One entry per axis. Only R2R axes use their corresponding kind.
+     *                                      Can be empty when there are no R2R axes or executor is Executor::NONE.
+     * @param[in]    comm                   MPI communicator, either `MPI_COMM_WORLD` or a Cartesian communicator.
+     * @param[in]    precision              Precision of transform.
+     * @param[in]    effort                 Effort level for plan creation.
+     * @param[in]    executor               Type of external FFT executor.
+     * @throws Exception If plan creation fails.
+     */
+    explicit PlanMixed(const std::vector<int32_t>& dims,
+        const std::vector<Transform>& transforms,
+        const std::vector<R2RKind>& kinds = {},
+        MPI_Comm comm = MPI_COMM_WORLD,
+        Precision precision = Precision::DOUBLE,
+        Effort effort = Effort::ESTIMATE,
+        Executor executor = Executor::NONE);
 
-//     /** @brief Mixed Plan constructor.
-//      * @param[in]    dims                   Vector with global dimensions in
-//      *                                      reversed order. `dims.size()` must be 2 or 3
-//      * @param[in]    kinds                  FFT kinds for each dimension in reversed order.
-//      * @param[in]    r2r_kinds              Real FFT kinds in reversed order.
-//      *                                      Cannot be empty vector.
-//      * @param[in]    comm                   MPI communicator: `MPI_COMM_WORLD` or
-//      *                                      Cartesian communicator
-//      * @param[in]    precision              Precision of transform.
-//      * @param[in]    effort                 Effort level for the plan creation
-//      * @param[in]    executor               Type of external FFT executor.
-//      * @throws Exception In case error occurs during plan creation
-//      */
-//     explicit PlanMixed(const std::vector<int32_t>& dims,
-//         const std::vector<int32_t>& kinds,
-//         const std::vector<R2RKind>& r2r_kinds,
-//         Executor executor,
-//         MPI_Comm comm = MPI_COMM_WORLD,
-//         Precision precision = Precision::DOUBLE,
-//         Effort effort = Effort::ESTIMATE);
-//     };
+    /** @brief Creates a transpose-only plan on MPI_COMM_WORLD.
+     * The per-axis transform types determine the data layouts used for transposes.
+     * The caller performs the local transforms, including any DCT or DST on R2R axes.
+     *
+     * @param[in] dims        Two or three global dimensions, fastest axis first.
+     * @param[in] transforms  One transform type per axis, in the same order as dims.
+     * @param[in] precision   Precision of the data being transposed.
+     * @param[in] effort      Effort level for plan creation.
+     * @throws Exception If plan creation fails.
+     */
+    explicit PlanMixed(const std::vector<int32_t>& dims,
+        const std::vector<Transform>& transforms, Precision precision,
+        Effort effort = Effort::ESTIMATE);
+
+    /** @brief Mixed Plan constructor using arrays.
+     *
+     * @param[in] ndims       Number of dimensions, 2 or 3.
+     * @param[in] dims        Array of `ndims` global dimensions, fastest axis first.
+     * @param[in] transforms  Array of `ndims` transform types in the same order as `dims`.
+     * @param[in] kinds       Array of `ndims` R2R kinds. Only entries on R2R axes are used.
+     *                        Can be `nullptr` when there are no R2R axes or `executor` is `Executor::NONE`.
+     * @param[in] comm        MPI communicator, either `MPI_COMM_WORLD` or a Cartesian communicator.
+     * @param[in] precision   Precision of transform.
+     * @param[in] effort      Effort level for plan creation.
+     * @param[in] executor    Type of external FFT executor.
+     * @throws Exception If plan creation fails.
+     */
+    explicit PlanMixed(int8_t ndims, const int32_t* dims, const Transform* transforms,
+        const R2RKind* kinds = nullptr,
+        MPI_Comm comm = MPI_COMM_WORLD,
+        Precision precision = Precision::DOUBLE,
+        Effort effort = Effort::ESTIMATE,
+        Executor executor = Executor::NONE);
+
+    /** @brief Mixed Plan constructor with the executor immediately after kinds.
+     *
+     * @param[in]    dims                   Two or three global dimensions, fastest axis first.
+     * @param[in]    transforms             One transform type per axis, in the same order as dims.
+     * @param[in]    kinds                  One entry per axis. Only R2R axes use their corresponding kind.
+     *                                      Can be empty when there are no R2R axes or executor is Executor::NONE.
+     * @param[in]    executor               Type of external FFT executor.
+     * @param[in]    comm                   MPI communicator, either `MPI_COMM_WORLD` or a Cartesian communicator.
+     * @param[in]    precision              Precision of transform.
+     * @param[in]    effort                 Effort level for plan creation.
+     * @throws Exception If plan creation fails.
+     */
+    explicit PlanMixed(const std::vector<int32_t>& dims,
+        const std::vector<Transform>& transforms,
+        const std::vector<R2RKind>& kinds,
+        Executor executor,
+        MPI_Comm comm = MPI_COMM_WORLD,
+        Precision precision = Precision::DOUBLE,
+        Effort effort = Effort::ESTIMATE);
+
+    /** @brief Mixed Plan constructor using a local Pencil.
+     *
+     * @param[in] pencil      Initialized Pencil describing the local data.
+     * @param[in] transforms  One transform type per axis, in pencil axis order.
+     * @param[in] kinds       One entry per axis in pencil axis order. Only R2R axes use their entry.
+     *                        Can be empty when there are no R2R axes or executor is Executor::NONE.
+     * @param[in] comm        MPI communicator, either `MPI_COMM_WORLD` or a Cartesian communicator.
+     * @param[in] precision   Precision of transform.
+     * @param[in] effort      Effort level for plan creation.
+     * @param[in] executor    Type of external FFT executor.
+     * @throws Exception If plan creation fails.
+     */
+    explicit PlanMixed(const Pencil& pencil,
+        const std::vector<Transform>& transforms,
+        const std::vector<R2RKind>& kinds = {},
+        MPI_Comm comm = MPI_COMM_WORLD,
+        Precision precision = Precision::DOUBLE,
+        Effort effort = Effort::ESTIMATE,
+        Executor executor = Executor::NONE);
+
+    /** @brief Creates a transpose-only mixed plan using a local Pencil on MPI_COMM_WORLD.
+     *
+     * @param[in] pencil      Initialized Pencil describing the local data.
+     * @param[in] transforms  One transform type per axis, in pencil axis order.
+     * @param[in] precision   Precision of the data being transposed.
+     * @param[in] effort      Effort level for plan creation.
+     * @throws Exception If plan creation fails.
+     */
+    explicit PlanMixed(const Pencil& pencil,
+        const std::vector<Transform>& transforms, Precision precision,
+        Effort effort = Effort::ESTIMATE);
+
+    /** @brief Mixed Plan constructor using a local Pencil and arrays.
+     *
+     * @param[in] pencil      Initialized Pencil describing the local data.
+     * @param[in] transforms  Array of `pencil.get_ndims()` transform types in pencil axis order.
+     * @param[in] kinds       Array of `pencil.get_ndims()` R2R kinds in pencil axis order.
+     *                        Only entries on R2R axes are used. Can be `nullptr` when there are no R2R axes
+     *                        or `executor` is `Executor::NONE`.
+     * @param[in] comm        MPI communicator, either `MPI_COMM_WORLD` or a Cartesian communicator.
+     * @param[in] precision   Precision of transform.
+     * @param[in] effort      Effort level for plan creation.
+     * @param[in] executor    Type of external FFT executor.
+     * @throws Exception If plan creation fails.
+     */
+    explicit PlanMixed(const Pencil& pencil, const Transform* transforms,
+        const R2RKind* kinds = nullptr,
+        MPI_Comm comm = MPI_COMM_WORLD,
+        Precision precision = Precision::DOUBLE,
+        Effort effort = Effort::ESTIMATE,
+        Executor executor = Executor::NONE);
+
+    /** @brief Mixed Plan constructor using a local Pencil with the executor immediately after kinds.
+     *
+     * @param[in] pencil      Initialized Pencil describing the local data.
+     * @param[in] transforms  One transform type per axis, in pencil axis order.
+     * @param[in] kinds       One entry per axis in pencil axis order. Only R2R axes use their entry.
+     *                        Can be empty when there are no R2R axes or executor is Executor::NONE.
+     * @param[in] executor    Type of external FFT executor.
+     * @param[in] comm        MPI communicator, either `MPI_COMM_WORLD` or a Cartesian communicator.
+     * @param[in] precision   Precision of transform.
+     * @param[in] effort      Effort level for plan creation.
+     * @throws Exception If plan creation fails.
+     */
+    explicit PlanMixed(const Pencil& pencil,
+        const std::vector<Transform>& transforms,
+        const std::vector<R2RKind>& kinds,
+        Executor executor,
+        MPI_Comm comm = MPI_COMM_WORLD,
+        Precision precision = Precision::DOUBLE,
+        Effort effort = Effort::ESTIMATE);
+};
 } // namespace dtfft
 
 #endif // DTFFT_HPP

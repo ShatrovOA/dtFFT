@@ -33,210 +33,240 @@ class Exception(RuntimeError):
 class Execute(Enum):
     """Valid ``execute_type`` parameters for :meth:`Plan.execute`."""
 
-    FORWARD: int
+    _value_: int
+    FORWARD = ...
     """Perform XYZ --> YZX --> ZXY plan execution (Forward)."""
-    BACKWARD: int
+    BACKWARD = ...
     """Perform ZXY --> YZX --> XYZ plan execution (Backward)."""
 
 class Transpose(Enum):
     """Valid ``transpose_type`` parameters for :meth:`Plan.transpose`."""
 
-    X_TO_Y: int
+    _value_: int
+    X_TO_Y = ...
     """Transpose from Fortran X aligned to Fortran Y aligned."""
-    Y_TO_X: int
+    Y_TO_X = ...
     """Transpose from Fortran Y aligned to Fortran X aligned."""
-    Y_TO_Z: int
+    Y_TO_Z = ...
     """Transpose from Fortran Y aligned to Fortran Z aligned."""
-    Z_TO_Y: int
+    Z_TO_Y = ...
     """Transpose from Fortran Z aligned to Fortran Y aligned."""
-    X_TO_Z: int
+    X_TO_Z = ...
     """Transpose from Fortran X aligned to Fortran Z aligned (3-D Z-slab plans only)."""
-    Z_TO_X: int
+    Z_TO_X = ...
     """Transpose from Fortran Z aligned to Fortran X aligned (3-D Z-slab plans only)."""
+
+class Format(Enum):
+    _value_: int
+    REAL = ...
+    COMPLEX_INTERLEAVED = ...
+    COMPLEX_PLANAR = ...
 
 class Layout(Enum):
     """Valid ``layout`` parameters for :meth:`Plan.get_pencil`."""
 
-    X_BRICKS: int
+    _value_: int
+    X_BRICKS = ...
     """X-brick layout."""
-    X_PENCILS: int
+    X_PENCILS = ...
     """X-pencil layout."""
-    X_PENCILS_FOURIER: int
+    X_PENCILS_FOURIER = ...
     """X-pencil Fourier layout for R2C plans."""
-    Y_PENCILS: int
+    Y_PENCILS = ...
     """Y-pencil layout."""
-    Z_PENCILS: int
+    Z_PENCILS = ...
     """Z-pencil layout."""
-    Z_BRICKS: int
+    Z_BRICKS = ...
     """Z-brick layout."""
 
 class Reshape(Enum):
     """Valid ``reshape_type`` parameters for :meth:`Plan.reshape`."""
 
-    X_BRICKS_TO_PENCILS: int
+    _value_: int
+    X_BRICKS_TO_PENCILS = ...
     """Reshape from X bricks to X pencils."""
-    X_PENCILS_TO_BRICKS: int
+    X_PENCILS_TO_BRICKS = ...
     """Reshape from X pencils to X bricks."""
-    Z_BRICKS_TO_PENCILS: int
-    """Reshape from Z bricks to Z pencils."""
-    Z_PENCILS_TO_BRICKS: int
-    """Reshape from Z pencils to Z bricks."""
-    Y_BRICKS_TO_PENCILS: int
-    """Reshape from Y bricks to Y pencils."""
-    Y_PENCILS_TO_BRICKS: int
-    """Reshape from Y pencils to Y bricks."""
+    Z_BRICKS_TO_PENCILS = ...
+    """Reshape from Z bricks to Z pencils in 3D plans."""
+    Z_PENCILS_TO_BRICKS = ...
+    """Reshape from Z pencils to Z bricks in 3D plans."""
+    Y_BRICKS_TO_PENCILS = ...
+    """Reshape from Y bricks to Y pencils in 2D plans. Alias of ``Z_BRICKS_TO_PENCILS``."""
+    Y_PENCILS_TO_BRICKS = ...
+    """Reshape from Y pencils to Y bricks in 2D plans. Alias of ``Z_PENCILS_TO_BRICKS``."""
 
 class TransposeMode(Enum):
     """Local transposition mode for generic backends."""
 
-    PACK: int
+    _value_: int
+    PACK = ...
     """Perform transposition during packing."""
-    UNPACK: int
+    UNPACK = ...
     """Perform transposition during unpacking."""
 
 class AccessMode(Enum):
     """Memory access mode for local transposition in generic backends."""
 
-    WRITE: int
+    _value_: int
+    WRITE = ...
     """Write-aligned access."""
-    READ: int
+    READ = ...
     """Read-aligned access."""
-    CACHE_OBLIVIOUS: int
+    CACHE_OBLIVIOUS = ...
     """Cache oblivious approach"""
 
 class Precision(Enum):
     """Floating-point precision for plan constructors."""
 
-    SINGLE: int
+    _value_: int
+    SINGLE = ...
     """Single precision."""
-    DOUBLE: int
+    DOUBLE = ...
     """Double precision."""
 
 class Effort(Enum):
     """Autotuning effort level for plan constructors."""
 
-    ESTIMATE: int
+    _value_: int
+    ESTIMATE = ...
     """Create plan as fast as possible."""
-    MEASURE: int
+    MEASURE = ...
     """Attempt to find best MPI grid decomposition."""
-    PATIENT: int
+    PATIENT = ...
     """MEASURE + cycle through MPI datatypes / GPU backend autotune."""
-    EXHAUSTIVE: int
+    EXHAUSTIVE = ...
     """PATIENT + autotune all kernels and reshape backends."""
 
 class Executor(Enum):
     """Available FFT executors."""
 
-    NONE: int
+    _value_: int
+    NONE = ...
     """No FFT plans — transpose-only plan."""
-    FFTW3: int
+    FFTW3 = ...
     """FFTW3 Executor (host only)."""
-    MKL: int
+    MKL = ...
     """MKL DFTI Executor (host only)."""
-    CUFFT: int
+    CUFFT = ...
     """cuFFT Executor (GPU only)."""
-    VKFFT: int
+    VKFFT = ...
     """VkFFT Executor (GPU only)."""
 
 class R2RKind(Enum):
     """Real-to-Real FFT kinds."""
 
-    DCT_1: int
+    _value_: int
+    DCT_1 = ...
     """DCT-I  (Logical N=2*(n-1), inverse: DCT_1)."""
-    DCT_2: int
+    DCT_2 = ...
     """DCT-II  (Logical N=2*n, inverse: DCT_3)."""
-    DCT_3: int
+    DCT_3 = ...
     """DCT-III (Logical N=2*n, inverse: DCT_2)."""
-    DCT_4: int
+    DCT_4 = ...
     """DCT-IV  (Logical N=2*n, inverse: DCT_4)."""
-    DST_1: int
+    DST_1 = ...
     """DST-I   (Logical N=2*(n+1), inverse: DST_1)."""
-    DST_2: int
+    DST_2 = ...
     """DST-II  (Logical N=2*n, inverse: DST_3)."""
-    DST_3: int
+    DST_3 = ...
     """DST-III (Logical N=2*n, inverse: DST_2)."""
-    DST_4: int
+    DST_4 = ...
     """DST-IV  (Logical N=2*n, inverse: DST_4)."""
+
+class Transform(Enum):
+    """Transform type for one axis of a mixed plan."""
+
+    _value_: int
+    C2C = ...
+    R2C = ...
+    R2R = ...
+    NONE = ...
 
 class Backend(Enum):
     """Communication backends available in dtFFT."""
 
-    MPI_DATATYPE: int
+    _value_: int
+    MPI_DATATYPE = ...
     """Backend that uses MPI datatypes."""
-    MPI_P2P: int
+    MPI_P2P = ...
     """MPI peer-to-peer algorithm."""
-    MPI_P2P_PIPELINED: int
+    MPI_P2P_PIPELINED = ...
     """MPI peer-to-peer algorithm with overlapping copy and unpack."""
-    MPI_A2A: int
+    MPI_A2A = ...
     """MPI backend using MPI_Alltoall[v]."""
-    MPI_RMA: int
+    MPI_RMA = ...
     """MPI backend using one-sided communications."""
-    MPI_RMA_PIPELINED: int
+    MPI_RMA_PIPELINED = ...
     """MPI backend using pipelined one-sided communications."""
-    MPI_P2P_SCHEDULED: int
+    MPI_P2P_SCHEDULED = ...
     """MPI peer-to-peer algorithm with scheduled communication."""
-    MPI_P2P_FUSED: int
+    MPI_P2P_FUSED = ...
     """MPI P2P pipelined with overlapping pack/exchange/unpack and scheduled communication."""
-    MPI_RMA_FUSED: int
+    MPI_RMA_FUSED = ...
     """MPI RMA pipelined with overlapping pack/exchange/unpack and scheduled communication."""
-    MPI_P2P_COMPRESSED: int
+    MPI_P2P_COMPRESSED = ...
     """MPI peer-to-peer fused backend with compression."""
-    MPI_RMA_COMPRESSED: int
+    MPI_RMA_COMPRESSED = ...
     """MPI RMA fused backend with compression."""
-    NCCL: int
+    NCCL = ...
     """NCCL backend."""
-    NCCL_PIPELINED: int
+    NCCL_PIPELINED = ...
     """NCCL backend with overlapping copy and unpack."""
-    NCCL_COMPRESSED: int
+    NCCL_COMPRESSED = ...
     """NCCL backend with compression."""
-    CUFFTMP: int
+    CUFFTMP = ...
     """cuFFTMp backend."""
-    CUFFTMP_PIPELINED: int
+    CUFFTMP_PIPELINED = ...
     """cuFFTMp backend with an additional internal buffer."""
-    ADAPTIVE: int
+    ADAPTIVE = ...
     """Adaptive backend selection."""
+    NONE = ...
 
 # CUDA-only enum
 class Platform(Enum):
     """Runtime execution platform (available when built with CUDA)."""
 
-    HOST: int
-    """Host (CPU) platform."""
-    CUDA: int
-    """CUDA (GPU) platform."""
+    _value_: int
+    HOST = ...
+    """Run on the CPU. This is the default even when dtFFT is built with CUDA support."""
+    CUDA = ...
+    """Run on a CUDA-capable GPU."""
 
 # Compression-only enums
 class CompressionMode(Enum):
     """Compression mode (available when built with compression support)."""
 
-    LOSSLESS: int
+    _value_: int
+    LOSSLESS = ...
     """Lossless compression."""
-    FIXED_RATE: int
+    FIXED_RATE = ...
     """Fixed rate compression."""
-    FIXED_PRECISION: int
+    FIXED_PRECISION = ...
     """Fixed precision compression."""
-    FIXED_ACCURACY: int
+    FIXED_ACCURACY = ...
     """Fixed accuracy compression."""
 
 class CompressionLib(Enum):
     """Compression library (available when built with compression support)."""
 
-    ZFP: int
+    _value_: int
+    ZFP = ...
     """ZFP compression library."""
 
-    SZ3: int
+    SZ3 = ...
     """SZ3 compression library."""
 
-    SZP: int
+    SZP = ...
     """SZp compression library."""
 
-    CUSZ: int
+    CUSZ = ...
     """cuSZ GPU compression library."""
 
-    CUSZP: int
+    CUSZP = ...
     """cuSZp GPU compression library."""
 
-    BITCOMP: int
+    BITCOMP = ...
     """bitcomp compression library."""
 
 # ---------------------------------------------------------------------------
@@ -324,6 +354,8 @@ class Pencil:
         """Total number of elements in the pencil."""
         ...
 
+    def get_format(self) -> Format: ...
+
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
@@ -385,6 +417,10 @@ class Config:
 
     def set_enable_kernel_autotune(self, enable_kernel_autotune: bool) -> Config:
         """Set whether kernel launch parameter autotuning is enabled below ``EXHAUSTIVE`` (default: ``False``)."""
+        ...
+
+    def set_interleaved_output(self, interleaved_output: bool) -> Config:
+        """Use interleaved complex output for mixed plans ending in R2R."""
         ...
 
     def set_enable_fourier_reshape(self, enable_fourier_reshape: bool) -> Config:
@@ -519,7 +555,11 @@ class Plan:
         ...
 
     def get_alloc_size(self) -> int:
-        """Minimum number of elements to allocate for ``in``, ``out``, or ``aux``."""
+        """Capacity of each local input and output buffer in forward-input elements.
+
+        R2R and R2C count real scalars. C2C counts complex elements.
+        For mixed plans the first non-NONE forward transform selects the unit.
+        """
         ...
 
     def get_aux_size(self) -> int:
@@ -762,6 +802,38 @@ class PlanR2R(Plan):
     def __init__(
         self,
         pencil: Pencil,
+        kinds: list[R2RKind],
+        comm_handle: int,
+        precision: Precision,
+        effort: Effort,
+        executor: Executor,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self,
+        filename: str,
+        comm_handle: int,
+    ) -> None: ...
+
+class PlanMixed(Plan):
+    """Mixed FFT plan with a transform type for each axis."""
+
+    @overload
+    def __init__(
+        self,
+        dims: list[int],
+        transforms: list[Transform],
+        kinds: list[R2RKind],
+        comm_handle: int,
+        precision: Precision,
+        effort: Effort,
+        executor: Executor,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self,
+        pencil: Pencil,
+        transforms: list[Transform],
         kinds: list[R2RKind],
         comm_handle: int,
         precision: Precision,

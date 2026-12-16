@@ -3,9 +3,9 @@
 #endif
 
 module subroutine MACRO_NAME(execute)(self, in, out, neighbor)
-!! Executes kernel based on its type and access mode, real32 version
-    class(kernel_host),         intent(in)  :: self         !! Host kernel class
-    type(c_ptr),                intent(in)  :: in           !! Source host-allocated buffer
-    type(c_ptr),                intent(in)  :: out          !! Target host-allocated buffer
-    integer(int32),   optional, intent(in)  :: neighbor     !! Source rank for pipelined unpacking
+!! Executes the configured host kernel on the input and output buffers.
+    class(kernel_host),         intent(in)  :: self         !! Kernel configuration and local pencil dimensions.
+    type(c_ptr),                intent(in)  :: in           !! Address of the source buffer in host memory.
+    type(c_ptr),                intent(in)  :: out          !! Address of the destination buffer in host memory.
+    integer(int32),   optional, intent(in)  :: neighbor     !! Column of the neighbor metadata for a single-peer operation.
 end subroutine MACRO_NAME(execute)

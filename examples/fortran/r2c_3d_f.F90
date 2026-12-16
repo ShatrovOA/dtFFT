@@ -164,7 +164,7 @@ implicit none
 #endif
   tb = tb + MPI_Wtime()
 
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_WITH_MOCK_ENABLED)
+#ifdef DTFFT_WITH_CUDA
   call checkAndReportDouble(int(nx * ny* nz, int64), tf, tb, c_loc(in), in_size, check, platform%val)
 #else
   call checkAndReportDouble(int(nx * ny* nz, int64), tf, tb, c_loc(in), in_size, check)

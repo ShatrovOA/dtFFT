@@ -84,7 +84,7 @@ extern "C" {
 #define CHECK_ERROR_AND_RETURN_AGG(comm)                          \
   block;                                                          \
     integer(int32) :: mpi_ierr;                                   \
-    ALL_REDUCE(error_code, MPI_INTEGER, MPI_MAX, comm, mpi_ierr); \
+    ALL_REDUCE_INPLACE(error_code, MPI_INTEGER, MPI_MAX, comm, mpi_ierr); \
     if ( error_code /= DTFFT_SUCCESS ) then;                      \
       WRITE_ERROR( dtfft_get_error_string(error_code) );          \
       return;                                                     \

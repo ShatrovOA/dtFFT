@@ -2,6 +2,7 @@ module dtfft_interface_fftw_native
 use, intrinsic :: iso_c_binding
 implicit none
 private
+public :: fftw_iodim
 public :: FFTW_MEASURE, FFTW_DESTROY_INPUT, C_FFTW_R2R_KIND
 public :: fftw_destroy_plan, fftwf_destroy_plan
 public :: fftw_malloc, fftw_free

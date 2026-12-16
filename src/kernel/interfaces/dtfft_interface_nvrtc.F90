@@ -326,14 +326,14 @@ contains
         is_loaded = .true.
     end function load_nvrtc
 
-    function nvrtcGetErrorString(error_code) result(string)
+    function nvrtcGetErrorString(error_code) result(str)
     !! Helper function that returns a string describing the given nvrtcResult code
     !! For unrecognized enumeration values, it returns "NVRTC_ERROR unknown"
         integer(c_int),   intent(in)  :: error_code     !! CUDA Runtime Compilation API result code.
-        character(len=:), allocatable :: string         !! Result string
+        character(len=:), allocatable :: str         !! Result string
         type(c_ptr)                   :: c_string       !! Pointer to C string
 
         c_string = nvrtcGetErrorString_c(error_code)
-        call string_c2f(c_string, string)
+        call string_c2f(c_string, str)
     end function nvrtcGetErrorString
 end module dtfft_interface_nvrtc

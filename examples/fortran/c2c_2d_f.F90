@@ -31,7 +31,7 @@ use dtfft_interface_cuda_runtime
 implicit none
   type(c_ptr) :: check
   complex(real64),  pointer :: in(:,:), out(:,:)
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD)
+#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD) && !defined(DTFFT_WITH_MOCK_ENABLED)
   integer(int32), parameter :: nx = 4431, ny = 31
 #else
   integer(int32), parameter :: nx = 12, ny = 12
@@ -155,7 +155,7 @@ implicit none
 #endif
   tb = tb + MPI_Wtime()
 
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_WITH_MOCK_ENABLED)
+#ifdef DTFFT_WITH_CUDA
   call checkAndReportComplexDouble(int(nx * ny, int64), tf, tb, c_loc(in), in_size, check, platform%val)
 #else
   call checkAndReportComplexDouble(int(nx * ny, int64), tf, tb, c_loc(in), in_size, check)

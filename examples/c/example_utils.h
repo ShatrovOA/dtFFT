@@ -43,6 +43,7 @@ void setTestValuesFloat(void *, size_t);
 void createGridDims(int32_t, int32_t*, int32_t*, int32_t*, int32_t*);
 
 void attach_gpu_to_process();
+dtfft_executor_t mixed_example_executor(void);
 
 #if defined(DTFFT_WITH_CUDA)
 

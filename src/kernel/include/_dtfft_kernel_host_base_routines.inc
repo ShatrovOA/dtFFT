@@ -1,6 +1,6 @@
-#ifndef STORAGE_BYTES
-#error "STORAGE_BYTES not defined"
-#endif
+! #ifndef STORAGE_BYTES
+! #error "STORAGE_BYTES not defined"
+! #endif
 #ifndef BUFFER_TYPE
 #error "BUFFER_TYPE not defined"
 #endif
@@ -8,109 +8,12 @@
 #error "PREC not defined"
 #endif
 
-module procedure GET_SUB_NAME(execute)
-    BUFFER_TYPE, pointer, contiguous :: inbuf(:), outbuf(:)
+#include "_dtfft_kernel_host_format.inc"
+#define HOST_KERNEL_NAME GET_SUB_NAME
+#include "_dtfft_kernel_host_execute.inc"
+#undef HOST_KERNEL_NAME
 
-    CONVERT_POINTER(in, inbuf)
-    CONVERT_POINTER(out, outbuf)
-
-    if (  any(self%kernel_type == [KERNEL_UNPACK, KERNEL_UNPACK_PIPELINED, KERNEL_PACK, KERNEL_PACK_PIPELINED, KERNEL_COPY, KERNEL_COPY_PIPELINED]) ) then
-        select case( self%kernel_type%val )
-        case( KERNEL_UNPACK%val )
-            call GET_SUB_NAME(unpack)(inbuf, outbuf, self%dims, self%neighbor_data)
-        case( KERNEL_UNPACK_PIPELINED%val )
-            call GET_SUB_NAME(unpack_pipelined)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        case ( KERNEL_PACK%val )
-            call GET_SUB_NAME(pack)(inbuf, outbuf, self%dims, self%neighbor_data)
-        case ( KERNEL_PACK_PIPELINED%val )
-            call GET_SUB_NAME(pack_pipelined)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        case ( KERNEL_COPY%val )
-            call GET_SUB_NAME(copy)(inbuf, outbuf, self%dims)
-        case ( KERNEL_COPY_PIPELINED%val )
-            call GET_SUB_NAME(copy)(inbuf, outbuf, self%neighbor_data(1:3, neighbor), self%neighbor_data(4:5, neighbor))
-        endselect
-        return
-    endif
-
-    if ( self%access_mode == DTFFT_ACCESS_MODE_WRITE ) then
-        select case( self%kernel_type%val )
-        case( KERNEL_PERMUTE_FORWARD%val )
-            call GET_SUB_NAME(permute_forward_write)(inbuf, outbuf, self%dims)
-        case( KERNEL_PERMUTE_BACKWARD%val )
-            call GET_SUB_NAME(permute_backward_write)(inbuf, outbuf, self%dims)
-        case( KERNEL_PERMUTE_BACKWARD_START%val )
-            call GET_SUB_NAME(permute_backward_start_write)(inbuf, outbuf, self%dims)
-        case ( KERNEL_PERMUTE_BACKWARD_END%val )
-            call GET_SUB_NAME(permute_backward_end_write)(inbuf, outbuf, self%dims, self%neighbor_data)
-        case ( KERNEL_PERMUTE_BACKWARD_END_PIPELINED%val )
-            call GET_SUB_NAME(permute_backward_end_pipelined_write)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        case ( KERNEL_UNPACK_FORWARD%val )
-            call GET_SUB_NAME(unpack_forward_write)(inbuf, outbuf, self%dims, self%neighbor_data)
-        case ( KERNEL_UNPACK_FORWARD_PIPELINED%val )
-            call GET_SUB_NAME(unpack_forward_pipelined_write)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        case ( KERNEL_UNPACK_BACKWARD%val )
-            call GET_SUB_NAME(unpack_backward_write)(inbuf, outbuf, self%dims, self%neighbor_data)
-        case ( KERNEL_UNPACK_BACKWARD_PIPELINED%val )
-            call GET_SUB_NAME(unpack_backward_pipelined_write)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        case ( KERNEL_PACK_FORWARD%val )
-            call GET_SUB_NAME(pack_forward_write)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        case ( KERNEL_PACK_BACKWARD%val )
-            call GET_SUB_NAME(pack_backward_write)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        endselect
-    else if ( self%access_mode == DTFFT_ACCESS_MODE_READ ) then
-        select case( self%kernel_type%val )
-        case( KERNEL_PERMUTE_FORWARD%val )
-            call GET_SUB_NAME(permute_forward_read)(inbuf, outbuf, self%dims)
-        case( KERNEL_PERMUTE_BACKWARD%val )
-            call GET_SUB_NAME(permute_backward_read)(inbuf, outbuf, self%dims)
-        case( KERNEL_PERMUTE_BACKWARD_START%val )
-            call GET_SUB_NAME(permute_backward_start_read)(inbuf, outbuf, self%dims)
-        case ( KERNEL_PERMUTE_BACKWARD_END%val )
-            call GET_SUB_NAME(permute_backward_end_read)(inbuf, outbuf, self%dims, self%neighbor_data)
-        case ( KERNEL_PERMUTE_BACKWARD_END_PIPELINED%val )
-            call GET_SUB_NAME(permute_backward_end_pipelined_read)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        case ( KERNEL_UNPACK_FORWARD%val )
-            call GET_SUB_NAME(unpack_forward_read)(inbuf, outbuf, self%dims, self%neighbor_data)
-        case ( KERNEL_UNPACK_FORWARD_PIPELINED%val )
-            call GET_SUB_NAME(unpack_forward_pipelined_read)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        case ( KERNEL_UNPACK_BACKWARD%val )
-            call GET_SUB_NAME(unpack_backward_read)(inbuf, outbuf, self%dims, self%neighbor_data)
-        case ( KERNEL_UNPACK_BACKWARD_PIPELINED%val )
-            call GET_SUB_NAME(unpack_backward_pipelined_read)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        case ( KERNEL_PACK_FORWARD%val )
-            call GET_SUB_NAME(pack_forward_read)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        case ( KERNEL_PACK_BACKWARD%val )
-            call GET_SUB_NAME(pack_backward_read)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor))
-        endselect
-    else
-        INTERNAL_ERROR("basic execute invalid access_mode")
-    !     select case( self%kernel_type%val )
-    !     case( KERNEL_PERMUTE_FORWARD%val )
-    !         call GET_SUB_NAME(permute_forward_co)(inbuf, outbuf, self%dims, self%co_threshold)
-    !     case( KERNEL_PERMUTE_BACKWARD%val )
-    !         call GET_SUB_NAME(permute_backward_co)(inbuf, outbuf, self%dims, self%co_threshold)
-    !     case( KERNEL_PERMUTE_BACKWARD_START%val )
-    !         call GET_SUB_NAME(permute_backward_start_co)(inbuf, outbuf, self%dims, self%co_threshold)
-    !     case ( KERNEL_PERMUTE_BACKWARD_END%val )
-    !         call GET_SUB_NAME(permute_backward_end_co)(inbuf, outbuf, self%dims, self%neighbor_data, self%co_threshold)
-    !     case ( KERNEL_PERMUTE_BACKWARD_END_PIPELINED%val )
-    !         call GET_SUB_NAME(permute_backward_end_pipelined_co)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor), self%co_threshold)
-    !     case ( KERNEL_UNPACK_FORWARD%val )
-    !         call GET_SUB_NAME(unpack_forward_co)(inbuf, outbuf, self%dims, self%neighbor_data, self%co_threshold)
-    !     case ( KERNEL_UNPACK_FORWARD_PIPELINED%val )
-    !         call GET_SUB_NAME(unpack_forward_pipelined_co)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor), self%co_threshold)
-    !     case ( KERNEL_UNPACK_BACKWARD%val )
-    !         call GET_SUB_NAME(unpack_backward_co)(inbuf, outbuf, self%dims, self%neighbor_data, self%co_threshold)
-    !     case ( KERNEL_UNPACK_BACKWARD_PIPELINED%val )
-    !         call GET_SUB_NAME(unpack_backward_pipelined_co)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor), self%co_threshold)
-    !     case ( KERNEL_PACK_FORWARD%val )
-    !         call GET_SUB_NAME(pack_forward_co)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor), self%co_threshold)
-    !     case ( KERNEL_PACK_BACKWARD%val )
-    !         call GET_SUB_NAME(pack_backward_co)(inbuf, outbuf, self%dims, self%neighbor_data(:, neighbor), self%co_threshold)
-    !     endselect
-    endif
-end procedure GET_SUB_NAME(execute)
-
+#ifndef MIXED_FORMAT
 module procedure GET_SUB_NAME(select_access_mode)
     real(real64) :: write_time, read_time
 
@@ -142,6 +45,8 @@ module procedure GET_SUB_NAME(select_access_mode)
         endif
     endif
 end procedure GET_SUB_NAME(select_access_mode)
+#endif
+
 
 #ifndef DTFFT_WITH_OPENMP
 pure &
@@ -154,24 +59,31 @@ subroutine GET_SUB_NAME(permute_forward_write)(in, out, dims)
 !!   out(x,y,z) = in(z,x,y) for 3D arrays
 !!
 !!   out(x,y)   = in(y,x)   for 2D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32) :: x,y,z,nx,ny,nz,iidx,oidx
     integer(int32) :: nx_ny, ny_nz
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2)
+#ifdef SRC_PLANAR
+    src_gap = nx
+#endif
+#ifdef DST_PLANAR
+    dst_gap = ny
+#endif
 
     if ( size(dims) == 2 ) then
     !$omp parallel do collapse(2) private(x,y,iidx,oidx) schedule(static)
         do x = 0, nx - 1
             do y = 0, ny - 1
-                iidx = y * nx + x + 1
-                oidx = x * ny + y + 1
-                out(oidx) = in(iidx)
+                iidx = INPUT_PLANES * y * nx + x + 1
+                oidx = OUTPUT_PLANES * x * ny + y + 1
+                STORE(oidx,iidx)
             enddo
         enddo
     !$omp end parallel do
@@ -181,26 +93,28 @@ subroutine GET_SUB_NAME(permute_forward_write)(in, out, dims)
     nz = dims(3)
     nx_ny = nx * ny
     ny_nz = ny * nz
+    ! Reuse input cache lines across adjacent x values within each z slice.
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
-    do x = 0, nx - 1
-        do z = 0, nz - 1
+    do z = 0, nz - 1
+        do x = 0, nx - 1
             do y = 0, ny - 1
-                iidx = z * nx_ny + 1 + x + y * nx
-                oidx = x * ny_nz + 1 + z * ny + y
-                out(oidx) = in(iidx)
+                iidx = INPUT_PLANES * z * nx_ny + 1 + x + INPUT_PLANES * y * nx
+                oidx = OUTPUT_PLANES * x * ny_nz + 1 + OUTPUT_PLANES * z * ny + y
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
-    do x = 0, nx - 1
-        obase = x * ny_nz + 1
-        do z = 0, nz - 1
-            ibase = z * nx_ny + 1 + x
-            oidx = obase + z * ny
+    do z = 0, nz - 1
+        ibase = INPUT_PLANES * z * nx_ny + 1
+        obase = OUTPUT_PLANES * z * ny + 1
+        do x = 0, nx - 1
+            iidx = ibase + x
+            oidx = obase + OUTPUT_PLANES * x * ny_nz
             do y = 0, ny - 1
-                out(oidx + y) = in(ibase + y * nx)
+                STORE(oidx + y,iidx + INPUT_PLANES * y * nx)
             enddo
         enddo
     enddo
@@ -218,24 +132,31 @@ subroutine GET_SUB_NAME(permute_forward_read)(in, out, dims)
 !!   out(x,y,z) = in(z,x,y) for 3D arrays
 !!
 !!   out(x,y)   = in(y,x)   for 2D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32) :: x,y,z,nx,ny,nz,iidx,oidx
     integer(int32) :: nx_ny, ny_nz
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2)
+#ifdef SRC_PLANAR
+    src_gap = nx
+#endif
+#ifdef DST_PLANAR
+    dst_gap = ny
+#endif
 
     if ( size(dims) == 2 ) then
     !$omp parallel do collapse(2) private(x,y,iidx,oidx) schedule(static)
         do y = 0, ny - 1
             do x = 0, nx - 1
-                iidx = y * nx + x + 1
-                oidx = x * ny + y + 1
-                out(oidx) = in(iidx)
+                iidx = INPUT_PLANES * y * nx + x + 1
+                oidx = OUTPUT_PLANES * x * ny + y + 1
+                STORE(oidx,iidx)
             enddo
         enddo
     !$omp end parallel do
@@ -250,21 +171,21 @@ subroutine GET_SUB_NAME(permute_forward_read)(in, out, dims)
     do z = 0, nz - 1
         do y = 0, ny - 1
             do x = 0, nx - 1
-                iidx = z * nx_ny + 1 + x + y * nx
-                oidx = z * ny + 1 + x * ny_nz + y
-                out(oidx) = in(iidx)
+                iidx = INPUT_PLANES * z * nx_ny + 1 + x + INPUT_PLANES * y * nx
+                oidx = OUTPUT_PLANES * z * ny + 1 + OUTPUT_PLANES * x * ny_nz + y
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
     do z = 0, nz - 1
-        ibase = z * nx_ny + 1
-        obase = z * ny + 1
+        ibase = INPUT_PLANES * z * nx_ny + 1
+        obase = OUTPUT_PLANES * z * ny + 1
         do y = 0, ny - 1
-            iidx = ibase + y * nx
+            iidx = ibase + INPUT_PLANES * y * nx
             do x = 0, nx - 1
-                out(obase + x * ny_nz + y) = in(iidx + x)
+                STORE(obase + OUTPUT_PLANES * x * ny_nz + y,iidx + x)
             enddo
         enddo
     enddo
@@ -280,16 +201,23 @@ subroutine GET_SUB_NAME(permute_backward_write)(in, out, dims)
 !! Backward permutation is defined as:
 !!
 !!   out(x,y,z) = in(y,z,x) for 3D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32) :: x,y,z,nx,ny,nz,iidx,oidx
     integer(int32) :: nx_ny, nz_nx
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2); nz = dims(3)
+#ifdef SRC_PLANAR
+    src_gap = nx
+#endif
+#ifdef DST_PLANAR
+    dst_gap = nz
+#endif
     nx_ny = nx * ny
     nz_nx = nz * nx
 #ifdef DTFFT_WITH_OPENMP
@@ -297,22 +225,22 @@ subroutine GET_SUB_NAME(permute_backward_write)(in, out, dims)
     do y = 0, ny - 1
         do x = 0, nx - 1
             do z = 0, nz - 1
-                iidx = y * nx + 1 + x + z * nx_ny
-                oidx = y * nz_nx + 1 + x * nz + z
-                out(oidx) = in(iidx)
+                iidx = INPUT_PLANES * y * nx + 1 + x + INPUT_PLANES * z * nx_ny
+                oidx = OUTPUT_PLANES * y * nz_nx + 1 + OUTPUT_PLANES * x * nz + z
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
     do y = 0, ny - 1
-        obase = y * nz_nx + 1
-        ibase = y * nx + 1
+        obase = OUTPUT_PLANES * y * nz_nx + 1
+        ibase = INPUT_PLANES * y * nx + 1
         do x = 0, nx - 1
-            oidx = obase + x * nz
+            oidx = obase + OUTPUT_PLANES * x * nz
             iidx = ibase + x
             do z = 0, nz - 1
-                out(oidx + z) = in(iidx + z * nx_ny)
+                STORE(oidx + z,iidx + INPUT_PLANES * z * nx_ny)
             enddo
         enddo
     enddo
@@ -328,11 +256,12 @@ subroutine GET_SUB_NAME(permute_backward_read)(in, out, dims)
 !! Backward permutation is defined as:
 !!
 !!   out(x,y,z) = in(y,z,x) for 3D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32) :: x,y,z,nx,ny,nz,iidx
     integer(int32) :: nx_ny, nz_nx
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #else
@@ -340,6 +269,12 @@ subroutine GET_SUB_NAME(permute_backward_read)(in, out, dims)
 #endif
 
     nx = dims(1); ny = dims(2); nz = dims(3)
+#ifdef SRC_PLANAR
+    src_gap = nx
+#endif
+#ifdef DST_PLANAR
+    dst_gap = nz
+#endif
     nx_ny = nx * ny
     nz_nx = nz * nx
 #ifdef DTFFT_WITH_OPENMP
@@ -347,21 +282,21 @@ subroutine GET_SUB_NAME(permute_backward_read)(in, out, dims)
     do z = 0, nz - 1
         do y = 0, ny - 1
             do x = 0, nx - 1
-                iidx = z * nx_ny + 1 + y * nx + x
-                oidx = y * nz_nx + z + 1 + x * nz
-                out(oidx) = in(iidx)
+                iidx = INPUT_PLANES * z * nx_ny + 1 + INPUT_PLANES * y * nx + x
+                oidx = OUTPUT_PLANES * y * nz_nx + z + 1 + OUTPUT_PLANES * x * nz
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
     do z = 0, nz - 1
-        ibase = z * nx_ny + 1
+        ibase = INPUT_PLANES * z * nx_ny + 1
         do y = 0, ny - 1
-            obase = y * nz_nx + z + 1
-            iidx = ibase + y * nx
+            obase = OUTPUT_PLANES * y * nz_nx + z + 1
+            iidx = ibase + INPUT_PLANES * y * nx
             do x = 0, nx - 1
-                out(obase + x * nz) = in(iidx + x)
+                STORE(obase + OUTPUT_PLANES * x * nz,iidx + x)
             enddo
         enddo
     enddo
@@ -377,11 +312,12 @@ subroutine GET_SUB_NAME(permute_backward_start_write)(in, out, dims)
 !! Backward permutation start is defined as:
 !!
 !!   out(x,y,z) = in(z,y,x) for 3D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32) :: x,y,z,nx,ny,nz,oidx
     integer(int32) :: nx_ny, nz_ny
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #else
@@ -389,28 +325,34 @@ subroutine GET_SUB_NAME(permute_backward_start_write)(in, out, dims)
 #endif
 
     nx = dims(1); ny = dims(2); nz = dims(3)
+#ifdef SRC_PLANAR
+    src_gap = nx
+#endif
+#ifdef DST_PLANAR
+    dst_gap = nz
+#endif
     nx_ny = nx * ny
     nz_ny = nz * ny
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
-    do x = 0, nx - 1
-        do y = 0, ny - 1
+    do y = 0, ny - 1
+        do x = 0, nx - 1
             do z = 0, nz - 1
-                iidx = y * nx + 1 + x + z * nx_ny
-                oidx = x * nz_ny + 1 + y * nz + z
-                out(oidx) = in(iidx)
+                iidx = INPUT_PLANES * y * nx + 1 + x + INPUT_PLANES * z * nx_ny
+                oidx = OUTPUT_PLANES * x * nz_ny + 1 + OUTPUT_PLANES * y * nz + z
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
-    do x = 0, nx - 1
-        obase = x * nz_ny + 1
-        do y = 0, ny - 1
-            ibase = y * nx + 1 + x
-            oidx = obase + y * nz
+    do y = 0, ny - 1
+        ibase = INPUT_PLANES * y * nx + 1
+        obase = OUTPUT_PLANES * y * nz + 1
+        do x = 0, nx - 1
+            oidx = obase + OUTPUT_PLANES * x * nz_ny 
             do z = 0, nz - 1
-                out(oidx + z) = in(ibase + z * nx_ny)
+                STORE(oidx + z,ibase + INPUT_PLANES * z * nx_ny + x)
             enddo
         enddo
     enddo
@@ -426,11 +368,12 @@ subroutine GET_SUB_NAME(permute_backward_start_read)(in, out, dims)
 !! Backward permutation start is defined as:
 !!
 !!   out(x,y,z) = in(z,y,x) for 3D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32) :: x,y,z,nx,ny,nz,iidx
     integer(int32) :: nx_ny, nz_ny
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #else
@@ -438,6 +381,12 @@ subroutine GET_SUB_NAME(permute_backward_start_read)(in, out, dims)
 #endif
 
     nx = dims(1); ny = dims(2); nz = dims(3)
+#ifdef SRC_PLANAR
+    src_gap = nx
+#endif
+#ifdef DST_PLANAR
+    dst_gap = nz
+#endif
     nx_ny = nx * ny
     nz_ny = nz * ny
 #ifdef DTFFT_WITH_OPENMP
@@ -445,21 +394,21 @@ subroutine GET_SUB_NAME(permute_backward_start_read)(in, out, dims)
     do z = 0, nz - 1
         do y = 0, ny - 1
             do x = 0, nx - 1
-                iidx = z * nx_ny + 1 + y * nx + x
-                oidx = y * nz + z + 1 + x * nz_ny
-                out(oidx) = in(iidx)
+                iidx = INPUT_PLANES * z * nx_ny + 1 + INPUT_PLANES * y * nx + x
+                oidx = OUTPUT_PLANES * y * nz + z + 1 + OUTPUT_PLANES * x * nz_ny
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
     do z = 0, nz - 1
-        ibase = z * nx_ny + 1
+        ibase = INPUT_PLANES * z * nx_ny + 1
         do y = 0, ny - 1
-            obase = y * nz + z + 1
-            iidx = ibase + y * nx
+            obase = OUTPUT_PLANES * y * nz + z + 1
+            iidx = ibase + INPUT_PLANES * y * nx
             do x = 0, nx - 1
-                out(obase + x * nz_ny) = in(iidx + x)
+                STORE(obase + OUTPUT_PLANES * x * nz_ny,iidx + x)
             enddo
         enddo
     enddo
@@ -475,42 +424,44 @@ subroutine GET_SUB_NAME(permute_backward_end_pipelined_write)(in, out, dims, loc
 !! Backward permutation end is defined as:
 !!
 !!   out(x,y,z) = in(x,z,y) for 3D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)        !! Neighbor data
     integer(int32) :: x,y,z,nx,ny,nz,nxx,nyy,nzz,iidx,oidx,din,dout
     integer(int32) :: nx_ny, nzz_nxx
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2); nz = dims(3)
     nxx = locals(1); nyy = locals(2); nzz = locals(3)
-    din = locals(4); dout = locals(5)
+    UNPACK_LAYOUT(locals(1))
     nx_ny = nx * ny
-    nzz_nxx = nzz * nxx
+    nzz_nxx = nzz * message_pitch
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
     do z = 0, nzz - 1
         do y = 0, nyy - 1
             do x = 0, nxx - 1
-                iidx = din + z * nxx + 1 + y * nzz_nxx + x
+                iidx = din + z * message_pitch + 1 + y * nzz_nxx + x
                 oidx = dout + z * nx_ny + 1 + y * nx + x
-                out(oidx) = in(iidx)
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
     do z = 0, nzz - 1
-        ibase = din + z * nxx + 1
+        ibase = din + z * message_pitch + 1
         obase = dout + z * nx_ny + 1
         do y = 0, nyy - 1
             iidx = ibase + y * nzz_nxx
             oidx = obase + y * nx
             do x = 0, nxx - 1
-                out(oidx + x) = in(iidx + x)
+                STORE(oidx + x,iidx + x)
             enddo
         enddo
     enddo
@@ -526,8 +477,8 @@ subroutine GET_SUB_NAME(permute_backward_end_write)(in, out, dims, locals)
 !! Backward permutation end is defined as:
 !!
 !!   out(z,x,y) = in(z,y,x) for 3D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)     :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(:,:)                !! Neighbor data
     integer(int32)  :: neighbor                                 !! Neighbor index
@@ -546,29 +497,31 @@ subroutine GET_SUB_NAME(permute_backward_end_pipelined_read)(in, out, dims, loca
 !! Backward permutation end is defined as:
 !!
 !!   out(x,y,z) = in(x,z,y) for 3D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)     :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)        !! Neighbor data
     integer(int32) :: x,y,z,nx,ny,nz,nxx,nyy,nzz,iidx,oidx,din,dout
     integer(int32) :: nx_ny, nzz_nxx
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2); nz = dims(3)
     nxx = locals(1); nyy = locals(2); nzz = locals(3)
-    din = locals(4); dout = locals(5)
+    UNPACK_LAYOUT(locals(1))
     nx_ny = nx * ny
-    nzz_nxx = nzz * nxx
+    nzz_nxx = nzz * message_pitch
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
     do y = 0, nyy - 1
         do z = 0, nzz - 1
             do x = 0, nxx - 1
-                iidx = din + y * nzz_nxx + 1 + z * nxx + x
+                iidx = din + y * nzz_nxx + 1 + z * message_pitch + x
                 oidx = dout + y * nx + 1 + z * nx_ny + x
-                out(oidx) = in(iidx)
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
@@ -578,10 +531,10 @@ subroutine GET_SUB_NAME(permute_backward_end_pipelined_read)(in, out, dims, loca
         ibase = din + y * nzz_nxx + 1
         obase = dout + y * nx + 1
         do z = 0, nzz - 1
-            iidx = ibase + z * nxx
+            iidx = ibase + z * message_pitch
             oidx = obase + z * nx_ny
             do x = 0, nxx - 1
-                out(oidx + x) = in(iidx + x)
+                STORE(oidx + x,iidx + x)
             enddo
         enddo
     enddo
@@ -597,8 +550,8 @@ subroutine GET_SUB_NAME(permute_backward_end_read)(in, out, dims, locals)
 !! Backward permutation end is defined as:
 !!
 !!   out(z,x,y) = in(z,y,x) for 3D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(:,:)                !! Neighbor data
     integer(int32)  :: neighbor                                 !! Neighbor index
@@ -619,27 +572,29 @@ subroutine GET_SUB_NAME(unpack_pipelined)(in, out, dims, locals)
 !!  out(x + out_displacement, y, z) = in(in_displacement + z * nxx * nyy + y * nxx + x)
 !!
 !! where `out` buffer x,y,z are full slab indices, while `in` buffer x,y,z are indices that were sent from neighbor rank.
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)        !! Neighbor data
     integer(int32) :: x,y,z,nx,ny, nxx,nyy,nzz,iidx,oidx,din,dout
     integer(int32) :: nx_ny, nxx_nyy
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2)
     nxx = locals(1); nyy = locals(2)
-    din = locals(4); dout = locals(5)
+    UNPACK_LAYOUT(locals(1))
 
     if ( size(dims) == 2 ) then
     !$omp parallel do collapse(2) private(x,y,iidx,oidx) schedule(static)
         do y = 0, nyy - 1
             do x = 0, nxx - 1
-                iidx = din + y * nxx + 1 + x
+                iidx = din + y * message_pitch + 1 + x
                 oidx = dout + y * nx + 1 + x
-                out(oidx) = in(iidx)
+                STORE(oidx,iidx)
             enddo
         enddo
     !$omp end parallel do
@@ -647,16 +602,16 @@ subroutine GET_SUB_NAME(unpack_pipelined)(in, out, dims, locals)
     endif
     nzz = locals(3)
     nx_ny = nx * ny
-    nxx_nyy = nxx * nyy
+    nxx_nyy = message_pitch * nyy
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(2) private(x,y,z,iidx,oidx) schedule(static)
     do z = 0, nzz - 1
         do y = 0, nyy - 1
-            iidx = din + z * nxx_nyy + 1 + y * nxx
+            iidx = din + z * nxx_nyy + 1 + y * message_pitch
             oidx = dout + z * nx_ny + 1 + y * nx
         !$omp simd
             do x = 0, nxx - 1
-                out(oidx + x) = in(iidx + x)
+                STORE(oidx + x,iidx + x)
             enddo
         !$omp end simd
         enddo
@@ -667,10 +622,10 @@ subroutine GET_SUB_NAME(unpack_pipelined)(in, out, dims, locals)
         ibase = din + z * nxx_nyy + 1
         obase = dout + z * nx_ny + 1
         do y = 0, nyy - 1
-            iidx = ibase + y * nxx
+            iidx = ibase + y * message_pitch
             oidx = obase + y * nx
             do x = 0, nxx - 1
-                out(oidx + x) = in(iidx + x)
+                STORE(oidx + x,iidx + x)
             enddo
         enddo
     enddo
@@ -682,8 +637,8 @@ pure &
 #endif
 subroutine GET_SUB_NAME(unpack)(in, out, dims, locals)
 !! Unpacks contiguous buffer recieved from all ranks, BUFFER_TYPE version.
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(:,:)                !! Neighbor data
     integer(int32)  :: neighbor                                 !! Neighbor index
@@ -704,28 +659,30 @@ subroutine GET_SUB_NAME(pack_pipelined)(in, out, dims, locals)
 !!  out(out_displacement + z * nxx * nyy + y * nxx + x) = in(x + in_displacement, y, z)
 !!
 !! where `in` buffer x,y,z are full slab indices, while `out` buffer x,y,z are indices that are to be send to neighbor rank.
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)        !! Neighbor data
     integer(int32) :: x,y,z,nx,ny, nxx,nyy,nzz,iidx,oidx,din,dout
     integer(int32) :: nx_ny, nxx_nyy
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2)
     nxx = locals(1); nyy = locals(2)
-    din = locals(4); dout = locals(5)
+    PACK_LAYOUT(locals(1))
 
     if ( size(dims) == 2 ) then
     !$omp parallel do private(x,y,iidx,oidx) schedule(static)
         do y = 0, nyy - 1
             iidx = din + y * nx + 1
-            oidx = dout + y * nxx + 1
+            oidx = dout + y * message_pitch + 1
         !$omp simd
             do x = 0, nxx - 1
-                out(oidx + x) = in(iidx + x)
+                STORE(oidx + x,iidx + x)
             enddo
         !$omp end simd
         enddo
@@ -735,16 +692,16 @@ subroutine GET_SUB_NAME(pack_pipelined)(in, out, dims, locals)
 
     nzz = locals(3)
     nx_ny = nx * ny
-    nxx_nyy = nxx * nyy
+    nxx_nyy = message_pitch * nyy
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(2) private(x,y,z,iidx,oidx) schedule(static)
     do z = 0, nzz - 1
         do y = 0, nyy - 1
             iidx = din + z * nx_ny + 1 + y * nx
-            oidx = dout + z * nxx_nyy + 1 + y * nxx
+            oidx = dout + z * nxx_nyy + 1 + y * message_pitch
         !$omp simd
             do x = 0, nxx - 1
-                out(oidx + x) = in(iidx + x)
+                STORE(oidx + x,iidx + x)
             enddo
         !$omp end simd
         enddo
@@ -756,9 +713,9 @@ subroutine GET_SUB_NAME(pack_pipelined)(in, out, dims, locals)
         obase = dout + z * nxx_nyy + 1
         do y = 0, nyy - 1
             iidx = ibase + y * nx
-            oidx = obase + y * nxx
+            oidx = obase + y * message_pitch
             do x = 0, nxx - 1
-                out(oidx + x) = in(iidx + x)
+                STORE(oidx + x,iidx + x)
             enddo
         enddo
     enddo
@@ -770,8 +727,8 @@ pure &
 #endif
 subroutine GET_SUB_NAME(pack)(in, out, dims, locals)
 !! Packs local buffer to contiguous memory, making it ready to send to all ranks, BUFFER_TYPE version.
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(:,:)                !! Neighbor data
     integer(int32)  :: neighbor                                 !! Neighbor index
@@ -781,50 +738,70 @@ subroutine GET_SUB_NAME(pack)(in, out, dims, locals)
     enddo
 end subroutine GET_SUB_NAME(pack)
 
+#if !defined(R2C) && !defined(C2R)
 #ifndef DTFFT_WITH_OPENMP
 pure &
 #endif
-subroutine GET_SUB_NAME(copy)(in, out, dims, starts)
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
-    integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
-    integer(int32), intent(in), optional :: starts(2)
-    integer(int32) :: n_elements, starts_(2), i
+subroutine GET_SUB_NAME(copy)(in, out, dims, din, dout)
+    INPUT_TYPE,     intent(in)    :: in(BUFFER_SPEC)
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)
+    integer(int32), intent(in)    :: dims(:), din, dout
+#if defined(P2C) || defined(C2P)
+    integer(int32) :: nx, row, x, ibase, obase
 
-    starts_(:) = 1; if ( present(starts) ) starts_(:) = starts_(:) + starts(:)
-    n_elements = product(dims)
-!$omp parallel do schedule(static)
-    do i = 1, n_elements
-        out(starts_(2) + i - 1) = in(starts_(1) + i - 1)
+    nx = dims(1)
+    !$omp parallel do private(ibase,obase,x) schedule(static)
+    do row = 0, product(dims(2:)) - 1
+        ibase = INPUT_PLANES * (din + row*nx)
+        obase = OUTPUT_PLANES * (dout + row*nx)
+        !$omp simd
+        do x = 1, nx
+            STORE_ELEMENT(obase+x,ibase+x,nx,nx)
+        enddo
     enddo
-!$omp end parallel do
+    !$omp end parallel do
+#else
+    integer(int64) :: i, n, ibase, obase
+
+    n = INPUT_PLANES * product(int(dims, int64))
+    ibase = INPUT_PLANES * int(din, int64)
+    obase = OUTPUT_PLANES * int(dout, int64)
+    !$omp parallel do simd schedule(static)
+    do i = 1, n
+        out(obase+i) = in(ibase+i)
+    enddo
+    !$omp end parallel do simd
+#endif
 end subroutine GET_SUB_NAME(copy)
+#endif
 
 #ifndef DTFFT_WITH_OPENMP
 pure &
 #endif
 subroutine GET_SUB_NAME(unpack_forward_pipelined_write)(in, out, dims, locals)
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)        !! Neighbor data
     integer(int32) :: x,y,z,nx,ny,nz,nxx,nyy,nzz,iidx,oidx,din,dout
     integer(int32) :: ny_nx,nzz_nxx
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2)
     nxx = locals(1); nyy = locals(2)
-    din = locals(4); dout = locals(5)
+    UNPACK_LAYOUT(locals(size(dims)))
 
     if ( size(dims) == 2 ) then
     !$omp parallel do collapse(2) private(x,y,iidx,oidx) schedule(static)
         do y = 0, nyy - 1
             do x = 0, nxx - 1
-                iidx = din + x * nyy + y + 1
+                iidx = din + x * message_pitch + y + 1
                 oidx = dout + y * nx + x + 1
-                out(oidx) = in(iidx)
+                STORE(oidx,iidx)
             enddo
         enddo
     !$omp end parallel do
@@ -833,29 +810,30 @@ subroutine GET_SUB_NAME(unpack_forward_pipelined_write)(in, out, dims, locals)
 
     nz = dims(3)
     nzz = locals(3)
-    nzz_nxx = nzz * nxx
+    nzz_nxx = message_pitch * nxx
     ny_nx = ny * nx
+    ! Adjacent z values are contiguous in the packed input.
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
-    do z = 0, nzz - 1
-        do y = 0, nyy - 1
+    do y = 0, nyy - 1
+        do z = 0, nzz - 1
             do x = 0, nxx - 1
-                iidx = din + z + 1 + y * nzz_nxx + x * nzz
+                iidx = din + z + 1 + y * nzz_nxx + x * message_pitch
                 oidx = dout + z * ny_nx + 1 + y * nx + x
-                out(oidx) = in(iidx)
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
-    do z = 0, nzz - 1
-        ibase = din + z + 1
-        obase = dout + z * ny_nx + 1
-        do y = 0, nyy - 1
-            iidx = ibase + y * nzz_nxx
-            oidx = obase + y * nx
+    do y = 0, nyy - 1
+        ibase = din + y * nzz_nxx + 1
+        obase = dout + y * nx + 1
+        do z = 0, nzz - 1
+            iidx = ibase + z
+            oidx = obase + z * ny_nx
             do x = 0, nxx - 1
-                out(oidx + x) = in(iidx + x * nzz)
+                STORE(oidx + x,iidx + x * message_pitch)
             enddo
         enddo
     enddo
@@ -866,27 +844,29 @@ end subroutine GET_SUB_NAME(unpack_forward_pipelined_write)
 pure &
 #endif
 subroutine GET_SUB_NAME(unpack_forward_pipelined_read)(in, out, dims, locals)
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)        !! Neighbor data
     integer(int32) :: x,y,z,nx,ny,nz,nxx,nyy,nzz,iidx,oidx,din,dout
     integer(int32) :: nx_ny, nxx_nzz
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2)
     nxx = locals(1); nyy = locals(2)
-    din = locals(4); dout = locals(5)
+    UNPACK_LAYOUT(locals(size(dims)))
 
     if ( size(dims) == 2 ) then
     !$omp parallel do collapse(2) private(x,y,iidx,oidx) schedule(static)
         do x = 0, nxx - 1
             do y = 0, nyy - 1
-                iidx = din + x * nyy + y + 1
+                iidx = din + x * message_pitch + y + 1
                 oidx = dout + y * nx + x + 1
-                out(oidx) = in(iidx)
+                STORE(oidx,iidx)
             enddo
         enddo
     !$omp end parallel do
@@ -895,16 +875,16 @@ subroutine GET_SUB_NAME(unpack_forward_pipelined_read)(in, out, dims, locals)
 
     nz = dims(3)
     nzz = locals(3)
-    nxx_nzz = nxx * nzz
+    nxx_nzz = nxx * message_pitch
     nx_ny = nx * ny
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
     do y = 0, nyy - 1
         do x = 0, nxx - 1
             do z = 0, nzz - 1
-                iidx = din + 1 + y * nxx_nzz + x * nzz + z
+                iidx = din + 1 + y * nxx_nzz + x * message_pitch + z
                 oidx = dout + 1 + y * nx + x + z * nx_ny
-                out(oidx) = in(iidx)
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
@@ -914,10 +894,10 @@ subroutine GET_SUB_NAME(unpack_forward_pipelined_read)(in, out, dims, locals)
         ibase = din + 1 + y * nxx_nzz
         obase = dout + 1 + y * nx
         do x = 0, nxx - 1
-            iidx = ibase + x * nzz
+            iidx = ibase + x * message_pitch
             oidx = obase + x
             do z = 0, nzz - 1
-                out(oidx + z * nx_ny) = in(iidx + z)
+                STORE(oidx + z * nx_ny,iidx + z)
             enddo
         enddo
     enddo
@@ -929,8 +909,8 @@ pure &
 #endif
 subroutine GET_SUB_NAME(unpack_forward_write)(in, out, dims, locals)
 !! Unpacks contiguous buffer recieved from all ranks and performs forward permutation using contiguous write access, BUFFER_TYPE version.
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(:,:)                !! Neighbor data
     integer(int32)  :: neighbor                                 !! Neighbor index
@@ -945,8 +925,8 @@ pure &
 #endif
 subroutine GET_SUB_NAME(unpack_forward_read)(in, out, dims, locals)
 !! Unpacks contiguous buffer recieved from all ranks and performs forward permutation using contiguous read access, BUFFER_TYPE version.
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(:,:)                !! Neighbor data
     integer(int32)  :: neighbor                                 !! Neighbor index
@@ -960,43 +940,45 @@ end subroutine GET_SUB_NAME(unpack_forward_read)
 pure &
 #endif
 subroutine GET_SUB_NAME(unpack_backward_pipelined_write)(in, out, dims, locals)
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)        !! Neighbor data
     integer(int32) :: x,y,z,nx,ny,nz,nxx,nyy,nzz,iidx,oidx,din,dout
     integer(int32) :: ny_nx, nzz_nyy
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2); nz = dims(3)
     nxx = locals(1); nyy = locals(2); nzz = locals(3)
-    din = locals(4); dout = locals(5)
+    UNPACK_LAYOUT(locals(2))
 
-    nzz_nyy = nzz * nyy
+    nzz_nyy = nzz * message_pitch
     ny_nx = ny * nx
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
     do z = 0, nzz - 1
         do y = 0, nyy - 1
             do x = 0, nxx - 1
-                iidx = din + 1 + z * nyy + y + x * nzz_nyy
+                iidx = din + 1 + z * message_pitch + y + x * nzz_nyy
                 oidx = dout + 1 + z * ny_nx + y * nx + x
-                out(oidx) = in(iidx)
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
     do z = 0, nzz - 1
-        ibase = din + 1 + z * nyy
+        ibase = din + 1 + z * message_pitch
         obase = dout + 1 + z * ny_nx
         do y = 0, nyy - 1
             iidx = ibase + y
             oidx = obase + y * nx
             do x = 0, nxx - 1
-                out(oidx + x) = in(iidx + x * nzz_nyy)
+                STORE(oidx + x,iidx + x * nzz_nyy)
             enddo
         enddo
     enddo
@@ -1007,42 +989,44 @@ end subroutine GET_SUB_NAME(unpack_backward_pipelined_write)
 pure &
 #endif
 subroutine GET_SUB_NAME(unpack_backward_pipelined_read)(in, out, dims, locals)
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)        !! Neighbor data
     integer(int32) :: x,y,z,nx,ny,nz,nxx,nyy,nzz,iidx,oidx,din,dout
     integer(int32) :: nx_ny, nzz_nyy
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
     nx = dims(1); ny = dims(2); nz = dims(3)
     nxx = locals(1); nyy = locals(2); nzz = locals(3)
-    din = locals(4); dout = locals(5)
-    nzz_nyy = nzz * nyy
+    UNPACK_LAYOUT(locals(2))
+    nzz_nyy = nzz * message_pitch
     nx_ny = nx * ny
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
-    do x = 0, nxx - 1
-        do z = 0, nzz - 1
+    do z = 0, nzz - 1
+        do x = 0, nxx - 1
             do y = 0, nyy - 1
-                iidx = din + 1 + x * nzz_nyy + z * nyy + y
+                iidx = din + 1 + x * nzz_nyy + z * message_pitch + y
                 oidx = dout + 1 + x + z * nx_ny + y * nx
-                out(oidx) = in(iidx)
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
-    do x = 0, nxx - 1
-        ibase = din + 1 + x * nzz_nyy
-        obase = dout + 1 + x
-        do z = 0, nzz - 1
-            iidx = ibase + z * nyy
-            oidx = obase + z * nx_ny
+    do z = 0, nzz - 1
+        ibase = din + 1 + z * message_pitch 
+        obase = dout + 1 + z * nx_ny 
+            do x = 0, nxx - 1
+            iidx = ibase + x * nzz_nyy
+            oidx = obase + x
             do y = 0, nyy - 1
-                out(oidx + y * nx) = in(iidx + y)
+                STORE(oidx + y * nx,iidx + y)
             enddo
         enddo
     enddo
@@ -1054,8 +1038,8 @@ pure &
 #endif
 subroutine GET_SUB_NAME(unpack_backward_write)(in, out, dims, locals)
 !! Unpacks contiguous buffer recieved from all ranks and performs backward permutation using contiguous write access, BUFFER_TYPE version.
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(:,:)                !! Neighbor data
     integer(int32)  :: neighbor                                 !! Neighbor index
@@ -1070,8 +1054,8 @@ pure &
 #endif
 subroutine GET_SUB_NAME(unpack_backward_read)(in, out, dims, locals)
 !! Unpacks contiguous buffer recieved from all ranks and performs backward permutation using contiguous read access, BUFFER_TYPE version.
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)            !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)           !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                    !! Dimensions of the array
     integer(int32), intent(in)    :: locals(:,:)                !! Neighbor data
     integer(int32)  :: neighbor                                 !! Neighbor index
@@ -1092,27 +1076,31 @@ subroutine GET_SUB_NAME(pack_forward_write)(in, out, dims, locals)
 !!   out(x,y,z) = in(z,x,y) for 3D arrays
 !!
 !!   out(x,y)   = in(y,x)   for 2D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)        !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)       !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)     :: in(BUFFER_SPEC)        !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)       !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)    !! Neighbor data
     integer(int32) :: x,y,z,nx,ny,nz,iidx,oidx,din,dout,nxx,nyy,nzz
     integer(int32) :: nx_ny, nyy_nzz
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
+    if (any(locals(1:3) == 0)) return
+
     nx = dims(1); ny = dims(2)
     nxx = locals(1); nyy = locals(2)
-    din = locals(4); dout = locals(5)
+    PACK_LAYOUT(locals(2))
 
     if ( size(dims) == 2 ) then
     !$omp parallel do collapse(2) private(x,y,iidx,oidx) schedule(static)
         do x = 0, nxx - 1
             do y = 0, nyy - 1
                 iidx = din + y * nx + x + 1
-                oidx = dout + x * nyy + y + 1
-                out(oidx) = in(iidx)
+                oidx = dout + x * message_pitch + y + 1
+                STORE(oidx,iidx)
             enddo
         enddo
     !$omp end parallel do
@@ -1122,27 +1110,28 @@ subroutine GET_SUB_NAME(pack_forward_write)(in, out, dims, locals)
     nz = dims(3)
     nzz = locals(3)
     nx_ny = nx * ny
-    nyy_nzz = nyy * nzz
+    nyy_nzz = message_pitch * nzz
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
-    do x = 0, nxx - 1
-        do z = 0, nzz - 1
+    do z = 0, nzz - 1
+        do x = 0, nxx - 1
             do y = 0, nyy - 1
                 iidx = din + z * nx_ny + 1 + x + y * nx
-                oidx = dout + x * nyy_nzz + 1 + z * nyy + y
-                out(oidx) = in(iidx)
+                oidx = dout + x * nyy_nzz + 1 + z * message_pitch + y
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
-    do x = 0, nxx - 1
-        obase = dout + x * nyy_nzz + 1
-        do z = 0, nzz - 1
-            ibase = din + z * nx_ny + 1 + x
-            oidx = obase + z * nyy
+    do z = 0, nzz - 1
+        ibase = din + z * nx_ny + 1
+        obase = dout + z * message_pitch + 1
+        do x = 0, nxx - 1
+            iidx = ibase + x
+            oidx = obase + x * nyy_nzz
             do y = 0, nyy - 1
-                out(oidx + y) = in(ibase + y * nx)
+                STORE(oidx + y,iidx + y * nx)
             enddo
         enddo
     enddo
@@ -1160,26 +1149,30 @@ subroutine GET_SUB_NAME(pack_forward_read)(in, out, dims, locals)
 !!   out(x,y,z) = in(z,x,y) for 3D arrays
 !!
 !!   out(x,y)   = in(y,x)   for 2D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)        !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)       !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)        !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)       !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)    !! Neighbor data
     integer(int32) :: x,y,z,nx,ny,nz,iidx,oidx,din,dout,nxx,nyy,nzz
     integer(int32) :: nx_ny, nyy_nzz
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
+    if (any(locals(1:3) == 0)) return
+
     nx = dims(1); ny = dims(2)
     nxx = locals(1); nyy = locals(2)
-    din = locals(4); dout = locals(5)
+    PACK_LAYOUT(locals(2))
     if ( size(dims) == 2 ) then
     !$omp parallel do collapse(2) private(x,y,iidx,oidx) schedule(static)
         do y = 0, nyy - 1
             do x = 0, nxx - 1
                 iidx = din + y * nx + x + 1
-                oidx = dout + x * nyy + y + 1
-                out(oidx) = in(iidx)
+                oidx = dout + x * message_pitch + y + 1
+                STORE(oidx,iidx)
             enddo
         enddo
     !$omp end parallel do
@@ -1189,15 +1182,15 @@ subroutine GET_SUB_NAME(pack_forward_read)(in, out, dims, locals)
     nz = dims(3)
     nzz = locals(3)
     nx_ny = nx * ny
-    nyy_nzz = nyy * nzz
+    nyy_nzz = message_pitch * nzz
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
     do z = 0, nzz - 1
         do y = 0, nyy - 1
             do x = 0, nxx - 1
                 iidx = din + z * nx_ny + 1 + y * nx + x
-                oidx = dout + z * nyy + 1 + x * nyy_nzz + y
-                out(oidx) = in(iidx)
+                oidx = dout + z * message_pitch + 1 + x * nyy_nzz + y
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
@@ -1205,11 +1198,11 @@ subroutine GET_SUB_NAME(pack_forward_read)(in, out, dims, locals)
 #else
     do z = 0, nzz - 1
         ibase = din + z * nx_ny + 1
-        obase = dout + z * nyy + 1
+        obase = dout + z * message_pitch + 1
         do y = 0, nyy - 1
             iidx = ibase + y * nx
             do x = 0, nxx - 1
-                out(obase + x * nyy_nzz + y) = in(iidx + x)
+                STORE(obase + x * nyy_nzz + y,iidx + x)
             enddo
         enddo
     enddo
@@ -1225,29 +1218,33 @@ subroutine GET_SUB_NAME(pack_backward_write)(in, out, dims, locals)
 !! Backward permutation is defined as:
 !!
 !!   out(x,y,z) = in(y,z,x) for 3D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)        !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)       !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)        !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)       !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)    !! Neighbor data
     integer(int32) :: x,y,z,nx,ny,nz,iidx,oidx,din,dout,nxx,nyy,nzz
     integer(int32) :: nx_ny, nzz_nxx
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
 #endif
 
+    if (any(locals(1:3) == 0)) return
+
     nx = dims(1); ny = dims(2); nz = dims(3)
     nxx = locals(1); nyy = locals(2); nzz = locals(3)
-    din = locals(4); dout = locals(5)
+    PACK_LAYOUT(locals(3))
     nx_ny = nx * ny
-    nzz_nxx = nzz * nxx
+    nzz_nxx = message_pitch * nxx
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
     do y = 0, nyy - 1
         do x = 0, nxx - 1
             do z = 0, nzz - 1
                 iidx = din + y * nx + 1 + x + z * nx_ny
-                oidx = dout + y * nzz_nxx + 1 + x * nzz + z
-                out(oidx) = in(iidx)
+                oidx = dout + y * nzz_nxx + 1 + x * message_pitch + z
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
@@ -1257,10 +1254,10 @@ subroutine GET_SUB_NAME(pack_backward_write)(in, out, dims, locals)
         obase = dout + y * nzz_nxx + 1
         ibase = din + y * nx + 1
         do x = 0, nxx - 1
-            oidx = obase + x * nzz
+            oidx = obase + x * message_pitch
             iidx = ibase + x
             do z = 0, nzz - 1
-                out(oidx + z) = in(iidx + z * nx_ny)
+                STORE(oidx + z,iidx + z * nx_ny)
             enddo
         enddo
     enddo
@@ -1276,61 +1273,48 @@ subroutine GET_SUB_NAME(pack_backward_read)(in, out, dims, locals)
 !! Backward permutation is defined as:
 !!
 !!   out(x,y,z) = in(y,z,x) for 3D arrays
-    BUFFER_TYPE,    intent(in)    :: in(BUFFER_SPEC)        !! Source host-allocated buffer
-    BUFFER_TYPE,    intent(inout) :: out(BUFFER_SPEC)       !! Target host-allocated buffer
+    INPUT_TYPE,    intent(in)    :: in(BUFFER_SPEC)        !! Source host-allocated buffer
+    OUTPUT_TYPE,    intent(inout) :: out(BUFFER_SPEC)       !! Target host-allocated buffer
     integer(int32), intent(in)    :: dims(:)                !! Dimensions of the array
     integer(int32), intent(in)    :: locals(BUFFER_SPEC)    !! Neighbor data
-    integer(int32) :: x,y,z,nx,ny,nz,iidx,din,dout,nxx,nyy,nzz
+    integer(int32) :: x,y,z,nx,ny,nz,iidx,oidx,din,dout,nxx,nyy,nzz
     integer(int32) :: nx_ny, nzz_nxx
+    integer(int32) :: message_pitch
+    DECLARE_PLANE_GAPS
 #ifndef DTFFT_WITH_OPENMP
     integer(int32) :: obase, ibase
-#else
-    integer(int32) :: oidx
 #endif
+
+    if (any(locals(1:3) == 0)) return
 
     nx = dims(1); ny = dims(2); nz = dims(3)
     nxx = locals(1); nyy = locals(2); nzz = locals(3)
-    din = locals(4); dout = locals(5)
+    PACK_LAYOUT(locals(3))
     nx_ny = nx * ny
-    nzz_nxx = nzz * nxx
+    nzz_nxx = message_pitch * nxx
 #ifdef DTFFT_WITH_OPENMP
 !$omp parallel do collapse(3) private(x,y,z,iidx,oidx) schedule(static)
-    do z = 0, nzz - 1
-        do y = 0, nyy - 1
+    do y = 0, nyy - 1
+        do z = 0, nzz - 1
             do x = 0, nxx - 1
                 iidx = din + z * nx_ny + 1 + y * nx + x
-                oidx = dout + y * nzz_nxx + z + 1 + x * nzz
-                out(oidx) = in(iidx)
+                oidx = dout + y * nzz_nxx + z + 1 + x * message_pitch
+                STORE(oidx,iidx)
             enddo
         enddo
     enddo
 !$omp end parallel do
 #else
-    do z = 0, nzz - 1
-        ibase = din + z * nx_ny + 1
-        do y = 0, nyy - 1
-            obase = dout + y * nzz_nxx + z + 1
-            iidx = ibase + y * nx
+    do y = 0, nyy - 1
+        ibase = din + y * nx + 1
+        obase = dout + y * nzz_nxx + 1
+        do z = 0, nzz - 1
+            oidx = obase + z
+            iidx = ibase + z * nx_ny
             do x = 0, nxx - 1
-                out(obase + x * nzz) = in(iidx + x)
+                STORE(oidx + x * message_pitch,iidx + x)
             enddo
         enddo
     enddo
 #endif
 end subroutine GET_SUB_NAME(pack_backward_read)
-
-! #include "_dtfft_kernel_host_co_routines.inc"
-! #define BLOCK_SIZE 4
-! #include "_dtfft_kernel_host_block_routines.inc"
-! #define BLOCK_SIZE 8
-! #include "_dtfft_kernel_host_block_routines.inc"
-! #define BLOCK_SIZE 16
-! #include "_dtfft_kernel_host_block_routines.inc"
-! #define BLOCK_SIZE 32
-! #include "_dtfft_kernel_host_block_routines.inc"
-! #define BLOCK_SIZE 64
-! #include "_dtfft_kernel_host_block_routines.inc"
-
-#undef STORAGE_BYTES
-#undef BUFFER_TYPE
-#undef PREC

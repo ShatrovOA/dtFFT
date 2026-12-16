@@ -30,7 +30,7 @@ implicit none
 #ifndef DTFFT_TRANSPOSE_ONLY
   type(c_ptr) :: check
   real(real64), target, allocatable :: inout(:)
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD)
+#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD) && !defined(DTFFT_WITH_MOCK_ENABLED)
   integer(int32), parameter :: nx = 999, ny = 344
 #else
   integer(int32), parameter :: nx = 64, ny = 32
@@ -190,6 +190,8 @@ implicit none
 !$acc host_data use_device(inout) if( platform == DTFFT_PLATFORM_CUDA )
   call checkAndReportDouble(int(nx * ny, int64), tf, tb, c_loc(inout), upper_bound, check, platform%val)
 !$acc end host_data
+#elif defined(DTFFT_WITH_CUDA)
+  call checkAndReportDouble(int(nx * ny, int64), tf, tb, c_loc(inout), upper_bound, check, platform%val)
 #else
   call checkAndReportDouble(int(nx * ny, int64), tf, tb, c_loc(inout), upper_bound, check)
 #endif

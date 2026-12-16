@@ -34,7 +34,7 @@ for 3D case. Where $X, Y, Z$ are the spatial dimensions of the data, $X$ being t
 
 ## Features
 
-- **Transform Types**: R2C, C2C, and R2R transforms
+- **Transform Types**: R2C, C2C, and R2R plans, plus **mixed plans** that combine different transform types across axes within a single MPI communicator 
 - **Precision**: Single and double precision support
 - **Interfaces**: Fortran, C, C++ and Python APIs
 - **Decompositions**: 2D and 3D transposition plans with Bricks, Pencils and Slab decompositions support
@@ -133,8 +133,6 @@ The following is an ambitious list of features to implement. The items are in no
 - nvSHMEM-based backends
 - HIP platform
 - long double/quad precision
-- mixed plan types, e.g. c2c in X direction, r2r in both Y and Z
-- fully hybrid execution on both cpu and gpu simultaneously
 
 ## Contributing
 

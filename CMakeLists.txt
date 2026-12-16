@@ -351,6 +351,14 @@ endif()
 #------------------------------------------------------------------------------#
 target_link_libraries(dtfft PUBLIC MPI::MPI_Fortran)
 
+if(DTFFT_BUILD_C_CXX_API OR (DTFFT_WITH_CUDA AND NOT DTFFT_WITH_MOCK_ENABLED))
+  check_mpi_fortran_interop()
+  if(NOT HAVE_MPI_FORTRAN_INTEROP)
+    # MPI::MPI_Fortran already supplies libmpifort for MPICH.
+    target_compile_definitions(dtfft PRIVATE $<$<COMPILE_LANGUAGE:C,CXX,CUDA>:MPI_FORTRAN>)
+  endif()
+endif()
+
 if(DTFFT_WITH_PROFILER)
   target_compile_definitions(dtfft PRIVATE DTFFT_WITH_PROFILER)
   if(DTFFT_WITH_CUDA AND NOT DTFFT_WITH_MOCK_ENABLED)
@@ -459,10 +467,6 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/CompilerFlags.cmake")
 
 # --- Coverage (GNU only) ------------------------------------------------------
 if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
-  if(DTFFT_RUNNING_CICD)
-    set(DTFFT_ENABLE_COVERAGE ON)
-  endif()
-
   if(DTFFT_ENABLE_COVERAGE)
     if(uppercase_CMAKE_BUILD_TYPE MATCHES RELEASE)
       message(FATAL_ERROR "Coverage can only be performed with debug build")
@@ -648,7 +652,7 @@ function(dtfft_add_test target source)
   cmake_parse_arguments(PARSE_ARGV 2 TEST
     "TEST_UTILS;EXAMPLE_UTILS;WITH_RMA;NAME_NPROCS"
     "MIN_PROCS;MAX_PROCS;LINKER_LANGUAGE;SKIP_RETURN_CODE"
-    "LIBRARIES;INCLUDE_DIRECTORIES;COMPILE_DEFINITIONS"
+    "LIBRARIES;INCLUDE_DIRECTORIES;COMPILE_DEFINITIONS;ARGS"
   )
 
   dtfft_add_executable(${target} ${source})
@@ -714,7 +718,7 @@ function(dtfft_add_test target source)
     endif()
     add_test(
       NAME "${_test_name}"
-      COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${_nproc} ${DTFFT_TEST_MPIEXEC_FLAGS} ./${target}
+      COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${_nproc} ${DTFFT_TEST_MPIEXEC_FLAGS} ./${target} ${TEST_ARGS}
       WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
     )
     if(DEFINED TEST_SKIP_RETURN_CODE)

@@ -23,7 +23,7 @@ module dtfft_config
 use, intrinsic :: iso_c_binding
 use, intrinsic :: iso_fortran_env
 #ifdef DTFFT_WITH_COMPRESSION
-use dtfft_compressor,           only: DEFAULT_COMPRESSION_CONFIG, dtfft_compression_config_t, check_compression_config
+use dtfft_compressor, only: DEFAULT_COMPRESSION_CONFIG, dtfft_compression_config_t, check_compression_config
 #endif
 use dtfft_errors
 use dtfft_parameters
@@ -52,6 +52,7 @@ public :: get_conf_nvshmem_enabled, get_conf_nccl_enabled
 #endif
 public :: get_conf_kernel_autotune_enabled
 public :: get_conf_fourier_reshape_enabled
+public :: get_conf_interleaved_output
 public :: get_conf_rma_enabled, get_conf_fused_enabled
 public :: get_conf_transpose_mode, get_conf_access_mode
 public :: get_conf_block_size, get_conf_co_threshold
@@ -61,135 +62,139 @@ public :: get_correct_backend
 public :: get_conf_transpose, get_conf_reshape
 #endif
 
-    logical,                    protected  :: is_init_called = .false.
-        !! Has [[init_internal]] already been called or not
-    integer(int32),             protected  :: log_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we log messages to stdout or not
-    type(dtfft_platform_t),     protected  :: platform_from_env = PLATFORM_NOT_SET
-        !! Platform obtained from environ
-    integer(int32),             protected  :: z_slab_from_env = VARIABLE_NOT_SET
-        !! Should Z-slab be used if possible
-    integer(int32),             protected  :: y_slab_from_env = VARIABLE_NOT_SET
-        !! Should Y-slab be used if possible
-    integer(int32),             protected  :: n_measure_warmup_iters_from_env = VARIABLE_NOT_SET
-        !! Number of warmup iterations for measurements
-    integer(int32),             protected  :: n_measure_iters_from_env = VARIABLE_NOT_SET
-        !! Number of measurement iterations
-    logical,                    protected  :: is_log_enabled = .false.
-        !! Should we print additional information during plan creation
-    logical,                    protected  :: is_z_slab_enabled = .true.
-        !! Should we use Z-slab optimization or not
-    logical,                    protected  :: is_y_slab_enabled = .false.
-        !! Should we use Y-slab optimization or not
-    type(dtfft_platform_t),     protected  :: platform = DTFFT_PLATFORM_HOST
-        !! Default platform
-    integer(int32),             protected  :: n_measure_warmup_iters = CONF_DTFFT_MEASURE_WARMUP_ITERS
-        !! Number of warmup iterations for measurements
-    integer(int32),             protected  :: n_measure_iters = CONF_DTFFT_MEASURE_ITERS
-        !! Number of measurement iterations
+    logical, protected                :: is_init_called = .false.
+    !! Has [[init_internal]] already been called or not
+    integer(int32), protected         :: log_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we log messages to stdout or not
+    type(dtfft_platform_t), protected :: platform_from_env = PLATFORM_NOT_SET
+    !! Platform obtained from environ
+    integer(int32), protected         :: z_slab_from_env = VARIABLE_NOT_SET
+    !! Should Z-slab be used if possible
+    integer(int32), protected         :: y_slab_from_env = VARIABLE_NOT_SET
+    !! Should Y-slab be used if possible
+    integer(int32), protected         :: n_measure_warmup_iters_from_env = VARIABLE_NOT_SET
+    !! Number of warmup iterations for measurements
+    integer(int32), protected         :: n_measure_iters_from_env = VARIABLE_NOT_SET
+    !! Number of measurement iterations
+    logical, protected                :: is_log_enabled = .false.
+    !! Should we print additional information during plan creation
+    logical, protected                :: is_z_slab_enabled = .true.
+    !! Should we use Z-slab optimization or not
+    logical, protected                :: is_y_slab_enabled = .false.
+    !! Should we use Y-slab optimization or not
+    type(dtfft_platform_t), protected :: platform = DTFFT_PLATFORM_HOST
+    !! Default platform
+    integer(int32), protected         :: n_measure_warmup_iters = CONF_DTFFT_MEASURE_WARMUP_ITERS
+    !! Number of warmup iterations for measurements
+    integer(int32), protected         :: n_measure_iters = CONF_DTFFT_MEASURE_ITERS
+    !! Number of measurement iterations
 
-    type(dtfft_backend_t),      protected  :: backend_from_env = DTFFT_BACKEND_NONE
-        !! Backend obtained from environ
-    type(dtfft_backend_t),      protected  :: reshape_backend_from_env = DTFFT_BACKEND_NONE
-        !! Reshape backend obtained from environ
-    integer(int32),             protected  :: datatype_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we use MPI Datatype backend during autotune or not
-    integer(int32),             protected  :: mpi_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we use MPI backends during autotune or not
-    integer(int32),             protected  :: pipelined_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we use pipelined backends during autotune or not
-    integer(int32),             protected  :: kernel_autotune_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we enable kernel autotune or not
-    integer(int32),             protected  :: fourier_reshape_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we enable fourier space reshape or not
+    type(dtfft_backend_t), protected :: backend_from_env = DTFFT_BACKEND_NONE
+    !! Backend obtained from environ
+    type(dtfft_backend_t), protected :: reshape_backend_from_env = DTFFT_BACKEND_NONE
+    !! Reshape backend obtained from environ
+    integer(int32), protected        :: datatype_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we use MPI Datatype backend during autotune or not
+    integer(int32), protected        :: mpi_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we use MPI backends during autotune or not
+    integer(int32), protected        :: pipelined_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we use pipelined backends during autotune or not
+    integer(int32), protected        :: kernel_autotune_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we enable kernel autotune or not
+    integer(int32), protected        :: fourier_reshape_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we enable fourier space reshape or not
+    integer(int32), protected        :: interleaved_output_from_env = VARIABLE_NOT_SET
+    !! Use interleaved output for mixed plans whose last active transform is R2R.
 #ifdef DTFFT_WITH_RMA
-    integer(int32),             protected  :: rma_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we use RMA backends during autotune or not
+    integer(int32), protected :: rma_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we use RMA backends during autotune or not
 #endif
-    integer(int32),             protected  :: fused_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we use fused backends during autotune or not
+    integer(int32), protected               :: fused_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we use fused backends during autotune or not
     type(dtfft_transpose_mode_t), protected :: transpose_mode_from_env = TRANSPOSE_MODE_NOT_SET
-        !! Transpose mode obtained from environ
-    type(dtfft_access_mode_t),    protected :: access_mode_from_env = ACCESS_MODE_NOT_SET
-        !! Access mode obtained from environ
-    integer(int32),             protected :: block_size_from_env = VARIABLE_NOT_SET
-        !!
-    integer(int32),             protected :: co_threshold_from_env = VARIABLE_NOT_SET
+    !! Transpose mode obtained from environ
+    type(dtfft_access_mode_t), protected    :: access_mode_from_env = ACCESS_MODE_NOT_SET
+    !! Access mode obtained from environ
+    integer(int32), protected               :: block_size_from_env = VARIABLE_NOT_SET
+    !!
+    integer(int32), protected               :: co_threshold_from_env = VARIABLE_NOT_SET
 
 #ifdef DTFFT_WITH_COMPRESSION
-    integer(int32),               protected :: compression_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we use compressed backends during autotune or not
+    integer(int32), protected :: compression_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we use compressed backends during autotune or not
 #endif
 
 #ifdef DTFFT_WITH_CUDA
-    integer(int32),             protected   :: nccl_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we use NCCL backends during autotune or not
-    integer(int32),             protected   :: nvshmem_enabled_from_env = VARIABLE_NOT_SET
-        !! Should we use NVSHMEM backends during autotune or not
-    type(dtfft_backend_t),      parameter   :: DEFAULT_BACKEND = DTFFT_BACKEND_NONE
-        !! Default backend when cuda is enabled
-    integer(c_int), target, save :: auto_stream_token = 0_c_int
-        !! Its address selects the stream managed by dtFFT.
-    type(dtfft_stream_t),       protected   :: main_stream = NULL_STREAM
-        !! Default dtFFT CUDA stream
-    type(dtfft_stream_t),       protected   :: custom_stream = NULL_STREAM
-        !! CUDA stream set by the user
-    logical,                    protected   :: is_stream_created = .false.
-        !! Is the default stream created?
-    logical,                    protected   :: is_custom_stream = .false.
-        !! Is the custom stream provided by the user?
+    integer(int32), protected        :: nccl_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we use NCCL backends during autotune or not
+    integer(int32), protected        :: nvshmem_enabled_from_env = VARIABLE_NOT_SET
+    !! Should we use NVSHMEM backends during autotune or not
+    type(dtfft_backend_t), parameter :: DEFAULT_BACKEND = DTFFT_BACKEND_NONE
+    !! Default backend when cuda is enabled
+    integer(c_int), target, save     :: auto_stream_token = 0_c_int
+    !! Its address selects the stream managed by dtFFT.
+    type(dtfft_stream_t), protected  :: main_stream = NULL_STREAM
+    !! Default dtFFT CUDA stream
+    type(dtfft_stream_t), protected  :: custom_stream = NULL_STREAM
+    !! CUDA stream set by the user
+    logical, protected               :: is_stream_created = .false.
+    !! Is the default stream created?
+    logical, protected               :: is_custom_stream = .false.
+    !! Is the custom stream provided by the user?
 #else
-    type(dtfft_backend_t),  parameter :: DEFAULT_BACKEND = DTFFT_BACKEND_MPI_DATATYPE
-        !! Default host backend
+    type(dtfft_backend_t), parameter :: DEFAULT_BACKEND = DTFFT_BACKEND_MPI_DATATYPE
+    !! Default host backend
 #endif
-    logical,                    protected  :: is_datatype_enabled = .true.
-        !! Should we use MPI Datatype backend or not
-    logical,                    protected  :: is_pipelined_enabled = .true.
-        !! Should we use pipelined backends or not
-    logical,                    protected  :: is_mpi_enabled = .false.
-        !! Should we use MPI backends or not
+    logical, protected :: is_datatype_enabled = .true.
+    !! Should we use MPI Datatype backend or not
+    logical, protected :: is_pipelined_enabled = .true.
+    !! Should we use pipelined backends or not
+    logical, protected :: is_mpi_enabled = .false.
+    !! Should we use MPI backends or not
 #ifdef DTFFT_WITH_CUDA
-    logical,                    protected  :: is_nccl_enabled = .true.
-        !! Should we use NCCL backends or not
-    logical,                    protected  :: is_nvshmem_enabled = .true.
-        !! Should we use NCCL backends or not
+    logical, protected :: is_nccl_enabled = .true.
+    !! Should we use NCCL backends or not
+    logical, protected :: is_nvshmem_enabled = .true.
+    !! Should we use NCCL backends or not
 #endif
-    logical,                    protected  :: is_kernel_autotune_enabled = .false.
-        !! Should we use kernel autotune or not
-    logical,                    protected  :: is_fourier_reshape_enabled = .false.
-        !! Should we use reshape in fourier space or not
-    logical,                    protected  :: is_rma_enabled = .true.
-        !! Should we use RMA backends or not
-    logical,                    protected  :: is_fused_enabled = .true.
-        !! Should we use fused backends or not
-    type(dtfft_backend_t),      protected  :: backend_ = DEFAULT_BACKEND
-        !! Default backend
-    type(dtfft_backend_t),      protected  :: reshape_backend_ = DEFAULT_BACKEND
-        !! Default reshape backend
+    logical, protected                      :: is_kernel_autotune_enabled = .false.
+    !! Should we use kernel autotune or not
+    logical, protected                      :: is_fourier_reshape_enabled = .false.
+    !! Should we use reshape in fourier space or not
+    logical, protected                      :: interleaved_output_ = .false.
+    !! Use interleaved output for mixed plans whose last active transform is R2R.
+    logical, protected                      :: is_rma_enabled = .true.
+    !! Should we use RMA backends or not
+    logical, protected                      :: is_fused_enabled = .true.
+    !! Should we use fused backends or not
+    type(dtfft_backend_t), protected        :: backend_ = DEFAULT_BACKEND
+    !! Default backend
+    type(dtfft_backend_t), protected        :: reshape_backend_ = DEFAULT_BACKEND
+    !! Default reshape backend
     type(dtfft_transpose_mode_t), protected :: transpose_mode_ = DTFFT_TRANSPOSE_MODE_PACK
-        !! Default transpose mode
-    type(dtfft_access_mode_t),    protected :: access_mode_ = DTFFT_ACCESS_MODE_WRITE
-        !! Default access mode
-    integer(int32),             protected   :: block_size_ = 0
-        !! Block size for host kernel
-    integer(int32),             protected   :: co_threshold_ = 1024
+    !! Default transpose mode
+    type(dtfft_access_mode_t), protected    :: access_mode_ = DTFFT_ACCESS_MODE_WRITE
+    !! Default access mode
+    integer(int32), protected               :: block_size_ = 0
+    !! Block size for host kernel
+    integer(int32), protected               :: co_threshold_ = 1024
 
 #ifdef DTFFT_WITH_COMPRESSION
-    logical,                          protected :: is_compression_enabled = .false.
-        !! Should we use compressed backends or not during autotuning
+    logical, protected                          :: is_compression_enabled = .false.
+    !! Should we use compressed backends or not during autotuning
     type(dtfft_compression_config_t), protected :: config_transpose = DEFAULT_COMPRESSION_CONFIG
-        !! Configuration for compression during transpositions
+    !! Configuration for compression during transpositions
     type(dtfft_compression_config_t), protected :: config_reshape = DEFAULT_COMPRESSION_CONFIG
-        !! Configuration for compression during reshape operations
+    !! Configuration for compression during reshape operations
 #endif
 
     type, bind(C) :: dtfft_config_t
-    !! Type that can be used to set additional configuration parameters to ``dtFFT``
-        logical(c_bool)           :: enable_log
+        !! Type that can be used to set additional configuration parameters to ``dtFFT``
+        logical(c_bool)    :: enable_log
         !! Should dtFFT print additional information during plan creation or not.
         !!
         !! Default is false.
-        logical(c_bool)           :: enable_z_slab
+        logical(c_bool)    :: enable_z_slab
         !! Should dtFFT use Z-slab optimization or not.
         !!
         !! Default is true.
@@ -197,7 +202,7 @@ public :: get_conf_transpose, get_conf_reshape
         !! One should consider disabling Z-slab optimization in order to resolve `DTFFT_ERROR_VKFFT_R2R_2D_PLAN` error
         !! OR when underlying FFT implementation of 2D plan is too slow.
         !! In all other cases it is considered that Z-slab is always faster, since it reduces number of data transpositions.
-        logical(c_bool)           :: enable_y_slab
+        logical(c_bool)    :: enable_y_slab
         !! Should dtFFT use Y-slab optimization or not.
         !!
         !! Default is false.
@@ -205,16 +210,16 @@ public :: get_conf_transpose, get_conf_reshape
         !! One should consider disabling Y-slab optimization in order to resolve `DTFFT_ERROR_VKFFT_R2R_2D_PLAN` error
         !! OR when underlying FFT implementation of 2D plan is too slow.
         !! In all other cases it is considered that Y-slab is always faster, since it reduces number of data transpositions.
-        integer(c_int32_t)        :: n_measure_warmup_iters
+        integer(c_int32_t) :: n_measure_warmup_iters
         !! Number of warmup iterations to execute during backend and kernel autotuning when effort level is `DTFFT_MEASURE` or higher.
         !!
         !! Default is 2.
-        integer(c_int32_t)        :: n_measure_iters
+        integer(c_int32_t) :: n_measure_iters
         !! Number of iterations to execute during backend and kernel autotuning when effort level is `DTFFT_MEASURE` or higher.
         !!
         !! Default is 5.
 #ifdef DTFFT_WITH_CUDA
-        type(dtfft_platform_t)    :: platform
+        type(dtfft_platform_t) :: platform
         !! Selects platform to execute plan.
         !!
         !! Default is `DTFFT_PLATFORM_HOST`.
@@ -223,7 +228,7 @@ public :: get_conf_transpose, get_conf_reshape
         !! Even when dtFFT is built with device support, it does not necessarily mean that all plans must be device-related.
         !! This enables a single library installation to support both host and CUDA plans.
 
-        type(dtfft_stream_t)      :: stream
+        type(dtfft_stream_t) :: stream
         !! Main CUDA stream that will be used in dtFFT.
         !!
         !! A new configuration lets dtFFT create and manage the stream.
@@ -233,21 +238,21 @@ public :: get_conf_transpose, get_conf_reshape
         !!
         !! A user-created stream must remain valid until the plan is destroyed.
 #endif
-        type(dtfft_backend_t)     :: backend
+        type(dtfft_backend_t) :: backend
         !! Backend that will be used by dtFFT when `effort` is `DTFFT_ESTIMATE` or `DTFFT_MEASURE`.
         !!
         !! Default for HOST platform is `DTFFT_BACKEND_MPI_DATATYPE`.
         !!
         !! Default for CUDA platform is `DTFFT_BACKEND_NCCL` if NCCL is enabled, otherwise `DTFFT_BACKEND_MPI_P2P`.
 
-        type(dtfft_backend_t)     :: reshape_backend
+        type(dtfft_backend_t) :: reshape_backend
         !! Backend that will be used by dtFFT for data reshaping from bricks to pencils and vice versa when `effort` is `DTFFT_ESTIMATE` or `DTFFT_MEASURE`.
         !!
         !! Default for HOST platform is `DTFFT_BACKEND_MPI_DATATYPE`.
         !!
         !! Default for CUDA platform is `DTFFT_BACKEND_NCCL` if NCCL is enabled, otherwise `DTFFT_BACKEND_MPI_P2P`.
 
-        logical(c_bool)           :: enable_datatype_backend
+        logical(c_bool) :: enable_datatype_backend
         !! Should `DTFFT_BACKEND_MPI_DATATYPE` be considered for autotuning when `effort` is `DTFFT_PATIENT` or `DTFFT_EXHAUSTIVE`.
         !!
         !! Default is true.
@@ -255,7 +260,7 @@ public :: get_conf_transpose, get_conf_reshape
         !! This option only works when `platform` is `DTFFT_PLATFORM_HOST`.
         !! When `platform` is `DTFFT_PLATFORM_CUDA`, `DTFFT_BACKEND_MPI_DATATYPE` is always disabled during autotuning.
 
-        logical(c_bool)           :: enable_mpi_backends
+        logical(c_bool) :: enable_mpi_backends
         !! Should MPI Backends be enabled when `effort` is `DTFFT_PATIENT` or `DTFFT_EXHAUSTIVE`.
         !!
         !! Default is false.
@@ -272,34 +277,34 @@ public :: get_conf_transpose, get_conf_reshape
         !! Other is to pass "--mca btl_smcuda_use_cuda_ipc 0" to `mpiexec`,
         !! but it was noticed that disabling CUDA IPC seriously affects overall performance of MPI algorithms
 
-        logical(c_bool)           :: enable_pipelined_backends
+        logical(c_bool) :: enable_pipelined_backends
         !! Should pipelined backends be enabled when `effort` is `DTFFT_PATIENT` or `DTFFT_EXHAUSTIVE`.
         !!
         !! Default is true.
-        logical(c_bool)           :: enable_rma_backends
+        logical(c_bool) :: enable_rma_backends
         !! Should RMA backends be enabled when `effort` is `DTFFT_PATIENT` or `DTFFT_EXHAUSTIVE`.
         !!
         !! Default is true.
-        logical(c_bool)           :: enable_fused_backends
+        logical(c_bool) :: enable_fused_backends
         !! Should fused backends be enabled when `effort` is `DTFFT_PATIENT` or `DTFFT_EXHAUSTIVE`.
         !!
         !! Default is true.
 #ifdef DTFFT_WITH_CUDA
-        logical(c_bool)           :: enable_nccl_backends
+        logical(c_bool) :: enable_nccl_backends
         !! Should NCCL Backends be enabled when `effort` is `DTFFT_PATIENT` or `DTFFT_EXHAUSTIVE`.
         !!
         !! Default is true.
         !!
         !! This option is only defined when dtFFT is built with CUDA support.
 
-        logical(c_bool)           :: enable_nvshmem_backends
+        logical(c_bool) :: enable_nvshmem_backends
         !! Should NVSHMEM Backends be enabled when `effort` is `DTFFT_PATIENT` or `DTFFT_EXHAUSTIVE`.
         !!
         !! Default is true.
         !!
         !! This option is only defined when dtFFT is built with CUDA support.
 #endif
-        logical(c_bool)            :: enable_kernel_autotune
+        logical(c_bool) :: enable_kernel_autotune
         !! Should dtFFT try to optimize kernel launch parameters during plan creation when `effort` is below `DTFFT_EXHAUSTIVE`.
         !!
         !! Default is false.
@@ -309,7 +314,7 @@ public :: get_conf_transpose, get_conf_reshape
         !! This may increase plan creation time but can improve runtime performance.
         !! Since kernel optimization is performed without data transfers, the time increase is usually minimal.
 
-        logical(c_bool)             :: enable_fourier_reshape
+        logical(c_bool) :: enable_fourier_reshape
         !! Should dtFFT execute reshapes from pencils to bricks and vice versa in Fourier space during calls to `execute`.
         !!
         !! Default is false.
@@ -323,7 +328,7 @@ public :: get_conf_transpose, get_conf_reshape
         !!
         !! Default is `DTFFT_TRANSPOSE_MODE_PACK`.
         !!
-        !! It affects only Generic backends that perform explicit packing/unpacking.
+        !! For the MPI datatype backend this selects the traversal order in the send and receive datatypes.
         !! This option only takes effect when `effort` is less than `DTFFT_EXHAUSTIVE`.
         !!
         !! For `DTFFT_EXHAUSTIVE` effort level, dtFFT will always choose the best transpose mode based on internal benchmarking.
@@ -337,19 +342,19 @@ public :: get_conf_transpose, get_conf_reshape
         !!
         !! This option allows user to force specific access mode (`DTFFT_ACCESS_MODE_WRITE` or `DTFFT_ACCESS_MODE_READ`) when autotuning is disabled.
         !! When autotuning is enabled (e.g. `effort` is `DTFFT_EXHAUSTIVE`), this option is ignored and best access mode is selected automatically.
-        integer(c_int32_t)          :: block_size
+        integer(c_int32_t)        :: block_size
         !! Tile edge length, in array elements, for blocked host kernels when autotuning
         !! is disabled. This is the number of elements along each dimension, not the
         !! total number of elements in a tile.
         !!
         !! Default is 0, which disables blocking. Valid values are 0, 4, 8, 16, 32, and 64.
-        integer(c_int32_t)          :: co_threshold
+        integer(c_int32_t)        :: co_threshold
         !! Recursion threshold for cache-oblivious host kernels: stop subdividing a block
         !! and process it directly when it contains no more than this many elements.
         !!
         !! Default is 1024. The value must be non-negative.
 #ifdef DTFFT_WITH_COMPRESSION
-        logical(c_bool)           :: enable_compressed_backends
+        logical(c_bool) :: enable_compressed_backends
         !! Should compressed backends be enabled when `effort` is `DTFFT_PATIENT` or `DTFFT_EXHAUSTIVE`.
         !!
         !! Default is false.
@@ -357,25 +362,27 @@ public :: get_conf_transpose, get_conf_reshape
         !! Only fixed-rate compression can be used during autotuning, since it provides predictable performance characteristics and does not require data-dependent decisions at runtime.
         !! To enable compressed backends during autotuning, set this option to true, set compression type to `DTFFT_COMPRESSION_MODE_FIXED_RATE` and provide desired compression rate.
 
-        type(dtfft_compression_config_t)  :: compression_config_transpose
+        type(dtfft_compression_config_t) :: compression_config_transpose
         !! Options for compression approach during transpositions
 
-        type(dtfft_compression_config_t)  :: compression_config_reshape
+        type(dtfft_compression_config_t) :: compression_config_reshape
         !! Options for compression approach during reshape operations
 #endif
+        logical(c_bool) :: interleaved_output
+        !! Store complex output when the last active transform is R2R as interleaved pairs. Default is false.
     end type dtfft_config_t
 
     interface dtfft_config_t
-    !! Interface to create a new configuration
+        !! Interface to create a new configuration
         module procedure config_constructor !! Default constructor
     end interface dtfft_config_t
 
 contains
 
     integer(int32) function init_internal()
-    !! Checks if MPI is initialized and loads environment variables
-        integer(int32)    :: ierr             !! Error code
-        logical           :: is_mpi_init      !! Is MPI initialized?
+        !! Checks if MPI is initialized and loads environment variables
+        integer(int32) :: ierr             !! Error code
+        logical        :: is_mpi_init      !! Is MPI initialized?
 
         init_internal = DTFFT_SUCCESS
 
@@ -407,26 +414,26 @@ contains
         n_measure_iters_from_env = get_env("MEASURE_ITERS", VARIABLE_NOT_SET, min_valid_value=1)
 
 #ifdef DTFFT_WITH_CUDA
-    block
-        type(string), allocatable :: platforms(:)
-        type(string) :: pltfrm_env
+        block
+            type(string), allocatable :: platforms(:)
+            type(string)              :: pltfrm_env
 
-        allocate( platforms(2) )
-        platforms(1) = string("host")
-        platforms(2) = string("cuda")
+            allocate( platforms(2) )
+            platforms(1) = string("host")
+            platforms(2) = string("cuda")
 
-        pltfrm_env = get_env("PLATFORM", "undefined", platforms)
-        if ( pltfrm_env%raw == "undefined") then
-            platform_from_env = PLATFORM_NOT_SET
-        else if ( pltfrm_env%raw == "host" ) then
-            platform_from_env = DTFFT_PLATFORM_HOST
-        else if ( pltfrm_env%raw == "cuda") then
-            platform_from_env = DTFFT_PLATFORM_CUDA
-        endif
+            pltfrm_env = get_env("PLATFORM", "undefined", platforms)
+            if ( pltfrm_env%raw == "undefined") then
+                platform_from_env = PLATFORM_NOT_SET
+            else if ( pltfrm_env%raw == "host" ) then
+                platform_from_env = DTFFT_PLATFORM_HOST
+            else if ( pltfrm_env%raw == "cuda") then
+                platform_from_env = DTFFT_PLATFORM_CUDA
+            endif
 
-        call pltfrm_env%destroy()
-        call destroy_strings(platforms)
-    endblock
+            call pltfrm_env%destroy()
+            call destroy_strings(platforms)
+        endblock
 #endif
 
         backend_from_env = get_backend_from_env("BACKEND")
@@ -445,65 +452,66 @@ contains
 #endif
         kernel_autotune_enabled_from_env = get_env("ENABLE_KERNEL_AUTOTUNE", VARIABLE_NOT_SET, valid_values=[0, 1])
         fourier_reshape_enabled_from_env = get_env("ENABLE_FOURIER_RESHAPE", VARIABLE_NOT_SET, valid_values=[0, 1])
+        interleaved_output_from_env = get_env("INTERLEAVED_OUTPUT", VARIABLE_NOT_SET, valid_values=[0, 1])
 #ifdef DTFFT_WITH_COMPRESSION
         compression_enabled_from_env = get_env("ENABLE_COMPRESSED", VARIABLE_NOT_SET, valid_values=[0, 1])
 #endif
         block_size_from_env = get_env("BLOCK_SIZE", VARIABLE_NOT_SET, min_valid_value=0)
         co_threshold_from_env = get_env("CO_THRESHOLD", VARIABLE_NOT_SET, min_valid_value=16)
 
-    block
-        type(string), allocatable :: transpose_modes(:)
-        type(string) :: t_mode_env
+        block
+            type(string), allocatable :: transpose_modes(:)
+            type(string)              :: t_mode_env
 
-        allocate( transpose_modes(2) )
-        transpose_modes(1) = string("pack")
-        transpose_modes(2) = string("unpack")
+            allocate( transpose_modes(2) )
+            transpose_modes(1) = string("pack")
+            transpose_modes(2) = string("unpack")
 
-        t_mode_env = get_env("TRANSPOSE_MODE", "undefined", transpose_modes)
-        select case ( t_mode_env%raw )
-        case ( "undefined" )
-            transpose_mode_from_env = TRANSPOSE_MODE_NOT_SET
-        case ( "pack" )
-            transpose_mode_from_env = DTFFT_TRANSPOSE_MODE_PACK
-        case ( "unpack" )
-            transpose_mode_from_env = DTFFT_TRANSPOSE_MODE_UNPACK
-        endselect
+            t_mode_env = get_env("TRANSPOSE_MODE", "undefined", transpose_modes)
+            select case ( t_mode_env%raw )
+            case ( "undefined" )
+                transpose_mode_from_env = TRANSPOSE_MODE_NOT_SET
+            case ( "pack" )
+                transpose_mode_from_env = DTFFT_TRANSPOSE_MODE_PACK
+            case ( "unpack" )
+                transpose_mode_from_env = DTFFT_TRANSPOSE_MODE_UNPACK
+            endselect
 
-        call t_mode_env%destroy()
-        call destroy_strings(transpose_modes)
-    endblock
+            call t_mode_env%destroy()
+            call destroy_strings(transpose_modes)
+        endblock
 
-    block
-        type(string), allocatable :: access_modes(:)
-        type(string) :: access_mode_env
+        block
+            type(string), allocatable :: access_modes(:)
+            type(string)              :: access_mode_env
 
-        allocate( access_modes(3) )
-        access_modes(1) = string("write")
-        access_modes(2) = string("read")
-        access_modes(3) = string("co")
+            allocate( access_modes(3) )
+            access_modes(1) = string("write")
+            access_modes(2) = string("read")
+            access_modes(3) = string("co")
 
-        access_mode_env = get_env("ACCESS_MODE", "undefined", access_modes)
-        select case ( access_mode_env%raw )
-        case ( "undefined" )
-            access_mode_from_env = ACCESS_MODE_NOT_SET
-        case ( "write" )
-            access_mode_from_env = DTFFT_ACCESS_MODE_WRITE
-        case ( "read" )
-            access_mode_from_env = DTFFT_ACCESS_MODE_READ
-        case ( "co" )
-            access_mode_from_env = DTFFT_ACCESS_MODE_CACHE_OBLIVIOUS
-        endselect
+            access_mode_env = get_env("ACCESS_MODE", "undefined", access_modes)
+            select case ( access_mode_env%raw )
+            case ( "undefined" )
+                access_mode_from_env = ACCESS_MODE_NOT_SET
+            case ( "write" )
+                access_mode_from_env = DTFFT_ACCESS_MODE_WRITE
+            case ( "read" )
+                access_mode_from_env = DTFFT_ACCESS_MODE_READ
+            case ( "co" )
+                access_mode_from_env = DTFFT_ACCESS_MODE_CACHE_OBLIVIOUS
+            endselect
 
-        call access_mode_env%destroy()
-        call destroy_strings(access_modes)
-    endblock
+            call access_mode_env%destroy()
+            call destroy_strings(access_modes)
+        endblock
     end subroutine init_environment
 
     type(dtfft_backend_t) function get_backend_from_env(name)
-    !! Returns backend or reshape backend obtained from environment variable
+        !! Returns backend or reshape backend obtained from environment variable
         character(len=*), intent(in) :: name !! Name of the environment variable
-        type(string), allocatable :: backends(:)
-        type(string) :: bcknd_env
+        type(string), allocatable    :: backends(:)
+        type(string)                 :: bcknd_env
 
         allocate( backends(17) )
         backends(1) = string("mpi_dt")
@@ -576,92 +584,94 @@ contains
     end function get_backend_from_env
 
     pure subroutine dtfft_create_config(config) bind(C, name="dtfft_create_config_c")
-    !! Creates a new configuration and sets default values.
-    !!
-    !! C interface
+        !! Creates a new configuration and sets default values.
+        !!
+        !! C interface
         type(dtfft_config_t), intent(out) :: config !! Configuration to create
         config = dtfft_config_t()
     end subroutine dtfft_create_config
 
     pure function config_constructor(                                       &
-        enable_log, enable_z_slab, enable_y_slab,                             &
-        n_measure_warmup_iters, n_measure_iters,                              &
+        enable_log, enable_z_slab, enable_y_slab, &
+        n_measure_warmup_iters, n_measure_iters, &
 #ifdef DTFFT_WITH_CUDA
-        platform, stream,                                                     &
+        platform, stream, &
 #endif
-        backend, reshape_backend, enable_datatype_backend,                    &
-        enable_mpi_backends, enable_pipelined_backends,                       &
-        enable_rma_backends, enable_fused_backends,                           &
+        backend, reshape_backend, enable_datatype_backend, &
+        enable_mpi_backends, enable_pipelined_backends, &
+        enable_rma_backends, enable_fused_backends, &
 #ifdef DTFFT_WITH_CUDA
-        enable_nccl_backends, enable_nvshmem_backends,                        &
+        enable_nccl_backends, enable_nvshmem_backends, &
 #endif
-        enable_kernel_autotune, enable_fourier_reshape,                       &
-        transpose_mode, access_mode,                                          &
+        enable_kernel_autotune, enable_fourier_reshape, &
+        transpose_mode, access_mode, &
         block_size, co_threshold                                              &
 #ifdef DTFFT_WITH_COMPRESSION
-        ,enable_compressed_backends                                           &
-        ,compression_config_transpose, compression_config_reshape             &
+        , enable_compressed_backends                                           &
+        , compression_config_transpose, compression_config_reshape             &
 #endif
-    ) result(config)
-    !! Creates a new configuration
-        logical,                            optional, intent(in)  :: enable_log
+        , interleaved_output ) result(config)
+        !! Creates a new configuration
+        logical, optional,        intent(in) :: enable_log
         !! Should dtFFT print additional information during plan creation or not.
-        logical,                            optional, intent(in)  :: enable_z_slab
+        logical, optional,        intent(in) :: enable_z_slab
         !! Should dtFFT use Z-slab optimization or not.
-        logical,                            optional, intent(in)  :: enable_y_slab
+        logical, optional,        intent(in) :: enable_y_slab
         !! Should dtFFT use Y-slab optimization or not.
-        integer(int32),                     optional, intent(in)  :: n_measure_warmup_iters
+        integer(int32), optional, intent(in) :: n_measure_warmup_iters
         !! Number of warmup iterations for measurements
-        integer(int32),                     optional, intent(in)  :: n_measure_iters
+        integer(int32), optional, intent(in) :: n_measure_iters
         !! Number of measurement iterations
 #ifdef DTFFT_WITH_CUDA
-        type(dtfft_platform_t),             optional, intent(in)  :: platform
+        type(dtfft_platform_t), optional, intent(in) :: platform
         !! Selects platform to execute plan.
-        type(dtfft_stream_t),               optional, intent(in)  :: stream
+        type(dtfft_stream_t), optional,   intent(in) :: stream
         !! Main CUDA stream that will be used in dtFFT.
 #endif
-        type(dtfft_backend_t),              optional, intent(in)  :: backend
+        type(dtfft_backend_t), optional, intent(in) :: backend
         !! Backend that will be used by dtFFT when `effort` is `DTFFT_ESTIMATE` or `DTFFT_MEASURE`.
-        type(dtfft_backend_t),              optional, intent(in)  :: reshape_backend
+        type(dtfft_backend_t), optional, intent(in) :: reshape_backend
         !! Backend that will be used by dtFFT for data reshaping from bricks to pencils and vice versa when `effort` is `DTFFT_ESTIMATE` or `DTFFT_MEASURE`.
-        logical,                            optional, intent(in)  :: enable_datatype_backend
+        logical, optional,               intent(in) :: enable_datatype_backend
         !! Should `DTFFT_BACKEND_MPI_DATATYPE` be enabled when `effort` is `DTFFT_PATIENT` or not.
-        logical,                            optional, intent(in)  :: enable_mpi_backends
+        logical, optional,               intent(in) :: enable_mpi_backends
         !! Should MPI Backends be enabled when `effort` is `DTFFT_PATIENT` or not.
-        logical,                            optional, intent(in)  :: enable_pipelined_backends
+        logical, optional,               intent(in) :: enable_pipelined_backends
         !! Should pipelined backends be enabled when `effort` is `DTFFT_PATIENT` or not.
-        logical,                            optional, intent(in)  :: enable_rma_backends
+        logical, optional,               intent(in) :: enable_rma_backends
         !! Should RMA backends be enabled when `effort` is `DTFFT_PATIENT` or not.
-        logical,                            optional, intent(in)  :: enable_fused_backends
+        logical, optional,               intent(in) :: enable_fused_backends
         !! Should fused backends be enabled when `effort` is `DTFFT_PATIENT` or not.
 #ifdef DTFFT_WITH_CUDA
-        logical,                            optional, intent(in)  :: enable_nccl_backends
+        logical, optional, intent(in) :: enable_nccl_backends
         !! Should NCCL Backends be enabled when `effort` is `DTFFT_PATIENT` or not.
-        logical,                            optional, intent(in)  :: enable_nvshmem_backends
+        logical, optional, intent(in) :: enable_nvshmem_backends
         !! Should NVSHMEM Backends be enabled when `effort` is `DTFFT_PATIENT` or not.
 #endif
-        logical,                            optional, intent(in)  :: enable_kernel_autotune
+        logical, optional,                      intent(in) :: enable_kernel_autotune
         !! Should dtFFT try to autotune transpose/packing/unpacking kernels size during autotune process or not.
-        logical,                            optional, intent(in)  :: enable_fourier_reshape
+        logical, optional,                      intent(in) :: enable_fourier_reshape
         !! Should dtFFT execute reshapes from pencils to bricks and vice versa in Fourier space during calls to `execute` or not.
-        type(dtfft_transpose_mode_t),       optional, intent(in) :: transpose_mode
+        type(dtfft_transpose_mode_t), optional, intent(in) :: transpose_mode
         !! Specifies at which stage the local transposition is performed during global exchange.
-        type(dtfft_access_mode_t),          optional, intent(in) :: access_mode
+        type(dtfft_access_mode_t), optional,    intent(in) :: access_mode
         !! Specifies the memory access pattern (optimization target) for local transposition in Generic backends.
-        integer(int32),                     optional, intent(in) :: block_size
-        !! Tile edge length, in array elements, for blocked host kernels when autotuning is disabled. 
+        integer(int32), optional,               intent(in) :: block_size
+        !! Tile edge length, in array elements, for blocked host kernels when autotuning is disabled.
         !! This is the number of elements along each dimension, not the total number of elements in a tile.
-        integer(int32),                     optional, intent(in) :: co_threshold
+        integer(int32), optional,               intent(in) :: co_threshold
         !! Recursion threshold for cache-oblivious host kernels: stop subdividing a block
         !! and process it directly when it contains no more than this many elements.
 #ifdef DTFFT_WITH_COMPRESSION
-        logical,                            optional, intent(in)  :: enable_compressed_backends
+        logical, optional,                          intent(in) :: enable_compressed_backends
         !! Should compressed backends be enabled when `effort` is `DTFFT_PATIENT` or `DTFFT_EXHAUSTIVE`.
-        type(dtfft_compression_config_t),   optional, intent(in)  :: compression_config_transpose
+        type(dtfft_compression_config_t), optional, intent(in) :: compression_config_transpose
         !! Options for compression approach during transpositions
-        type(dtfft_compression_config_t),   optional, intent(in)  :: compression_config_reshape
+        type(dtfft_compression_config_t), optional, intent(in) :: compression_config_reshape
         !! Options for compression approach during reshapes
 #endif
+        logical, optional, intent(in) :: interleaved_output
+        !! Use interleaved complex values for a mixed plan whose last active transform is R2R after C2C or R2C.
         type(dtfft_config_t) :: config
         !! Constructed `dtFFT` config ready to be set by call to [[dtfft_set_config]]
 
@@ -696,13 +706,14 @@ contains
         OPTVAL(config%compression_config_transpose, DEFAULT_COMPRESSION_CONFIG, compression_config_transpose)
         OPTVAL(config%compression_config_reshape, DEFAULT_COMPRESSION_CONFIG, compression_config_reshape)
 #endif
+        OPTVAL(config%interleaved_output, .false., interleaved_output)
     end function config_constructor
 
     subroutine dtfft_set_config(config, error_code)
-    !! Sets configuration parameters
+        !! Sets configuration parameters
         type(dtfft_config_t),     intent(in)  :: config     !! Configuration to set
         integer(int32), optional, intent(out) :: error_code !! Error code
-        integer(int32) :: ierr
+        integer(int32)                        :: ierr
 #ifdef DTFFT_WITH_CUDA
         logical :: use_custom_stream
 #endif
@@ -742,6 +753,7 @@ contains
 
         is_kernel_autotune_enabled = config%enable_kernel_autotune
         is_fourier_reshape_enabled = config%enable_fourier_reshape
+        interleaved_output_ = config%interleaved_output
         RETURN_IF_TRUE( .not. is_valid_transpose_mode(config%transpose_mode), DTFFT_ERROR_INVALID_TRANSPOSE_MODE )
         transpose_mode_ = config%transpose_mode
 
@@ -809,38 +821,38 @@ contains
 #define GET_CONF_DEFAULT(value, from_conf, from_env, default) GET_CONF_PRIVATE(value, from_conf, from_env, default, from_env)
 
     pure elemental logical function get_conf_log_enabled()
-    !! Whether logging is enabled or not
+        !! Whether logging is enabled or not
         GET_CONF_LOGICAL(get_conf_log_enabled, is_log_enabled, log_enabled_from_env)
     end function get_conf_log_enabled
 
     pure elemental logical function get_conf_z_slab_enabled()
-    !! Whether Z-slab optimization is enabled or not
+        !! Whether Z-slab optimization is enabled or not
         GET_CONF_LOGICAL(get_conf_z_slab_enabled, is_z_slab_enabled, z_slab_from_env)
     end function get_conf_z_slab_enabled
 
     pure elemental logical function get_conf_y_slab_enabled()
-    !! Whether Y-slab optimization is enabled or not
+        !! Whether Y-slab optimization is enabled or not
         GET_CONF_LOGICAL(get_conf_y_slab_enabled, is_y_slab_enabled, y_slab_from_env)
     end function get_conf_y_slab_enabled
 
     pure elemental integer(int32) function get_conf_measure_warmup_iters()
-    !! Returns the number of warmup iterations
+        !! Returns the number of warmup iterations
         GET_CONF_INT32(get_conf_measure_warmup_iters, n_measure_warmup_iters, n_measure_warmup_iters_from_env)
     end function get_conf_measure_warmup_iters
 
     pure elemental integer(int32) function get_conf_measure_iters()
-    !! Returns the number of measurement iterations
+        !! Returns the number of measurement iterations
         GET_CONF_INT32(get_conf_measure_iters, n_measure_iters, n_measure_iters_from_env)
     end function get_conf_measure_iters
 
     pure elemental type(dtfft_platform_t) function get_conf_platform()
-    !! Returns platform set by the user or default one
+        !! Returns platform set by the user or default one
         GET_CONF_DEFAULT(get_conf_platform, platform, platform_from_env, PLATFORM_NOT_SET)
     end function get_conf_platform
 
 #ifdef DTFFT_WITH_CUDA
     type(dtfft_stream_t) function get_conf_stream() result(stream)
-    !! Returns either the custom provided by user or creates a new one
+        !! Returns either the custom provided by user or creates a new one
         if ( is_custom_stream ) then
             stream = custom_stream
             return
@@ -853,7 +865,7 @@ contains
     end function get_conf_stream
 
     subroutine destroy_stream
-    !! Destroy the default stream if it was created
+        !! Destroy the default stream if it was created
         if ( is_stream_created ) then
             CUDA_CALL( cudaStreamDestroy(main_stream) )
             is_stream_created = .false.
@@ -862,27 +874,27 @@ contains
 #endif
 
     pure elemental type(dtfft_backend_t) function get_conf_backend()
-    !! Returns backend set by the user or default one
+        !! Returns backend set by the user or default one
         GET_CONF_DEFAULT(get_conf_backend, get_correct_backend(backend_), backend_from_env, DTFFT_BACKEND_NONE)
     end function get_conf_backend
 
     pure elemental type(dtfft_backend_t) function get_conf_reshape_backend()
-    !! Returns reshape backend set by the user or default one
+        !! Returns reshape backend set by the user or default one
         GET_CONF_DEFAULT(get_conf_reshape_backend, get_correct_backend(reshape_backend_), reshape_backend_from_env, DTFFT_BACKEND_NONE)
     end function get_conf_reshape_backend
 
     pure elemental logical function get_conf_datatype_enabled()
-    !! Whether MPI Datatype backend is enabled or not
+        !! Whether MPI Datatype backend is enabled or not
         GET_CONF_LOGICAL(get_conf_datatype_enabled, is_datatype_enabled, datatype_enabled_from_env)
     end function get_conf_datatype_enabled
 
     pure elemental logical function get_conf_pipelined_enabled()
-    !! Whether pipelined backends are enabled or not
+        !! Whether pipelined backends are enabled or not
         GET_CONF_LOGICAL(get_conf_pipelined_enabled, is_pipelined_enabled, pipelined_enabled_from_env)
     end function get_conf_pipelined_enabled
 
     pure elemental logical function get_conf_rma_enabled()
-    !! Whether RMA backends are enabled or not
+        !! Whether RMA backends are enabled or not
 #ifdef DTFFT_WITH_RMA
         GET_CONF_LOGICAL(get_conf_rma_enabled, is_rma_enabled, rma_enabled_from_env)
 #else
@@ -891,12 +903,12 @@ contains
     end function get_conf_rma_enabled
 
     pure elemental logical function get_conf_fused_enabled()
-    !! Whether fused backends are enabled or not
+        !! Whether fused backends are enabled or not
         GET_CONF_LOGICAL(get_conf_fused_enabled, is_fused_enabled, fused_enabled_from_env)
     end function get_conf_fused_enabled
 
     pure elemental logical function get_conf_mpi_enabled(is_hybrid)
-    !! Whether MPI backends are enabled or not
+        !! Whether MPI backends are enabled or not
         logical, optional, intent(in) :: is_hybrid
 #if !defined(DTFFT_WITH_NCCL) && !defined(DTFFT_WITH_NVSHMEM)
         logical :: mpi_only
@@ -914,7 +926,7 @@ contains
 
 #ifdef DTFFT_WITH_CUDA
     pure elemental logical function get_conf_nccl_enabled()
-    !! Whether NCCL backends are enabled or not
+        !! Whether NCCL backends are enabled or not
 # ifdef DTFFT_WITH_NCCL
         GET_CONF_LOGICAL(get_conf_nccl_enabled, is_nccl_enabled, nccl_enabled_from_env)
 # else
@@ -923,7 +935,7 @@ contains
     end function get_conf_nccl_enabled
 
     pure elemental logical function get_conf_nvshmem_enabled()
-    !! Whether nvshmem backends are enabled or not
+        !! Whether nvshmem backends are enabled or not
 # ifdef DTFFT_WITH_NVSHMEM
         GET_CONF_LOGICAL(get_conf_nvshmem_enabled, is_nvshmem_enabled, nvshmem_enabled_from_env)
 # else
@@ -933,37 +945,41 @@ contains
 #endif
 
     pure elemental logical function get_conf_kernel_autotune_enabled()
-    !! Whether kernel optimization is enabled or not
+        !! Whether kernel optimization is enabled or not
         GET_CONF_LOGICAL(get_conf_kernel_autotune_enabled, is_kernel_autotune_enabled, kernel_autotune_enabled_from_env)
     end function get_conf_kernel_autotune_enabled
 
     pure elemental logical function get_conf_fourier_reshape_enabled()
-    !! Whether reshape in Fourier space is enabled or not
+        !! Whether reshape in Fourier space is enabled or not
         GET_CONF_LOGICAL(get_conf_fourier_reshape_enabled, is_fourier_reshape_enabled, fourier_reshape_enabled_from_env)
     end function get_conf_fourier_reshape_enabled
 
+    pure elemental logical function get_conf_interleaved_output()
+        GET_CONF_LOGICAL(get_conf_interleaved_output, interleaved_output_, interleaved_output_from_env)
+    end function get_conf_interleaved_output
+
     pure elemental type(dtfft_transpose_mode_t) function get_conf_transpose_mode()
-    !! Returns transpose mode set by the user or default one
+        !! Returns transpose mode set by the user or default one
         GET_CONF_DEFAULT(get_conf_transpose_mode, transpose_mode_, transpose_mode_from_env, TRANSPOSE_MODE_NOT_SET)
     end function get_conf_transpose_mode
 
     pure elemental type(dtfft_access_mode_t) function get_conf_access_mode()
-    !! Returns access mode set by the user or default one
+        !! Returns access mode set by the user or default one
         GET_CONF_DEFAULT(get_conf_access_mode, access_mode_, access_mode_from_env, ACCESS_MODE_NOT_SET)
     end function get_conf_access_mode
 
     pure elemental integer(int32) function get_conf_block_size()
-    !! Returns the number of warmup iterations
+        !! Returns the number of warmup iterations
         GET_CONF_INT32(get_conf_block_size, block_size_, block_size_from_env)
     end function get_conf_block_size
 
     pure elemental integer(int32) function get_conf_co_threshold()
-    !! Returns the number of measurement iterations
+        !! Returns the number of measurement iterations
         GET_CONF_INT32(get_conf_co_threshold, co_threshold_, co_threshold_from_env)
     end function get_conf_co_threshold
 
     pure elemental logical function get_conf_compression_enabled()
-    !! Whether compression is enabled or not
+        !! Whether compression is enabled or not
 #ifdef DTFFT_WITH_COMPRESSION
         GET_CONF_LOGICAL(get_conf_compression_enabled, is_compression_enabled, compression_enabled_from_env)
 #else
@@ -973,12 +989,12 @@ contains
 
 #ifdef DTFFT_WITH_COMPRESSION
     pure elemental type(dtfft_compression_config_t) function get_conf_transpose()
-    !! Returns compression config for transposes
+        !! Returns compression config for transposes
         get_conf_transpose = config_transpose
     end function get_conf_transpose
 
     pure elemental type(dtfft_compression_config_t) function get_conf_reshape()
-    !! Returns compression config for reshapes
+        !! Returns compression config for reshapes
         get_conf_reshape = config_reshape
     end function get_conf_reshape
 #endif

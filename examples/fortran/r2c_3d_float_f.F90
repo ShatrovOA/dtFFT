@@ -195,6 +195,8 @@ implicit none
 !$acc host_data use_device(in) if ( platform == DTFFT_PLATFORM_CUDA )
   call checkAndReportFloat(int(nx * ny * nz, int64), tf, tb, c_loc(in), in_size, check, platform%val)
 !$acc end host_data
+#elif defined(DTFFT_WITH_CUDA)
+  call checkAndReportFloat(int(nx * ny * nz, int64), tf, tb, c_loc(in), in_size, check, platform%val)
 #else
   call checkAndReportFloat(int(nx * ny * nz, int64), tf, tb, c_loc(in), in_size, check)
 #endif

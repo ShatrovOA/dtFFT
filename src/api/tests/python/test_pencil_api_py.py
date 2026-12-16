@@ -62,6 +62,7 @@ for layout in layouts:
     assert isinstance(lp, dtfft.Pencil), (
         f"get_pencil({layout}) returned {type(lp)}, expected Pencil"
     )
+    assert lp.format == dtfft.Format.COMPLEX_INTERLEAVED
     assert lp.ndims == len(dims), f"Layout {layout}: expected ndims={len(dims)}, got {lp.ndims}"
     assert all(c > 0 for c in lp.counts), f"Layout {layout}: non-positive count in {lp.counts}"
     assert lp.size == math.prod(lp.counts), (
@@ -91,6 +92,33 @@ assert isinstance(raw_pencil, dtfft.Pencil)
 assert raw_pencil.size > 0
 
 plan.destroy()
+
+if dtfft.is_fftw_enabled():
+    plan = dtfft.PlanR2C(pencil, executor=dtfft.Executor.FFTW3)
+    for layout in [*layouts, dtfft.Layout.X_PENCILS_FOURIER]:
+        real_input = layout in (dtfft.Layout.X_PENCILS, dtfft.Layout.X_BRICKS)
+        expected = dtfft.Format.REAL if real_input else dtfft.Format.COMPLEX_INTERLEAVED
+        assert plan.get_pencil(layout).format == expected, layout
+    plan.destroy()
+
+    plan = dtfft.PlanMixed(
+        pencil, [dtfft.Transform.R2C, dtfft.Transform.C2C, dtfft.Transform.R2R],
+        kinds=[dtfft.R2RKind.DCT_2] * 3, executor=dtfft.Executor.FFTW3,
+    )
+    assert plan.get_pencil(dtfft.Layout.X_PENCILS).format == dtfft.Format.REAL
+    assert plan.get_pencil(dtfft.Layout.X_PENCILS_FOURIER).format == dtfft.Format.COMPLEX_INTERLEAVED
+    assert plan.get_pencil(dtfft.Layout.Z_PENCILS).format == dtfft.Format.COMPLEX_PLANAR
+    plan.destroy()
+
+    plan = dtfft.PlanMixed(
+        dims, [dtfft.Transform.R2C, dtfft.Transform.C2C, dtfft.Transform.NONE],
+        executor=dtfft.Executor.FFTW3,
+    )
+    radial = plan.get_pencil(dtfft.Layout.Z_PENCILS)
+    assert radial.format == dtfft.Format.COMPLEX_INTERLEAVED
+    assert radial.starts[0] == 0 and radial.counts[0] == nz
+    assert comm.allreduce(radial.size) == (nx // 2 + 1) * ny * nz
+    plan.destroy()
 
 if comm_rank == 0:
     print("-" * 51)

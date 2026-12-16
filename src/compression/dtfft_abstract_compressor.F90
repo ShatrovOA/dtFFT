@@ -44,20 +44,20 @@ public :: dtfft_compression_mode_t
         integer(c_int32_t) :: val !! Internal value
     end type dtfft_compression_mode_t
 
-    type(dtfft_compression_mode_t), parameter,  public :: DTFFT_COMPRESSION_MODE_LOSSLESS = dtfft_compression_mode_t(CONF_DTFFT_COMPRESSION_MODE_LOSSLESS)
+    type(dtfft_compression_mode_t), parameter, public :: DTFFT_COMPRESSION_MODE_LOSSLESS = dtfft_compression_mode_t(CONF_DTFFT_COMPRESSION_MODE_LOSSLESS)
     !! Lossless compression mode
 
-    type(dtfft_compression_mode_t), parameter,  public :: DTFFT_COMPRESSION_MODE_FIXED_RATE = dtfft_compression_mode_t(CONF_DTFFT_COMPRESSION_MODE_FIXED_RATE)
+    type(dtfft_compression_mode_t), parameter, public :: DTFFT_COMPRESSION_MODE_FIXED_RATE = dtfft_compression_mode_t(CONF_DTFFT_COMPRESSION_MODE_FIXED_RATE)
     !! Fixed rate compression mode
 
-    type(dtfft_compression_mode_t), parameter,  public :: DTFFT_COMPRESSION_MODE_FIXED_PRECISION = dtfft_compression_mode_t(CONF_DTFFT_COMPRESSION_MODE_FIXED_PRECISION)
+    type(dtfft_compression_mode_t), parameter, public :: DTFFT_COMPRESSION_MODE_FIXED_PRECISION = dtfft_compression_mode_t(CONF_DTFFT_COMPRESSION_MODE_FIXED_PRECISION)
     !! Fixed precision compression mode
 
-    type(dtfft_compression_mode_t), parameter,  public :: DTFFT_COMPRESSION_MODE_FIXED_ACCURACY = dtfft_compression_mode_t(CONF_DTFFT_COMPRESSION_MODE_FIXED_ACCURACY)
+    type(dtfft_compression_mode_t), parameter, public :: DTFFT_COMPRESSION_MODE_FIXED_ACCURACY = dtfft_compression_mode_t(CONF_DTFFT_COMPRESSION_MODE_FIXED_ACCURACY)
     !! Fixed accuracy compression mode
 
-    type(dtfft_compression_mode_t), parameter,  public :: VALID_COMPRESSION_MODES(*) = [    DTFFT_COMPRESSION_MODE_LOSSLESS,        &
-                                                                                            DTFFT_COMPRESSION_MODE_FIXED_RATE,      &
+    type(dtfft_compression_mode_t), parameter, public :: VALID_COMPRESSION_MODES(*) = [    DTFFT_COMPRESSION_MODE_LOSSLESS, &
+                                                                                            DTFFT_COMPRESSION_MODE_FIXED_RATE, &
                                                                                             DTFFT_COMPRESSION_MODE_FIXED_PRECISION, &
                                                                                             DTFFT_COMPRESSION_MODE_FIXED_ACCURACY ]
     !! List of valid compression modes
@@ -65,74 +65,77 @@ public :: dtfft_compression_mode_t
 
     type, abstract :: abstract_compressor
     !! Abstract base class for compression implementations
-        logical         :: is_complex                       !! Indicates if the data type is complex
-        integer(int8)   :: ndims                            !! Number of dimensions
-        integer(int64)  :: storage_size                     !! Size of storage per element
-        integer(int64)  :: true_storage_size                !! Size of storage per element
-        real(real64)    :: compressed_rate                  !! Accumulated compression rate
-        integer(int64)  :: execution_count                  !! Number of compression executions
-        integer(int32)  :: dims_permutation                 !! Dimension permutation flag
+        logical                        :: is_complex                       !! Indicates if the data type is complex
+        logical                        :: is_planar = .false.              !! Each packed row stores its real components followed by its imaginary components
+        integer(int8)                  :: ndims                            !! Number of dimensions
+        integer(int64)                 :: storage_size                     !! Size of storage per element
+        integer(int64)                 :: true_storage_size                !! Size of storage per element
+        real(real64)                   :: compressed_rate                  !! Accumulated compression rate
+        integer(int64) :: execution_count                  !! Number of compression executions
+        integer(int32)                 :: pack_shift
+        integer(int32)                 :: unpack_shift                     !! Cyclic shift from pencil axis order to compressor field order
         type(dtfft_compression_mode_t) :: compression_mode  !! Compression mode
-        real(real64) :: rate_or_tolerance                   !! Compression rate (for fixed rate mode) or tolerance (for fixed accuracy mode or fixed precision mode)
-        integer(int32) :: precision                         !! Precision (for fixed precision mode)
-        type(dtfft_platform_t) :: platform                  !! Target platform
+        real(real64)                   :: rate_or_tolerance                   !! Compression rate (for fixed rate mode) or tolerance (for fixed accuracy mode or fixed precision mode)
+        integer(int32)                 :: precision                         !! Precision (for fixed precision mode)
+        type(dtfft_platform_t)         :: platform                  !! Target platform
     contains
-        procedure,  non_overridable,    public,                 pass(self)  :: create               !! Initializes the compressor with given parameters
-        procedure,  non_overridable,    public,                 pass(self)  :: compress             !! Compresses the input data and returns the compressed size
-        procedure,  non_overridable,    public,                 pass(self)  :: decompress           !! Decompresses the input data into the output buffer
-        procedure,  non_overridable,    public,                 pass(self)  :: get_average_rate     !! Returns the average compression rate over all executions
-        procedure,  non_overridable,    public,                 pass(self)  :: check_tolerance      !! Checks if the tolerance is valid for the given compression mode
-        procedure,  non_overridable,    public,                 pass(self)  :: get_n_elements       !! Returns number of `real` elements. Means that for complex data, the number of `real` elements is twice the number of complex elements.
-        procedure,                      public,                 pass(self)  :: sync                 !! Synchronizes the compressor with the given stream.
-        procedure(sync_interface),                  deferred,   pass(self)  :: pre_sync             !! Makes internal compressor stream wait for the given stream. This is used for compressors that do not support passing custom stream to the compress/decompress functions.
-        procedure(sync_interface),                  deferred,   pass(self)  :: post_sync            !! Makes the given stream wait for the internal compressor stream. This is used for compressors that do not support passing custom stream to the compress/decompress functions.
-        procedure(create_private_interface),        deferred,   pass(self)  :: create_private       !! Creates the compressor implementation
-        procedure(compress_private_interface),      deferred,   pass(self)  :: compress_private     !! Performs compression using the implementation
-        procedure(decompress_private_interface),    deferred,   pass(self)  :: decompress_private   !! Performs decompression using the implementation
-        procedure(destroy_interface),               deferred,   pass(self)  :: destroy              !! Destroys the compressor implementation
-        procedure(get_supported_modes_interface),   deferred,   nopass      :: get_supported_modes  !! Returns supported compression modes for host and CUDA platforms, 
-                                                                                                    !! and whether `tolerance` parameter should be used in `DTFFT_COMPRESSION_MODE_FIXED_PRECISION` mode instead of `precision`
+        procedure, non_overridable, public, pass(self)                :: create               !! Initializes the compressor with given parameters
+        procedure, non_overridable, public, pass(self)                :: compress             !! Compresses the input data and returns the compressed size
+        procedure, non_overridable, public, pass(self)                :: decompress           !! Decompresses the input data into the output buffer
+        procedure, non_overridable, public, pass(self)                :: scalar_dims          !! Packed field dimensions in real scalars
+        procedure, non_overridable, public, pass(self)                :: get_average_rate     !! Returns the average compression rate over all executions
+        procedure, non_overridable, public, pass(self)                :: check_tolerance      !! Checks if the tolerance is valid for the given compression mode
+        procedure, non_overridable, public, pass(self)                :: get_n_elements       !! Returns number of `real` elements. Means that for complex data, the number of `real` elements is twice the number of complex elements.
+        procedure, public, pass(self)                                 :: sync                 !! Synchronizes the compressor with the given stream.
+        procedure(sync_interface), deferred, pass(self)               :: pre_sync             !! Makes internal compressor stream wait for the given stream. This is used for compressors that do not support passing custom stream to the compress/decompress functions.
+        procedure(sync_interface), deferred, pass(self)               :: post_sync            !! Makes the given stream wait for the internal compressor stream. This is used for compressors that do not support passing custom stream to the compress/decompress functions.
+        procedure(create_private_interface), deferred, pass(self)     :: create_private       !! Creates the compressor implementation
+        procedure(compress_private_interface), deferred, pass(self)   :: compress_private     !! Performs compression using the implementation
+        procedure(decompress_private_interface), deferred, pass(self) :: decompress_private   !! Performs decompression using the implementation
+        procedure(destroy_interface), deferred, pass(self)            :: destroy              !! Destroys the compressor implementation
+        procedure(get_supported_modes_interface), deferred, nopass    :: get_supported_modes  !! Returns supported compression modes for host and CUDA platforms,
+        !! and whether `tolerance` parameter should be used in `DTFFT_COMPRESSION_MODE_FIXED_PRECISION` mode instead of `precision`
     end type abstract_compressor
 
     abstract interface
         integer(int32) function create_private_interface(self, platform)
         !! Creates the compressor implementation
-        import
-            class(abstract_compressor),         intent(inout)   :: self         !! Compressor instance
-            type(dtfft_platform_t),             intent(in)      :: platform     !! Target platform
+            import
+            class(abstract_compressor), intent(inout) :: self         !! Compressor instance
+            type(dtfft_platform_t),     intent(in)    :: platform     !! Target platform
         end function create_private_interface
 
         integer(int64) function compress_private_interface(self, dims, in, out, stream)
         !! Performs buffer compression using the implementation and returns the compressed size
-        import
-            class(abstract_compressor), intent(inout)   :: self     !! Compressor instance
-            integer(int32),             intent(in)      :: dims(:)  !! Array dimensions
-            type(c_ptr),                intent(in)      :: in       !! Pointer to uncompressed data
-            type(c_ptr),                intent(in)      :: out      !! Pointer to compressed buffer
-            type(dtfft_stream_t),       intent(in)      :: stream   !! Stream handle
+            import
+            class(abstract_compressor), intent(inout) :: self     !! Compressor instance
+            integer(int32),             intent(in)    :: dims(:)  !! Array dimensions
+            type(c_ptr),                intent(in)    :: in       !! Pointer to uncompressed data
+            type(c_ptr),                intent(in)    :: out      !! Pointer to compressed buffer
+            type(dtfft_stream_t),       intent(in)    :: stream   !! Stream handle
         end function compress_private_interface
 
         subroutine decompress_private_interface(self, dims, in, out, stream, compressed_size)
         !! Performs decompression using the implementation
-        import
-            class(abstract_compressor), intent(inout)   :: self             !! Compressor instance
-            integer(int32),             intent(in)      :: dims(:)          !! Array dimensions
-            type(c_ptr),                intent(in)      :: in               !! Pointer to compressed data
-            type(c_ptr),                intent(in)      :: out              !! Pointer to uncompressed buffer
-            type(dtfft_stream_t),       intent(in)      :: stream           !! Stream handle
-            integer(int64),             intent(in)      :: compressed_size  !! Size of compressed data
+            import
+            class(abstract_compressor), intent(inout) :: self             !! Compressor instance
+            integer(int32),             intent(in)    :: dims(:)          !! Array dimensions
+            type(c_ptr),                intent(in)    :: in               !! Pointer to compressed data
+            type(c_ptr),                intent(in)    :: out              !! Pointer to uncompressed buffer
+            type(dtfft_stream_t),       intent(in)    :: stream           !! Stream handle
+            integer(int64),             intent(in)    :: compressed_size  !! Size of compressed data
         end subroutine decompress_private_interface
 
         subroutine destroy_interface(self)
         !! Destroys the compressor implementation
-        import
-            class(abstract_compressor), intent(inout)   :: self         !! Compressor instance
+            import
+            class(abstract_compressor), intent(inout) :: self         !! Compressor instance
         end subroutine destroy_interface
 
         subroutine sync_interface(self, stream)
-        import
-            class(abstract_compressor), intent(inout)   :: self         !! Compressor instance
-            type(dtfft_stream_t),       intent(in)      :: stream       !! Stream handle
+            import
+            class(abstract_compressor), intent(inout) :: self         !! Compressor instance
+            type(dtfft_stream_t),       intent(in)    :: stream       !! Stream handle
         end subroutine sync_interface
 
         pure subroutine get_supported_modes_interface(host_modes, cuda_modes, use_tolerance)
@@ -142,37 +145,37 @@ public :: dtfft_compression_mode_t
         !! 2. DTFFT_COMPRESSION_MODE_FIXED_RATE
         !! 3. DTFFT_COMPRESSION_MODE_FIXED_PRECISION
         !! 4. DTFFT_COMPRESSION_MODE_FIXED_ACCURACY
-        import
-            logical,    intent(out) :: host_modes(4)        !! Supported host compression modes
-            logical,    intent(out) :: cuda_modes(4)        !! Supported cuda compression modes
-            logical,    intent(out) :: use_tolerance        !! Should `tolerance` parameter be used in `DTFFT_COMPRESSION_MODE_FIXED_PRECISION`
-                                                            !! mode instead of `precision`
+            import
+            logical, intent(out) :: host_modes(4)        !! Supported host compression modes
+            logical, intent(out) :: cuda_modes(4)        !! Supported cuda compression modes
+            logical, intent(out) :: use_tolerance        !! Should `tolerance` parameter be used in `DTFFT_COMPRESSION_MODE_FIXED_PRECISION`
+            !! mode instead of `precision`
         end subroutine get_supported_modes_interface
     end interface
 
-public :: operator(==)
+    public :: operator(==)
     interface operator(==)
         module procedure compression_mode_eq    !! Check if two `dtfft_compression_mode_t` are equal
     end interface
 
-public :: operator(/=)
+    public :: operator(/=)
     interface operator(/=)
         module procedure compression_mode_ne    !! Check if two `dtfft_compression_mode_t` are not equal
     end interface
 
 contains
 
-    integer(int32) function create(self, ndims, compression_mode, rate_or_tolerance, precision,  platform, base_type, dims_permutation)
+    integer(int32) function create(self, ndims, compression_mode, rate_or_tolerance, precision, platform, base_type, dims_permutation)
     !! Initializes the compressor with given parameters
-        class(abstract_compressor),         intent(inout)   :: self             !! Compressor instance
-        integer(int8),                      intent(in)      :: ndims            !! Number of dimensions
-        type(dtfft_compression_mode_t),     intent(in)      :: compression_mode !! Compression mode
-        real(real64),                       intent(in)      :: rate_or_tolerance!! Compression rate (for fixed rate mode) or tolerance (for fixed accuracy mode or fixed precision mode)
-        integer(int32),                     intent(in)      :: precision        !! Precision (for fixed precision
-        type(dtfft_platform_t),             intent(in)      :: platform         !! Target platform
-        TYPE_MPI_DATATYPE,                  intent(in)      :: base_type        !! MPI data type
-        integer(int32),                     intent(in)      :: dims_permutation !! Dimension permutation flag
-        logical :: host_modes(4), cuda_modes(4), use_tolerance
+        class(abstract_compressor),     intent(inout) :: self             !! Compressor instance
+        integer(int8),                  intent(in)    :: ndims            !! Number of dimensions
+        type(dtfft_compression_mode_t), intent(in)    :: compression_mode !! Compression mode
+        real(real64),                   intent(in)    :: rate_or_tolerance!! Compression rate (for fixed rate mode) or tolerance (for fixed accuracy mode or fixed precision mode)
+        integer(int32),                 intent(in)    :: precision        !! Precision (for fixed precision
+        type(dtfft_platform_t),         intent(in)    :: platform         !! Target platform
+        TYPE_MPI_DATATYPE,              intent(in)    :: base_type        !! MPI data type
+        integer(int32),                 intent(in)    :: dims_permutation !! Dimension permutation flag
+        logical                                       :: host_modes(4), cuda_modes(4), use_tolerance
 
         create = DTFFT_SUCCESS
 
@@ -182,7 +185,8 @@ contains
         self%compression_mode = compression_mode
         self%rate_or_tolerance = rate_or_tolerance
         self%precision = precision
-        self%dims_permutation = dims_permutation
+        self%pack_shift = 0
+        self%unpack_shift = -dims_permutation
         self%platform = platform
 #ifdef DTFFT_DEBUG
         if ( .not. any(GET_MPI_VALUE(base_type) == [GET_MPI_VALUE(MPI_COMPLEX), GET_MPI_VALUE(MPI_DOUBLE_COMPLEX), GET_MPI_VALUE(MPI_REAL), GET_MPI_VALUE(MPI_REAL8)]) ) then
@@ -211,7 +215,7 @@ contains
         if ( create /= DTFFT_SUCCESS ) return
 
         if ( platform == DTFFT_PLATFORM_HOST .and. .not. host_modes(compression_mode%val)        &
-        .or. platform == DTFFT_PLATFORM_CUDA .and. .not. cuda_modes(compression_mode%val) ) then
+            .or. platform == DTFFT_PLATFORM_CUDA .and. .not. cuda_modes(compression_mode%val) ) then
             create = DTFFT_ERROR_COMPRESSION_INVALID_MODE
             return
         endif
@@ -248,15 +252,15 @@ contains
 
     integer(int64) function compress(self, dims, displ, in, out, stream)
     !! Compresses the input data and returns the compressed size
-        class(abstract_compressor), intent(inout)   :: self     !! Compressor instance
-        integer(int32),             intent(in)      :: dims(:)  !! Array dimensions
-        integer(int32),             intent(in)      :: displ    !! Displacement in arrays
-        type(c_ptr),                intent(in)      :: in       !! Pointer to uncompressed data
-        type(c_ptr),                intent(in)      :: out      !! Pointer to compressed buffer
-        type(dtfft_stream_t),       intent(in)      :: stream   !! Stream handle
-        type(c_ptr) :: inptr, outptr
-        real(real64) :: compressed_rate
-        integer(int64)  :: uncompressed_size
+        class(abstract_compressor), intent(inout) :: self     !! Compressor instance
+        integer(int32),             intent(in)    :: dims(:)  !! Array dimensions
+        integer(int32),             intent(in)    :: displ    !! Displacement in arrays
+        type(c_ptr),                intent(in)    :: in       !! Pointer to uncompressed data
+        type(c_ptr),                intent(in)    :: out      !! Pointer to compressed buffer
+        type(dtfft_stream_t),       intent(in)    :: stream   !! Stream handle
+        type(c_ptr)                               :: inptr, outptr
+        real(real64)                              :: compressed_rate
+        integer(int64)                            :: uncompressed_size
 
         if ( product(dims(1:self%ndims)) == 0 ) then
             compress = 0
@@ -273,7 +277,7 @@ contains
         endif
 #endif
 
-        compress = self%compress_private(dims(1:self%ndims), inptr, outptr, stream)
+        compress = self%compress_private(cshift(dims(1:self%ndims), self%pack_shift), inptr, outptr, stream)
 
         uncompressed_size = self%true_storage_size * product(dims(1:self%ndims))
         if ( compress >= uncompressed_size ) then
@@ -292,15 +296,14 @@ contains
 
     subroutine decompress(self, dims, displ, in, out, stream, compressed_size)
     !! Decompresses the input data into the output buffer
-        class(abstract_compressor), intent(inout)   :: self     !! Compressor instance
-        integer(int32),             intent(in)      :: dims(:)  !! Array dimensions
-        integer(int32),             intent(in)      :: displ    !! Displacement in arrays
-        type(c_ptr),                intent(in)      :: in       !! Pointer to compressed data
-        type(c_ptr),                intent(in)      :: out      !! Pointer to uncompressed buffer
-        type(dtfft_stream_t),       intent(in)      :: stream   !! Stream handle
-        integer(int64),             intent(in)      :: compressed_size
-        type(c_ptr) :: inptr, outptr
-        integer(int32) :: permuted_dims(3)
+        class(abstract_compressor), intent(inout) :: self     !! Compressor instance
+        integer(int32),             intent(in)    :: dims(:)  !! Array dimensions
+        integer(int32),             intent(in)    :: displ    !! Displacement in arrays
+        type(c_ptr),                intent(in)    :: in       !! Pointer to compressed data
+        type(c_ptr),                intent(in)    :: out      !! Pointer to uncompressed buffer
+        type(dtfft_stream_t),       intent(in)    :: stream   !! Stream handle
+        integer(int64),             intent(in)    :: compressed_size
+        type(c_ptr)                               :: inptr, outptr
 
         if ( product(dims(1:self%ndims)) == 0 ) then
             return
@@ -314,34 +317,15 @@ contains
             INTERNAL_ERROR("decompress: is_same_ptr(inptr, outptr)")
         endif
 #endif
-        permuted_dims(1:self%ndims) = dims(1:self%ndims)
-        if ( self%dims_permutation == DIMS_PERMUTE_FORWARD ) then
-            permuted_dims(1) = dims(2)
-            if ( self%ndims == 2 ) then
-                permuted_dims(2) = dims(1)
-            else
-                permuted_dims(2) = dims(3)
-                permuted_dims(3) = dims(1)
-            endif
-        else if ( self%dims_permutation == DIMS_PERMUTE_BACKWARD) then
-            if ( self%ndims == 2 ) then
-                permuted_dims(1) = dims(2)
-                permuted_dims(2) = dims(1)
-            else
-                permuted_dims(1) = dims(3)
-                permuted_dims(2) = dims(1)
-                permuted_dims(3) = dims(2)
-            endif
-        endif
-        call self%decompress_private(permuted_dims(1:self%ndims), inptr, outptr, stream, compressed_size)
-    REGION_END("decompress")
+        call self%decompress_private(cshift(dims(1:self%ndims), self%unpack_shift), inptr, outptr, stream, compressed_size)
+        REGION_END("decompress")
     end subroutine decompress
 
     function check_tolerance(self, tolerance) result(error_code)
     !! Returns the average compression rate over all executions
-        class(abstract_compressor), intent(in)      :: self !! Compressor instance
-        real(c_double),             intent(in)      :: tolerance
-        integer(int32)                              :: error_code
+        class(abstract_compressor), intent(in) :: self !! Compressor instance
+        real(c_double),             intent(in) :: tolerance
+        integer(int32)                         :: error_code
 
         error_code = DTFFT_SUCCESS
         if ( (self%storage_size == FLOAT_STORAGE_SIZE .and. real(tolerance, real32) < epsilon(1.0_real32)) .or. &
@@ -350,18 +334,27 @@ contains
         endif
     end function check_tolerance
 
+    pure function scalar_dims(self, dims) result(extents)
+        class(abstract_compressor), intent(in) :: self
+        integer(int32), intent(in) :: dims(:)
+        integer(int32) :: extents(size(dims))
+
+        extents = dims
+        if (self%is_complex) extents(1) = 2 * extents(1)
+    end function scalar_dims
+
     pure real(real64) function get_average_rate(self)
-    !! Returns the average compression rate over all executions
-        class(abstract_compressor), intent(in)      :: self !! Compressor instance
+        !! Returns the average compression rate over all executions
+        class(abstract_compressor), intent(in) :: self !! Compressor instance
         get_average_rate = self%compressed_rate / real(self%execution_count, real64)
     end function get_average_rate
 
     pure function get_n_elements(self, dims) result(n_elements)
     !! Returns number of `real` elements.
     !! Means that for complex data, the number of `real` elements is twice the number of complex elements.
-        class(abstract_compressor), intent(in)  :: self     !! Compressor instance
-        integer(int32),             intent(in)  :: dims(:)  !! Array dimensions
-        integer(int64)                          :: n_elements
+        class(abstract_compressor), intent(in) :: self     !! Compressor instance
+        integer(int32),             intent(in) :: dims(:)  !! Array dimensions
+        integer(int64)                         :: n_elements
 
         n_elements = 1_int64 * product(dims)
         if ( self%is_complex ) n_elements = n_elements * 2
@@ -369,8 +362,8 @@ contains
 
     subroutine sync(self, stream)
     !! Synchronizes the compressor with the given stream. For host compressors, this is a no-op.
-        class(abstract_compressor), intent(inout)   :: self     !! Compressor instance
-        type(dtfft_stream_t),       intent(in)      :: stream   !! Stream handle
+        class(abstract_compressor), intent(inout) :: self     !! Compressor instance
+        type(dtfft_stream_t),       intent(in)    :: stream   !! Stream handle
 
         if ( self%platform == DTFFT_PLATFORM_HOST ) return
 #ifdef DTFFT_WITH_CUDA

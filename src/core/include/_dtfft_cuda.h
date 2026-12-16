@@ -6,22 +6,22 @@
 
 #define GPU_CALL(func,getErrorString) \
 block; \
-integer(c_int32_t) :: ierr, mpi_err, pos; \
+integer(c_int32_t) :: gpu_ierr, mpi_err, pos; \
 character(len=:), allocatable :: fname; \
-    ierr = func; \
-    if (ierr /= 0_c_int32_t) then; \
+    gpu_ierr = func; \
+    if (gpu_ierr /= 0_c_int32_t) then; \
         allocate (fname, source=adjustl(STRINGIFY_(func))); \
         pos = index(fname, "("); \
-        write(error_unit, '(a,i0)') "'"//fname(1:pos - 1)//"' returned non-zero error code: '"//trim(getErrorString(ierr))//"' at "//__FILE__//":",__LINE__; \
+        write(error_unit, '(a,i0)') "'"//fname(1:pos - 1)//"' returned non-zero error code: '"//trim(getErrorString(gpu_ierr))//"' at "//__FILE__//":",__LINE__; \
         deallocate (fname); \
-        call MPI_Abort(MPI_COMM_WORLD, ierr, mpi_err); \
+        call MPI_Abort(MPI_COMM_WORLD, gpu_ierr, mpi_err); \
     end if; \
 end block
 
 #define GPU_CALL_NOCHECK(func) \
 block; \
-    integer(c_int32_t) :: ierr; \
-    ierr = func; \
+    integer(c_int32_t) :: gpu_ierr; \
+    gpu_ierr = func; \
 end block
 
 #ifdef DEVICE_NO_ERROR_CHECK

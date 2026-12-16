@@ -61,6 +61,7 @@ implicit none
 
     n_compressors = 0
 #ifdef DTFFT_WITH_ZFP
+    call test_zfp_planes()
     n_compressors = n_compressors + 1
     compressors(n_compressors) = compressor_info(DTFFT_COMPRESSION_LIB_ZFP, [.true., .true., .true., .true.], .false.)
 #endif
@@ -95,6 +96,41 @@ implicit none
     call test%finalize()
 
 contains
+
+#ifdef DTFFT_WITH_ZFP
+    subroutine test_zfp_planes()
+        integer(int32), parameter :: dims(3) = [8, 12, 16], n = product(dims)
+        real(real64), target :: rows(dims(1),2,dims(2)*dims(3)), decoded(dims(1),2,dims(2)*dims(3))
+        complex(real64), target :: pairs(dims(1),dims(2)*dims(3))
+        integer(int8), target :: encoded(2*n*8)
+        class(abstract_compressor), allocatable :: planar, interleaved
+        type(dtfft_compression_config_t) :: config
+        integer(int32) :: x, row, error_code
+        integer(int64) :: bytes
+
+        config = dtfft_compression_config_t(DTFFT_COMPRESSION_LIB_ZFP, DTFFT_COMPRESSION_MODE_LOSSLESS)
+        error_code = create_compressor(config, 3_int8, DTFFT_PLATFORM_HOST, MPI_DOUBLE_COMPLEX, DIMS_PERMUTE_NONE, &
+                                       MPI_COMM_WORLD, .false., planar, planar=.true.)
+        call test%assert_true("create planar ZFP compressor", error_code == DTFFT_SUCCESS)
+        error_code = create_compressor(config, 3_int8, DTFFT_PLATFORM_HOST, MPI_DOUBLE_COMPLEX, DIMS_PERMUTE_NONE, &
+                                       MPI_COMM_WORLD, .false., interleaved)
+        call test%assert_true("create interleaved ZFP compressor", error_code == DTFFT_SUCCESS)
+        do row = 1, size(rows,3)
+            do x = 1, dims(1)
+                rows(x,:,row) = [row+x, row-2*x]
+            enddo
+        enddo
+        ! Decode with the opposite layout to verify the two encoded component fields independently.
+        bytes = planar%compress(dims, 0, c_loc(rows), c_loc(encoded), NULL_STREAM)
+        call interleaved%decompress(dims, 0, c_loc(encoded), c_loc(pairs), NULL_STREAM, bytes)
+        call test%check("planar ZFP component order", all(pairs%re == rows(:,1,:)) .and. all(pairs%im == rows(:,2,:)))
+        bytes = interleaved%compress(dims, 0, c_loc(pairs), c_loc(encoded), NULL_STREAM)
+        call planar%decompress(dims, 0, c_loc(encoded), c_loc(decoded), NULL_STREAM, bytes)
+        call test%check("planar ZFP decode", all(decoded == rows))
+        call planar%destroy()
+        call interleaved%destroy()
+    end subroutine test_zfp_planes
+#endif
 
     subroutine report_compressor(info)
     !! Prints name of compressor that is about to be tested

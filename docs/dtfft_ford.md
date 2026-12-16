@@ -12,6 +12,7 @@ src_dir: ../src
     ../src/kernel/impl
     ../src/kernel/interfaces
     ../src/reshape
+    ../build/src/kernel/impl
 include: ../include
     ../build
     ../src/core/include
@@ -52,7 +53,7 @@ warn: false
 graph: true
 coloured_edges: true
 sort: permission
-search: false
+search: true
 
 <img src="./media/pencils.png" alt="pencils" width="850"/>
 

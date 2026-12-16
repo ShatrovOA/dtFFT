@@ -43,7 +43,7 @@ int main(int argc, char *argv[])
   MPI_Comm_rank(MPI_COMM_WORLD, &comm_rank);
   MPI_Comm_size(MPI_COMM_WORLD, &comm_size);
 
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD)
+#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD) && !defined(DTFFT_WITH_MOCK_ENABLED)
   int32_t nx = 111, ny = 44, nz = 352;
 #else
   int32_t nx = 19, ny = 32, nz = 55;
@@ -148,12 +148,11 @@ int main(int argc, char *argv[])
 
   float *buf = nullptr;
 
-  bool is_pipe = get_backend_pipelined(plan.get_backend());
-  if ( grid_dims[0] > 1 ) {
-    is_pipe = is_pipe || get_backend_pipelined(plan.get_reshape_backend());
+  if ( comm_rank == 0 ) {
+    cout << "Using backend: " << get_backend_string(plan.get_backend()) << endl;
+    if ( grid_dims[0] > 1 )
+      cout << "Using reshape backend: " << get_backend_string(plan.get_reshape_backend()) << endl;
   }
-
-  if ( comm_rank == 0 ) printf("Using pipe backend: %s\n", is_pipe ? "true" : "false");
 
   DTFFT_CXX_CALL( plan.mem_alloc(alloc_size * element_size, (void**)&buf) )
   auto *aux = static_cast<float *>(plan.mem_alloc(plan.get_aux_bytes()));

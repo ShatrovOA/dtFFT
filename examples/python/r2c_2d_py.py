@@ -45,11 +45,9 @@ _, in_counts, _, out_counts, alloc_size = plan.local_sizes
 
 platform = 0
 stream = None
-running_cuda = False
 if dtfft.is_cuda_enabled():
     platform = plan.platform
-    running_cuda = platform == dtfft.Platform.CUDA
-    if running_cuda:
+    if platform == dtfft.Platform.CUDA:
         stream = plan.stream
     platform = platform.value
 
@@ -61,17 +59,17 @@ tu.doubleH2D(check, a, platform)
 
 ts = MPI.Wtime()
 plan.execute(a, b, dtfft.Execute.FORWARD)
-if running_cuda:
+if stream is not None:
     stream.synchronize()
 te = MPI.Wtime()
 tf = te - ts
 
 ts = MPI.Wtime()
 plan.execute(b, a, dtfft.Execute.BACKWARD)
-if running_cuda:
+if stream is not None:
     stream.synchronize()
 te = MPI.Wtime()
 tb = te - ts
 
-tu.scaleDouble(executor.value, a, nx * ny, platform, stream if stream is not None else 0)
+tu.scaleDouble(executor.value, a, nx * ny, platform, stream.ptr if stream is not None else 0)
 tu.checkAndReportDouble(nx * ny, tf, tb, a, check, platform)

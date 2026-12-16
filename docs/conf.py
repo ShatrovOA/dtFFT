@@ -12,6 +12,9 @@ import os
 import subprocess
 import sys
 
+from enum_tools.autoenum import EnumDocumenter
+from sphinx.pycode import ModuleAnalyzer
+
 project = "dtFFT"
 copyright = "2025, Oleg Shatrov"
 author = "Oleg Shatrov"
@@ -32,10 +35,16 @@ except ModuleNotFoundError:
 
 def _inject_docs_optional_symbols(mod):
     class Platform(enum.Enum):
-        """Runtime platform enum used by dtFFT plans."""
+        """Execution platform for dtFFT plans."""
 
-        HOST = 0
-        CUDA = 1
+        def __new__(cls, value, doc: str):
+            obj = object.__new__(cls)
+            obj._value_ = value
+            obj.__doc__ = doc
+            return obj
+
+        HOST = (1, "Run on the CPU. This is the default even when dtFFT is built with CUDA support.")
+        CUDA = (2, "Run on a CUDA-capable GPU.")
 
     class CompressionMode(enum.Enum):
         """Compression mode."""
@@ -109,6 +118,33 @@ def _inject_docs_optional_symbols(mod):
 
 if os.environ.get("DTFFT_DOCS_FAKE_OPTIONAL", "").lower() in ("1", "true", "yes", "on"):
     _inject_docs_optional_symbols(dtfft)
+
+
+class DtfftEnumDocumenter(EnumDocumenter):
+    def document_members(self, all_members=False):
+        source = self.get_sourcename()
+        members = self.object.__members__
+        # Enum aliases share a runtime docstring. The stub documents each name separately.
+        attr_docs = {}
+        if len(members) != len(self.object):
+            stub = os.path.join(root, "src", "api", "python", "_dtfft.pyi")
+            self.env.note_dependency(stub)
+            attr_docs = ModuleAnalyzer.for_file(stub, "dtfft._dtfft").find_attr_docs()
+
+        for name, member in members.items():
+            self.add_line(f".. py:attribute:: {name}", source)
+            self.add_line("", source)
+            doc = attr_docs.get((self.object.__name__, name))
+            if not doc and member.__doc__ and member.__doc__ != self.object.__doc__:
+                doc = member.__doc__.splitlines()
+            if doc:
+                for line in doc:
+                    self.add_line(f"   {line}", source)
+                self.add_line("", source)
+
+
+def setup(app):
+    app.add_autodocumenter(DtfftEnumDocumenter, override=True)
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

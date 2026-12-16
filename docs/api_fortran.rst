@@ -84,7 +84,12 @@ All error codes that ``dtFFT`` can return are listed below.
 
 .. f:variable:: DTFFT_ERROR_R2C_TRANSPOSE_PLAN
 
-  Transpose plan is not supported in R2C, use C2C plan instead
+  Legacy error code for requesting a transpose-only R2C plan.
+
+.. f:variable:: DTFFT_ERROR_R2C_EXECUTE_CALLED
+
+  Execution was requested for an R2C plan or a mixed plan containing R2C with
+  ``executor = DTFFT_EXECUTOR_NONE``.
 
 .. f:variable:: DTFFT_ERROR_INPLACE_TRANSPOSE
 
@@ -467,6 +472,39 @@ ______________________
 
 ------
 
+dtfft_transform_t
+-----------------
+
+.. f:type:: dtfft_transform_t
+
+  Specifies the forward transform for one axis of a :f:type:`dtfft_plan_mixed_t`.
+
+Type Parameters
+_______________
+
+.. f:variable:: DTFFT_TRANSFORM_R2R
+
+  Apply the cosine or sine transform selected by the corresponding
+  :f:type:`dtfft_r2r_kind_t` entry. For complex data, transform the real
+  and imaginary components independently.
+
+.. f:variable:: DTFFT_TRANSFORM_C2C
+
+  Apply a complex Fourier transform along the full axis. When this follows
+  real-valued stages, the imaginary components start at zero.
+
+.. f:variable:: DTFFT_TRANSFORM_R2C
+
+  Transform real data to a complex spectrum. An axis of length ``N`` yields
+  ``floor(N/2) + 1`` complex coefficients.
+
+.. f:variable:: DTFFT_TRANSFORM_NONE
+
+  Skip the local transform on this axis. Its extent and data format are
+  preserved, and the plan still performs the required redistributions.
+
+------
+
 dtfft_r2r_kind_t
 -----------------------
 
@@ -605,6 +643,9 @@ _______________________
 
 .. f:function:: dtfft_get_backend_pipelined(backend)
 
+  .. deprecated:: 3.3.0
+    For auxiliary buffer sizing, use ``plan%get_aux_bytes()``.
+
   Check if backend is pipelined
 
   :p dtfft_backend_t backend [in]: Backend to check
@@ -695,27 +736,32 @@ _______________
 
   ZFP compression library.
   Supported modes:
+
     Host: all modes
-    
+
     CUDA: only :f:var:`DTFFT_COMPRESSION_MODE_FIXED_RATE`
 
 .. f:variable:: DTFFT_COMPRESSION_LIB_SZ3
 
-  SZ3 host compression library. 
+  SZ3 host compression library.
   Supported modes:
+
     Host:
       - :f:var:`DTFFT_COMPRESSION_MODE_LOSSLESS`
       - :f:var:`DTFFT_COMPRESSION_MODE_FIXED_PRECISION`
       - :f:var:`DTFFT_COMPRESSION_MODE_FIXED_ACCURACY`
+
     CUDA: not supported
 
 .. f:variable:: DTFFT_COMPRESSION_LIB_SZP
 
   SZp host compression library.
   Supported modes:
+
     Host:
       - :f:var:`DTFFT_COMPRESSION_MODE_FIXED_PRECISION`
       - :f:var:`DTFFT_COMPRESSION_MODE_FIXED_ACCURACY`
+
     CUDA: not supported
 
 .. .. f:variable:: DTFFT_COMPRESSION_LIB_CUSZ
@@ -738,9 +784,11 @@ _______________
       - :f:var:`DTFFT_COMPRESSION_MODE_LOSSLESS`
       - :f:var:`DTFFT_COMPRESSION_MODE_FIXED_PRECISION`
       - :f:var:`DTFFT_COMPRESSION_MODE_FIXED_ACCURACY`
+
     CUDA:
       - :f:var:`DTFFT_COMPRESSION_MODE_LOSSLESS`
       - :f:var:`DTFFT_COMPRESSION_MODE_FIXED_ACCURACY`
+
 ------
 
 dtfft_compression_config_t
@@ -916,6 +964,11 @@ dtfft_config_t
 
     This option can also be controlled using the ``DTFFT_ENABLE_KERNEL_AUTOTUNE`` environment variable.
 
+  :f logical interleaved_output:
+    Use interleaved complex output for a mixed FFT plan whose last active transform is R2R after C2C or R2C.
+    The default is ``.false.`` (planar rows). Set ``DTFFT_INTERLEAVED_OUTPUT=1`` to enable it.
+    See :f:func:`execute` and :f:func:`transpose` for the output layouts.
+
   :f logical enable_fourier_reshape:
     Should dtFFT execute reshapes from pencils to bricks and vice versa in Fourier space during calls to ``execute``.
 
@@ -979,7 +1032,7 @@ _______________________
 
 ------
 
-.. f:function:: dtfft_config_t([enable_log, enable_z_slab, enable_y_slab, n_measure_warmup_iters, n_measure_iters, platform, stream, backend, reshape_backend, enable_datatype_backend, enable_mpi_backends, enable_pipelined_backends, enable_rma_backends, enable_fused_backends, enable_nccl_backends, enable_nvshmem_backends, enable_kernel_autotune, enable_fourier_reshape, transpose_mode, access_mode, enable_compressed_backends, compression_config_transpose, compression_config_reshape])
+.. f:function:: dtfft_config_t([enable_log, enable_z_slab, enable_y_slab, n_measure_warmup_iters, n_measure_iters, platform, stream, backend, reshape_backend, enable_datatype_backend, enable_mpi_backends, enable_pipelined_backends, enable_rma_backends, enable_fused_backends, enable_nccl_backends, enable_nvshmem_backends, enable_kernel_autotune, enable_fourier_reshape, transpose_mode, access_mode, enable_compressed_backends, compression_config_transpose, compression_config_reshape, interleaved_output])
 
   Type bound constructor. All parameters are optional. Once constructed user can pass config to :f:func:`dtfft_set_config` function in order to set custom configuration to dtFFT.
 
@@ -1020,6 +1073,9 @@ _______________________
     Should NVSHMEM Backends be enabled when ``effort`` is ``DTFFT_PATIENT`` or ``DTFFT_EXHAUSTIVE``.
   :o logical enable_kernel_autotune [in, optional]:
     Should dtFFT try to optimize kernel launch parameters during plan creation when ``effort`` is below ``DTFFT_EXHAUSTIVE``.
+  :o logical interleaved_output [in, optional]:
+    Select interleaved complex output for a mixed FFT plan whose last active transform is R2R after C2C or R2C.
+    Defaults to ``.false.``.
   :o logical enable_fourier_reshape [in, optional]:
     Should dtFFT execute reshapes from pencils to bricks in Fourier space.
   :o dtfft_transpose_mode_t transpose_mode [in, optional]:
@@ -1054,6 +1110,27 @@ _______________________
 
 ------
 
+dtfft_format_t
+--------------
+
+.. f:type:: dtfft_format_t
+
+  Physical storage format of pencil elements.
+
+.. f:variable:: DTFFT_FORMAT_REAL
+
+  One real scalar per element.
+
+.. f:variable:: DTFFT_FORMAT_COMPLEX_INTERLEAVED
+
+  Each element stores its real component followed by its imaginary component.
+
+.. f:variable:: DTFFT_FORMAT_COMPLEX_PLANAR
+
+  Each contiguous row stores all its real components followed by all its imaginary components.
+
+------
+
 dtfft_pencil_t
 --------------
 
@@ -1073,6 +1150,7 @@ dtfft_pencil_t
   :f int(int32) starts(:) [allocatable]: Local starts in natural Fortran order
   :f int(int32) counts(:) [allocatable]: Local counts in natural Fortran order
   :f int(int64) size: Total number of elements in a pencil
+  :f dtfft_format_t format: Actual element storage format returned by :f:func:`get_pencil`.
 
 Related Type functions
 _______________________
@@ -1307,7 +1385,10 @@ _________
 
 .. f:subroutine:: transpose(in, out, transpose_type [, aux, error_code])
 
-  Performs single transposition
+  Performs a single transposition and writes the output in the destination pencil's format.
+
+  A transpose into an R2R pencil after C2C or R2C writes planar complex rows regardless
+  of ``interleaved_output``.
 
   :p type(*), dimension(..) in [inout]:
     Incoming buffer of any rank and kind.
@@ -1327,7 +1408,7 @@ _____________
 
 .. f:subroutine:: transpose_ptr(in, out, transpose_type, aux [, error_code])
 
-  Performs single transposition
+  Performs a single transposition using C pointers. See :f:func:`transpose` for the output layout.
 
   :p type(c_ptr) in [in]:
     Incoming pointer
@@ -1347,7 +1428,7 @@ _______________
 
 .. f:function:: transpose_start(in, out, transpose_type [, aux, error_code])
 
-  Starts an asynchronous transpose operation.
+  Starts an asynchronous transpose operation. See :f:func:`transpose` for the output layout.
 
   :p type(*), dimension(..) in [inout]:
     Incoming buffer of any rank and kind.
@@ -1369,7 +1450,7 @@ ___________________
 
 .. f:function:: transpose_start_ptr(in, out, transpose_type, aux [, error_code])
 
-  Starts an asynchronous transpose operation using type(c_ptr) pointers instead of buffers
+  Starts an asynchronous transpose operation using C pointers. See :f:func:`transpose` for the output layout.
 
   :p type(c_ptr) in [in]:
     Incoming pointer
@@ -1405,7 +1486,17 @@ _______
 
 .. f:subroutine:: execute(in, out, execute_type [, aux, error_code])
 
-  Executes plan
+  Executes the plan in the selected direction.
+
+  For an R2C plan or a mixed plan containing R2C, execution in either direction returns
+  :f:var:`DTFFT_ERROR_R2C_EXECUTE_CALLED` when ``executor = DTFFT_EXECUTOR_NONE``.
+
+  Forward execution of a mixed FFT plan whose last active transform is R2R after C2C or R2C writes planar complex
+  rows by default. Each local row stores its real components followed by its imaginary
+  components. Set ``interleaved_output = .true.`` in ``dtfft_config_t`` to write
+  interleaved real/imaginary pairs instead. When execution performs a final Fourier reshape,
+  the selected format applies to Fourier bricks. Otherwise it applies to the final pencil,
+  even when the input uses bricks. Backward execution expects the selected format as input.
 
   :p type(*), dimension(..) in [inout]:
     Incoming buffer of any rank and kind.
@@ -1425,7 +1516,7 @@ ___________
 
 .. f:subroutine:: execute_ptr(in, out, execute_type, aux [, error_code])
 
-  Executes plan
+  Executes the plan using C pointers. See :f:func:`execute` for supported plans and output layouts.
 
   :p type(c_ptr) in [in]:
     Incoming pointer
@@ -1466,9 +1557,8 @@ _______________
     Start indexes in `fourier` space (0-based)
   :o integer(int32) out_counts(:) [out, optional]:
     Number of elements in `fourier` space
-  :o integer(int64) alloc_size(:) [out, optional]:
-    Minimum number of elements to be allocated for ``in``, ``out`` buffers required by :f:func:`execute`, :f:func:`transpose`, and :f:func:`reshape`.
-    Size of each element in bytes can be obtained by calling :f:func:`get_element_size`.
+  :o integer(int64) alloc_size [out, optional]:
+    Capacity required for each local input and output buffer, in forward-input elements. See :f:func:`get_alloc_size`.
   :o integer(int32) error_code [out, optional]:
     Optional error code returned to user
 
@@ -1479,7 +1569,11 @@ ______________
 
 .. f:function:: get_alloc_size([error_code])
 
-  Wrapper around :f:func:`get_local_sizes` to obtain number of elements only
+  Returns the ``alloc_size`` from :f:func:`get_local_sizes` in forward-input elements.
+  R2R and R2C count real scalars. C2C counts complex elements. For a mixed
+  plan the first non-NONE forward transform selects the unit by the same rule.
+  For real input the count already includes both components of any complex data.
+  Use :f:func:`get_alloc_bytes` for the capacity of each buffer in bytes.
 
   :o integer(int32) error_code [out, optional]:
     Optional error code returned to user
@@ -1493,7 +1587,7 @@ ________________
 
 .. f:function:: get_element_size( [error_code] )
 
-  Returns number of bytes required to store single element.
+  Returns the size in bytes of one forward-input element, the unit of :f:func:`get_alloc_size`.
 
   :o integer(int32) error_code [out, optional]:
     Optional error code returned to user
@@ -1506,15 +1600,14 @@ _______________
 
 .. f:function:: get_alloc_bytes([error_code])
 
-  Returns minimum number of bytes required for in and out buffers.
-  This also returns minimum number of bytes required for aux buffer in transpose and reshape operations.
-  Minimum number of aux bytes required by execute can be obtained by calling get_aux_bytes.
+  Returns :f:func:`get_alloc_size` multiplied by :f:func:`get_element_size`.
+  For auxiliary storage, use :f:func:`get_aux_bytes`, :f:func:`get_aux_bytes_transpose`,
+  or :f:func:`get_aux_bytes_reshape` for the corresponding operation.
 
   :o integer(int32) error_code [out, optional]:
     Optional error code returned to user
   :r integer(int64):
-    Minimum number of bytes to be allocated for ``in`` and ``out`` buffers required by execute.
-    This also returns minimum number of bytes required for ``aux`` buffer required by transpose and reshape.
+    Minimum number of bytes required for each local input and output buffer.
 
 ------
 
@@ -1732,6 +1825,13 @@ ____
   benchmarking. Saving it lets a later run rebuild the same plan with ``load``, without
   measuring anything.
 
+  For a ``dtfft_plan_mixed_t``, the axis transforms determine the plan kind stored in the file:
+
+  * R2R on every axis stores an R2R plan, even when the axes use different DCT or DST kinds.
+  * C2C on every axis stores a C2C plan.
+  * R2C on X followed by C2C on every remaining axis stores an R2C plan.
+  * All other supported combinations store a mixed plan.
+
   The file records the number of MPI processes and refuses to load on a different one.
   It does **not** record how ranks were placed across nodes and devices: keeping that
   identical between runs is the caller's responsibility. A plan replayed onto a different
@@ -1762,8 +1862,14 @@ ____
   The plan is fully rebuilt: communicators, pencils, reshape handles, kernels and FFT plans
   are all created exactly as they are for a freshly tuned plan. Nothing is benchmarked.
 
-  The variable being loaded into must be of the same concrete plan class as the one stored
-  in the file, otherwise ``DTFFT_ERROR_FILE_PLAN_MISMATCH`` is returned.
+  A ``dtfft_plan_mixed_t`` variable can load all four plan kinds. It reads the kind from
+  the file and selects the corresponding implementation. For example, a mixed plan
+  created with ``[DTFFT_TRANSFORM_R2C, DTFFT_TRANSFORM_C2C]`` saves an R2C file.
+  Either ``dtfft_plan_mixed_t`` or ``dtfft_plan_r2c_t`` can load that file.
+
+  When loading into ``dtfft_plan_c2c_t``, ``dtfft_plan_r2c_t``, or ``dtfft_plan_r2r_t``,
+  the stored kind must match the variable's type. A different kind returns
+  ``DTFFT_ERROR_FILE_PLAN_MISMATCH``.
 
   :p character(len=*) filename [in]:
     Name of file containing the plan
@@ -2051,6 +2157,73 @@ ______
   :o dtfft_effort_t effort [in, optional]: How hard ``dtFFT`` should look for best plan, default = :f:var:`DTFFT_ESTIMATE`.
   :o dtfft_executor_t executor [in, optional]: Type of external FFT executor, default = :f:var:`DTFFT_EXECUTOR_NONE`.
   :o integer(int32) error_code [out, optional]: Optional error code returned to the user
+
+------
+
+Mixed plan
+==========
+
+.. f:type:: dtfft_plan_mixed_t
+
+  Extends :f:type:`dtfft_plan_t`. A mixed plan selects a :f:type:`dtfft_transform_t`
+  for each of its two or three axes. Forward execution visits X, Y, then Z in 3D.
+  Backward execution applies the inverse transforms in reverse order.
+
+  At least one axis must have an active transform. If the first active axis is
+  R2R or R2C, the plan takes real input. If it is C2C, the plan takes complex
+  input. R2C may appear at most once, with only R2R or NONE axes before it.
+
+Type bound procedures
+---------------------
+
+.. _create_mixed:
+
+create
+______
+
+.. f:subroutine:: create(dims, transforms [, kinds, comm, precision, effort, executor, error_code])
+
+  Creates a mixed plan collectively from global dimensions. dtFFT chooses the local decomposition.
+
+  :p integer(int32) dims(:) [in]: Global axis lengths in Fortran order, fastest axis first.
+  :p dtfft_transform_t transforms(:) [in]: One transform per axis, in the same order as ``dims``.
+  :o dtfft_r2r_kind_t kinds(:) [in, optional]: One entry per axis. Required when an FFT executor is used and at least one axis is R2R. Only R2R axes use their entries.
+  :o MPI_Comm comm [in, optional]: MPI communicator for the plan. Defaults to ``MPI_COMM_WORLD``.
+  :o dtfft_precision_t precision [in, optional]: Scalar precision. Defaults to :f:var:`DTFFT_DOUBLE`.
+  :o dtfft_effort_t effort [in, optional]: Planning effort. Defaults to :f:var:`DTFFT_ESTIMATE`.
+  :o dtfft_executor_t executor [in, optional]: FFT executor. Defaults to :f:var:`DTFFT_EXECUTOR_NONE` for transpose-only execution.
+  :o integer(int32) error_code [out, optional]: Status returned by plan creation.
+
+------
+
+.. f:subroutine:: create(pencil, transforms [, kinds, comm, precision, effort, executor, error_code])
+
+  Creates a mixed plan collectively from the input decomposition supplied by the MPI ranks.
+
+  :p dtfft_pencil_t pencil [in]: This rank's zero-based starts and local counts in Fortran axis order.
+  :p dtfft_transform_t transforms(:) [in]: One transform per axis, in the same order as the pencil counts.
+  :o dtfft_r2r_kind_t kinds(:) [in, optional]: One entry per axis. Required when an FFT executor is used and at least one axis is R2R. Only R2R axes use their entries.
+  :o MPI_Comm comm [in, optional]: MPI communicator for the plan. Defaults to ``MPI_COMM_WORLD``.
+  :o dtfft_precision_t precision [in, optional]: Scalar precision. Defaults to :f:var:`DTFFT_DOUBLE`.
+  :o dtfft_effort_t effort [in, optional]: Planning effort. Defaults to :f:var:`DTFFT_ESTIMATE`.
+  :o dtfft_executor_t executor [in, optional]: FFT executor. Defaults to :f:var:`DTFFT_EXECUTOR_NONE` for transpose-only execution.
+  :o integer(int32) error_code [out, optional]: Status returned by plan creation.
+
+For example, this plan applies a DCT-II along X and a DST-II along Y. Z stays
+in physical space, so its entry in ``kinds`` is ignored.
+
+.. code-block:: fortran
+
+   use dtfft
+   use iso_fortran_env, only: int32
+   type(dtfft_plan_mixed_t) :: plan
+   type(dtfft_transform_t), parameter :: axes(3) = &
+       [DTFFT_TRANSFORM_R2R, DTFFT_TRANSFORM_R2R, DTFFT_TRANSFORM_NONE]
+   type(dtfft_r2r_kind_t), parameter :: kinds(3) = [DTFFT_DCT_2, DTFFT_DST_2, DTFFT_DCT_2]
+   integer(int32) :: ierr
+
+   ! Call collectively after MPI initialization.
+   call plan%create([32, 24, 16], axes, kinds, executor=DTFFT_EXECUTOR_FFTW3, error_code=ierr)
 
 
 

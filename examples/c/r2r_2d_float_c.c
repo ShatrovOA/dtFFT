@@ -29,7 +29,7 @@
 int main(int argc, char *argv[]) {
 
   dtfft_plan_t plan;
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD)
+#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD) && !defined(DTFFT_WITH_MOCK_ENABLED)
   int32_t nx = 2048, ny = 64;
 #else
   int32_t nx = 32, ny = 32;

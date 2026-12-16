@@ -20,9 +20,11 @@
 #include <dtfft.hpp>
 #include <mpi.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdint>
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -43,19 +45,26 @@ check(const char* name, int actual, int expected)
         std::printf("  FAIL %s: got %d, expected %d\n", name, actual, expected);
 }
 
+template <typename Operation>
+static void check_plan_error(const char* name, Operation operation, dtfft::Error expected)
+{
+    int actual = (int)dtfft::Error::SUCCESS;
+    try {
+        operation();
+    } catch (const dtfft::Exception& error) {
+        actual = (int)error.get_error_code();
+    }
+    check(name, actual, (int)expected);
+}
+
 static void
 check_constructor_error(const char* name, int8_t ndims, const int32_t* dims,
                         dtfft::Precision precision, dtfft::Effort effort,
                         dtfft::Executor executor, dtfft::Error expected)
 {
-    int actual = (int)dtfft::Error::SUCCESS;
-    try {
-        dtfft::PlanC2C invalid_plan(ndims, dims, MPI_COMM_WORLD, precision,
-                                    effort, executor);
-    } catch (const dtfft::Exception& error) {
-        actual = (int)error.get_error_code();
-    }
-    check(name, actual, (int)expected);
+    check_plan_error(name, [&] {
+        dtfft::PlanC2C invalid_plan(ndims, dims, MPI_COMM_WORLD, precision, effort, executor);
+    }, expected);
 }
 
 template <typename Operation>
@@ -84,6 +93,136 @@ check_pencil_constructor_error(const char* name, int32_t ndims,
         actual = (int)error.get_error_code();
     }
     check(name, actual, expected);
+}
+
+static void
+check_mixed_pencil_plan(const dtfft::PlanMixed& plan, const std::vector<int32_t>& dims,
+                        const std::vector<int32_t>& starts, const std::vector<int32_t>& counts)
+{
+    check("mixed pencil plan global dimensions", plan.get_dims() == dims, true);
+    std::vector<int32_t> actual_starts(dims.size()), actual_counts(dims.size());
+    DTFFT_CXX_CALL(plan.get_local_sizes(actual_starts.data(), actual_counts.data(), nullptr, nullptr, nullptr));
+    check("mixed pencil plan local starts", actual_starts == starts, true);
+    check("mixed pencil plan local counts", actual_counts == counts, true);
+}
+
+template <typename Operation>
+static void check_invalid_shape(const char* name, Operation operation)
+{
+    bool rejected = false;
+    try {
+        operation();
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(name, rejected, true);
+}
+
+static void check_constructor_shapes()
+{
+    using namespace dtfft;
+    const std::vector<int32_t> dims{4, 8};
+    const std::vector<int32_t> oversized(258, 4);
+    const Pencil pencil({0, 0}, dims);
+    const std::vector<R2RKind> short_kinds{R2RKind::DCT_1};
+    check_plan_error("reject dimensions before narrowing", [&] { PlanC2C plan(oversized); },
+                     Error::INVALID_N_DIMENSIONS);
+    check_plan_error("reject invalid rank with mismatched transforms", [&] { PlanMixed plan(oversized, {}); },
+                     Error::INVALID_N_DIMENSIONS);
+    check_plan_error("reject invalid pencil vector rank", [&] { Pencil p(oversized, oversized); },
+                     Error::INVALID_N_DIMENSIONS);
+    check_invalid_shape("reject mismatched pencil counts", [&] { Pencil p(dims, {4}); });
+    check_invalid_shape("reject short global R2R kinds", [&] { PlanR2R plan(dims, short_kinds); });
+    check_invalid_shape("reject short pencil R2R kinds", [&] { PlanR2R plan(pencil, short_kinds); });
+    check_invalid_shape("reject missing mixed transforms", [&] { PlanMixed plan(dims, {}); });
+    check_invalid_shape("reject excess mixed kinds", [&] {
+        PlanMixed plan(pencil, {Transform::R2R, Transform::C2C}, std::vector<R2RKind>(3, R2RKind::DCT_1));
+    });
+}
+
+#ifdef DTFFT_WITH_FFTW
+static void
+check_mixed_fft(const dtfft::PlanMixed& plan, double scale, size_t local_size)
+{
+    const size_t size = plan.get_alloc_size();
+    auto* in = plan.mem_alloc<double>(size);
+    auto* out = plan.mem_alloc<double>(size);
+    std::fill_n(in, size, 0.0);
+    in[0] = comm_rank + 1.0;
+    DTFFT_CXX_CALL(plan.forward(in, out, nullptr));
+    std::fill_n(in, size, 0.0);
+    DTFFT_CXX_CALL(plan.backward(out, in, nullptr));
+    bool matches = true;
+    for (size_t i = 0; i < local_size; ++i) {
+        const double expected = i == 0 ? comm_rank + 1.0 : 0.0;
+        matches &= std::abs(in[i] / scale - expected) < 1.e-12;
+    }
+    check("mixed pencil FFT round trip", matches, true);
+    DTFFT_CXX_CALL(plan.mem_free(out));
+    DTFFT_CXX_CALL(plan.mem_free(in));
+}
+#endif
+
+static void
+check_mixed_plans(int comm_size)
+{
+    using namespace dtfft;
+
+    const std::vector<int32_t> dims{4 * comm_size, 6, 8}, starts{4 * comm_rank, 0, 0}, counts{4, 6, 8};
+    const std::vector<Transform> transforms{Transform::R2R, Transform::R2C, Transform::C2C};
+    const Pencil pencil(starts, counts);
+
+    const PlanMixed global(dims, transforms);
+    const PlanMixed local(pencil, transforms);
+    const PlanMixed single(pencil, transforms, Precision::SINGLE);
+    const PlanMixed arrays(pencil, transforms.data());
+    const PlanR2R pencil_r2r(pencil, nullptr);
+    check("create R2R pencil plan without kinds", pencil_r2r.get_dims() == dims, true);
+    check_plan_error("reject rank before converting transform array", [&] {
+        PlanMixed plan(4, dims.data(), transforms.data());
+    }, Error::INVALID_N_DIMENSIONS);
+    check_plan_error("reject missing pencil transforms", [&] {
+        PlanMixed plan(pencil, nullptr);
+    }, Error::INVALID_USAGE);
+    check_plan_error("reject invalid C++ transform", [&] {
+        const Transform invalid[] = {Transform::C2C, static_cast<Transform>(999), Transform::C2C};
+        PlanMixed plan(3, dims.data(), invalid);
+    }, Error::INVALID_USAGE);
+#ifdef DTFFT_WITH_FFTW
+    const PlanMixed partial({4 * comm_size, 6}, {Transform::R2C, Transform::NONE}, {}, Executor::FFTW3);
+    int32_t partial_counts[2];
+    DTFFT_CXX_CALL(partial.get_local_sizes(nullptr, partial_counts, nullptr, nullptr, nullptr));
+    check_mixed_fft(partial, 4 * comm_size, static_cast<size_t>(partial_counts[0]) * partial_counts[1]);
+
+    const std::vector<R2RKind> kinds(3, R2RKind::DCT_2);
+    check_plan_error("reject invalid C++ kind on R2R axis", [&] {
+        const R2RKind invalid[] = {R2RKind::DCT_2, static_cast<R2RKind>(-1), R2RKind::DST_4};
+        PlanR2R plan(pencil, invalid, MPI_COMM_WORLD, Precision::DOUBLE, Effort::ESTIMATE, Executor::FFTW3);
+    }, Error::INVALID_R2R_KINDS);
+    const PlanMixed with_executor(pencil, transforms, kinds, Executor::FFTW3);
+    check_mixed_fft(with_executor, 2.0 * dims[0] * dims[1] * dims[2],
+                    static_cast<size_t>(counts[0]) * counts[1] * counts[2]);
+#else
+    const PlanMixed with_executor(pencil, transforms, {}, Executor::NONE);
+#endif
+    check("mixed plan global dimensions", global.get_dims() == dims, true);
+    for (const auto* plan : {&local, &single, &arrays, &with_executor})
+        check_mixed_pencil_plan(*plan, dims, starts, counts);
+    check("mixed pencil plan precision", (int)single.get_precision(), (int)Precision::SINGLE);
+
+    std::vector<double> in(local.get_alloc_size()), out(in.size());
+    check("mixed transpose-only plan rejects forward execute",
+          (int)local.forward(in.data(), out.data(), nullptr), (int)Error::R2C_EXECUTE_CALLED);
+    check("mixed transpose-only plan rejects backward execute",
+          (int)local.backward(out.data(), in.data(), nullptr), (int)Error::R2C_EXECUTE_CALLED);
+
+    Error error = Error::SUCCESS;
+    try {
+        const PlanMixed invalid(pencil, {Transform::C2C, Transform::R2C, Transform::R2R});
+    } catch (const Exception& e) {
+        error = e.get_error_code();
+    }
+    check("mixed pencil plan rejects R2C after C2C", (int)error, (int)Error::INVALID_USAGE);
 }
 
 int
@@ -141,6 +280,23 @@ main(int argc, char* argv[])
 
     {
         dtfft::Config config;
+        dtfft_config_t defaults{};
+        check("get C config defaults", dtfft_create_config(&defaults), DTFFT_SUCCESS);
+        check("default backend", (int)config.backend, (int)defaults.backend);
+        check("default measurement iterations", config.n_measure_iters, defaults.n_measure_iters);
+        config.backend = static_cast<dtfft::Backend>(999);
+        check("preserve unknown backend in C config", (int)config.c_struct().backend, 999);
+        check("reject unknown config backend", (int)dtfft::set_config(config), (int)dtfft::Error::INVALID_BACKEND);
+#ifdef DTFFT_WITH_COMPRESSION
+        check("default transpose compression library",
+              (int)config.compression_config_transpose.compression_lib,
+              (int)defaults.compression_config_transpose.compression_lib);
+        auto compressed = config;
+        compressed.compression_config_reshape = {dtfft::CompressionMode::FIXED_RATE, 8.0};
+        const auto compression = compressed.c_struct().compression_config_reshape;
+        check("public reshape compression mode", compression.compression_mode, DTFFT_COMPRESSION_MODE_FIXED_RATE);
+        check("public reshape compression rate", compression.rate == 8.0, true);
+#endif
         config.set_enable_log(false)
             .set_enable_z_slab(true)
             .set_enable_y_slab(false)
@@ -157,7 +313,14 @@ main(int argc, char* argv[])
             .set_enable_fourier_reshape(false)
             .set_transpose_mode(dtfft::TransposeMode::PACK)
             .set_access_mode(dtfft::AccessMode::WRITE);
+        check("setter updates public iteration count", config.n_measure_iters, 1);
+        config.n_measure_iters = 3;
+        config.reshape_backend = dtfft::Backend::MPI_P2P;
+        const auto c_config = config.c_struct();
+        check("public iteration count overrides setter", c_config.n_measure_iters, 3);
+        check("public reshape backend overrides setter", c_config.reshape_backend, DTFFT_BACKEND_MPI_P2P);
 #ifdef DTFFT_WITH_CUDA
+        check("default stream", config.stream == defaults.stream, true);
         config.set_platform(dtfft::Platform::HOST).set_stream(nullptr);
 #endif
         check("set C++ config", (int)dtfft::set_config(config), (int)dtfft::Error::SUCCESS);
@@ -262,6 +425,7 @@ main(int argc, char* argv[])
               (int)plan.get_pencil(dtfft::Layout::X_PENCILS, x_pencil),
               (int)dtfft::Error::SUCCESS);
         check("pencil dimensions", (int)x_pencil.get_ndims(), 3);
+        check("C2C pencil format", (int)x_pencil.get_format(), (int)dtfft::Format::COMPLEX_INTERLEAVED);
         check("pencil aligned dimension", x_pencil.get_dim() > 0 ? 1 : 0, 1);
         check("pencil starts", x_pencil.get_starts().size() == dims.size() ? 1 : 0, 1);
         check("pencil counts", x_pencil.get_counts().size() == dims.size() ? 1 : 0, 1);
@@ -508,7 +672,7 @@ main(int argc, char* argv[])
     check_pencil_constructor_error("null pencil starts", 3, nullptr, dims.data(),
                                    (int)dtfft::Error::INVALID_USAGE);
     check_pencil_constructor_error("invalid pencil dimension count", 1, dims.data(),
-                                   dims.data(), (int)dtfft::Error::INVALID_USAGE);
+                                   dims.data(), (int)dtfft::Error::INVALID_N_DIMENSIONS);
 
     {
         dtfft::PlanC2C plan(dims, dtfft::Precision::DOUBLE, dtfft::Effort::ESTIMATE);
@@ -542,6 +706,7 @@ main(int argc, char* argv[])
               plan.c_struct() != nullptr ? 1 : 0, 1);
     }
 
+    check_constructor_shapes();
     check_constructor_error("invalid number of dimensions", 1, dims.data(),
                             dtfft::Precision::DOUBLE, dtfft::Effort::ESTIMATE,
                             dtfft::Executor::NONE,
@@ -577,6 +742,8 @@ main(int argc, char* argv[])
         check("missing plan file reports error", actual,
               (int)dtfft::Error::FILE_NOT_FOUND);
     }
+
+    check_mixed_plans(comm_size);
 
     if (comm_rank == 0)
         std::printf("%s\n", n_failed == 0 ? "All tests PASSED" : "Some tests FAILED");

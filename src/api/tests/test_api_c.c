@@ -19,6 +19,7 @@
 
 #include <dtfft.h>
 #include <mpi.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,6 +39,133 @@ check(const char* name, int actual, int expected)
     n_failed++;
     if (comm_rank == 0)
         printf("  FAIL %s: got %d, expected %d\n", name, actual, expected);
+}
+
+static void
+check_mixed_transpose(dtfft_plan_t plan)
+{
+    dtfft_pencil_t x_pencil;
+    size_t bytes;
+    void *in, *out;
+    DTFFT_CALL(dtfft_get_pencil(plan, DTFFT_LAYOUT_X_PENCILS, &x_pencil));
+    DTFFT_CALL(dtfft_get_alloc_bytes(plan, &bytes));
+    DTFFT_CALL(dtfft_mem_alloc(plan, bytes, &in));
+    DTFFT_CALL(dtfft_mem_alloc(plan, bytes, &out));
+    double* values = in;
+    for (size_t i = 0; i < x_pencil.size; ++i)
+        values[i] = 1000.0 * comm_rank + i + 1;
+
+    check("mixed transpose-only plan rejects forward execute",
+          dtfft_execute(plan, in, out, DTFFT_EXECUTE_FORWARD, NULL), DTFFT_ERROR_R2C_EXECUTE_CALLED);
+    check("mixed transpose-only plan rejects backward execute",
+          dtfft_execute(plan, out, in, DTFFT_EXECUTE_BACKWARD, NULL), DTFFT_ERROR_R2C_EXECUTE_CALLED);
+    DTFFT_CALL(dtfft_transpose(plan, in, out, DTFFT_TRANSPOSE_X_TO_Y, NULL));
+    memset(in, 0, bytes);
+    DTFFT_CALL(dtfft_transpose(plan, out, in, DTFFT_TRANSPOSE_Y_TO_X, NULL));
+    bool matches = true;
+    for (size_t i = 0; i < x_pencil.size; ++i)
+        matches &= values[i] == 1000.0 * comm_rank + i + 1;
+    check("mixed transpose round trip", matches, true);
+
+    DTFFT_CALL(dtfft_mem_free(plan, out));
+    DTFFT_CALL(dtfft_mem_free(plan, in));
+}
+
+#ifdef DTFFT_WITH_FFTW
+static void
+check_mixed_fft(dtfft_plan_t plan, double scale)
+{
+    int32_t starts[3], counts[3], out_starts[3], out_counts[3];
+    size_t bytes;
+    void *in, *out;
+    DTFFT_CALL(dtfft_get_local_sizes(plan, starts, counts, out_starts, out_counts, NULL));
+    DTFFT_CALL(dtfft_get_alloc_bytes(plan, &bytes));
+    DTFFT_CALL(dtfft_mem_alloc(plan, bytes, &in));
+    DTFFT_CALL(dtfft_mem_alloc(plan, bytes, &out));
+    memset(in, 0, bytes);
+    double* values = in;
+    const size_t size = (size_t)counts[0] * counts[1] * counts[2];
+    const bool owns_origin = size > 0 && starts[0] == 0 && starts[1] == 0 && starts[2] == 0;
+    if (owns_origin)
+        values[0] = 1.0;
+
+    DTFFT_CALL(dtfft_execute(plan, in, out, DTFFT_EXECUTE_FORWARD, NULL));
+    bool dc_matches = true;
+    if (out_starts[0] == 0 && out_starts[1] == 0 && out_starts[2] == 0 &&
+        out_counts[0] > 0 && out_counts[1] > 0 && out_counts[2] > 0) {
+        const double* spectrum = out;
+        dc_matches = fabs(spectrum[0] - 2.0) < 1.e-12 && fabs(spectrum[1]) < 1.e-12;
+    }
+    check("mixed FFT DC coefficient for the origin impulse", dc_matches, true);
+    memset(in, 0, bytes);
+    DTFFT_CALL(dtfft_execute(plan, out, in, DTFFT_EXECUTE_BACKWARD, NULL));
+    bool matches = true;
+    for (size_t i = 0; i < size; ++i) {
+        const double expected = owns_origin && i == 0 ? 1.0 : 0.0;
+        matches &= fabs(values[i] / scale - expected) < 1.e-12;
+    }
+    check("mixed FFT round trip", matches, true);
+
+    DTFFT_CALL(dtfft_mem_free(plan, out));
+    DTFFT_CALL(dtfft_mem_free(plan, in));
+}
+#endif
+
+static void
+check_mixed_plans(int comm_size)
+{
+    dtfft_config_t config;
+    DTFFT_CALL(dtfft_create_config(&config));
+    config.enable_y_slab = false;
+    config.enable_z_slab = false;
+    DTFFT_CALL(dtfft_set_config(&config));
+
+    const int32_t dims[3] = {4 * comm_size, 6, 8};
+    const dtfft_pencil_t pencil = {.ndims = 3, .starts = {4 * comm_rank, 0, 0}, .counts = {4, 6, 8}};
+    const dtfft_transform_t transforms[] = {DTFFT_TRANSFORM_R2R, DTFFT_TRANSFORM_R2C, DTFFT_TRANSFORM_C2C};
+    const dtfft_transform_t wrong_order[] = {DTFFT_TRANSFORM_C2C, DTFFT_TRANSFORM_R2C, DTFFT_TRANSFORM_R2R};
+    const dtfft_transform_t repeated_r2c[] = {DTFFT_TRANSFORM_R2C, DTFFT_TRANSFORM_R2C, DTFFT_TRANSFORM_C2C};
+    dtfft_plan_t plan = NULL;
+
+    check("mixed plan rejects R2C after C2C",
+          dtfft_create_plan_mixed(3, dims, wrong_order, NULL, MPI_COMM_WORLD,
+                                  DTFFT_DOUBLE, DTFFT_ESTIMATE, DTFFT_EXECUTOR_NONE, &plan),
+          DTFFT_ERROR_INVALID_USAGE);
+    if (plan)
+        DTFFT_CALL(dtfft_destroy(&plan));
+    check("mixed pencil plan rejects two R2C axes",
+          dtfft_create_plan_mixed_pencil(&pencil, repeated_r2c, NULL, MPI_COMM_WORLD,
+                                         DTFFT_DOUBLE, DTFFT_ESTIMATE, DTFFT_EXECUTOR_NONE, &plan),
+          DTFFT_ERROR_INVALID_USAGE);
+    if (plan)
+        DTFFT_CALL(dtfft_destroy(&plan));
+
+    DTFFT_CALL(dtfft_create_plan_mixed_pencil(&pencil, transforms, NULL, MPI_COMM_WORLD,
+               DTFFT_DOUBLE, DTFFT_ESTIMATE, DTFFT_EXECUTOR_NONE, &plan));
+    int8_t ndims;
+    const int32_t* actual_dims;
+    int32_t starts[3], counts[3];
+    DTFFT_CALL(dtfft_get_dims(plan, &ndims, &actual_dims));
+    check("mixed pencil plan global dimensions",
+          ndims == 3 && actual_dims && memcmp(actual_dims, dims, sizeof(dims)) == 0, true);
+    DTFFT_CALL(dtfft_get_local_sizes(plan, starts, counts, NULL, NULL, NULL));
+    check("mixed pencil plan local starts", memcmp(starts, pencil.starts, sizeof(starts)), 0);
+    check("mixed pencil plan local counts", memcmp(counts, pencil.counts, sizeof(counts)), 0);
+    check_mixed_transpose(plan);
+    DTFFT_CALL(dtfft_destroy(&plan));
+
+#ifdef DTFFT_WITH_FFTW
+    const dtfft_r2r_kind_t kinds[] = {DTFFT_DCT_2, DTFFT_DCT_2, DTFFT_DCT_2};
+    DTFFT_CALL(dtfft_create_plan_mixed(3, dims, transforms, kinds, MPI_COMM_WORLD,
+               DTFFT_DOUBLE, DTFFT_ESTIMATE, DTFFT_EXECUTOR_FFTW3, &plan));
+    check_mixed_fft(plan, 2.0 * dims[0] * dims[1] * dims[2]);
+    DTFFT_CALL(dtfft_destroy(&plan));
+#else
+    DTFFT_CALL(dtfft_create_plan_mixed(3, dims, transforms, NULL, MPI_COMM_WORLD,
+               DTFFT_DOUBLE, DTFFT_ESTIMATE, DTFFT_EXECUTOR_NONE, &plan));
+    check_mixed_transpose(plan);
+    DTFFT_CALL(dtfft_destroy(&plan));
+#endif
 }
 
 int
@@ -189,6 +317,7 @@ main(int argc, char* argv[])
 
     check("get x pencil", (int)dtfft_get_pencil(plan, DTFFT_LAYOUT_X_PENCILS, &pencil),
           (int)DTFFT_SUCCESS);
+    check("C2C pencil format", pencil.format, DTFFT_FORMAT_COMPLEX_INTERLEAVED);
     check("get y pencil", (int)dtfft_get_pencil(plan, DTFFT_LAYOUT_Y_PENCILS, &pencil),
           (int)DTFFT_SUCCESS);
     check("get z pencil", (int)dtfft_get_pencil(plan, DTFFT_LAYOUT_Z_PENCILS, &pencil),
@@ -523,6 +652,8 @@ main(int argc, char* argv[])
     check("create R2R pencil plan", (int)ierr, (int)DTFFT_SUCCESS);
     check("destroy R2R pencil plan", (int)dtfft_destroy(&alternate_plan),
           (int)DTFFT_SUCCESS);
+
+    check_mixed_plans(comm_size);
 
     if (comm_rank == 0)
         printf("%s\n", n_failed == 0 ? "All tests PASSED" : "Some tests FAILED");

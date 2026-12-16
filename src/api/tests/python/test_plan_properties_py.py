@@ -151,6 +151,27 @@ assert plan_f.precision == dtfft.Precision.SINGLE
 
 plan_f.destroy()
 
+# The native mixed-plan constructor requires one entry per axis.
+pencil = dtfft.Pencil([comm_rank * nx, 0], [nx, ny])
+for domain in ([nx * comm.Get_size(), ny], pencil):
+    for transforms, kinds, argument in (
+        ([dtfft.Transform.R2R], None, "transforms"),
+        ([dtfft.Transform.R2R, dtfft.Transform.C2C], [dtfft.R2RKind.DCT_2], "kinds"),
+    ):
+        try:
+            dtfft.PlanMixed(domain, transforms, kinds)
+        except ValueError as exc:
+            assert argument in str(exc)
+        else:
+            raise AssertionError(f"Mixed plan accepted an incomplete {argument} list")
+
+    try:
+        dtfft.PlanMixed(domain, [dtfft.Transform.C2C, dtfft.Transform.R2C])
+    except dtfft.dtfft_Exception as exc:
+        assert str(exc)
+    else:
+        raise AssertionError("Mixed plan accepted R2C after C2C")
+
 # ---------------------------------------------------------------------------
 # Module-level boolean query functions
 # ---------------------------------------------------------------------------

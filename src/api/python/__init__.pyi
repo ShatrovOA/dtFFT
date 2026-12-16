@@ -1,116 +1,33 @@
 """Type stubs for dtFFT Python interface."""
 
 from abc import ABC
-from enum import Enum
-from typing import Any, overload
+from types import TracebackType
+from typing import Any, Protocol, overload
 
 from mpi4py.MPI import Comm
+
+from ._dtfft import (
+    AccessMode as AccessMode,
+    Backend as Backend,
+    CompressionLib as CompressionLib,
+    CompressionMode as CompressionMode,
+    Effort as Effort,
+    Execute as Execute,
+    Executor as Executor,
+    Format as Format,
+    Layout as Layout,
+    Platform as Platform,
+    Precision as Precision,
+    R2RKind as R2RKind,
+    Reshape as Reshape,
+    Transform as Transform,
+    Transpose as Transpose,
+    TransposeMode as TransposeMode,
+)
 
 __version__: str
 
 class dtfft_Exception(RuntimeError): ...
-
-class Execute(Enum):
-    FORWARD: int
-    BACKWARD: int
-
-class Transpose(Enum):
-    X_TO_Y: int
-    Y_TO_X: int
-    Y_TO_Z: int
-    Z_TO_Y: int
-    X_TO_Z: int
-    Z_TO_X: int
-
-class Reshape(Enum):
-    X_BRICKS_TO_PENCILS: int
-    X_PENCILS_TO_BRICKS: int
-    Z_BRICKS_TO_PENCILS: int
-    Z_PENCILS_TO_BRICKS: int
-    Y_BRICKS_TO_PENCILS: int
-    Y_PENCILS_TO_BRICKS: int
-
-class Layout(Enum):
-    X_BRICKS: int
-    X_PENCILS: int
-    X_PENCILS_FOURIER: int
-    Y_PENCILS: int
-    Z_PENCILS: int
-    Z_BRICKS: int
-
-class TransposeMode(Enum):
-    PACK: int
-    UNPACK: int
-
-class AccessMode(Enum):
-    WRITE: int
-    READ: int
-    CACHE_OBLIVIOUS: int
-
-class Precision(Enum):
-    SINGLE: int
-    DOUBLE: int
-
-class Effort(Enum):
-    ESTIMATE: int
-    MEASURE: int
-    PATIENT: int
-    EXHAUSTIVE: int
-
-class Executor(Enum):
-    NONE: int
-    FFTW3: int
-    MKL: int
-    CUFFT: int
-    VKFFT: int
-
-class R2RKind(Enum):
-    DCT_1: int
-    DCT_2: int
-    DCT_3: int
-    DCT_4: int
-    DST_1: int
-    DST_2: int
-    DST_3: int
-    DST_4: int
-
-class Backend(Enum):
-    MPI_DATATYPE: int
-    MPI_P2P: int
-    MPI_P2P_PIPELINED: int
-    MPI_A2A: int
-    MPI_RMA: int
-    MPI_RMA_PIPELINED: int
-    MPI_P2P_SCHEDULED: int
-    MPI_P2P_FUSED: int
-    MPI_RMA_FUSED: int
-    MPI_P2P_COMPRESSED: int
-    MPI_RMA_COMPRESSED: int
-    NCCL: int
-    NCCL_PIPELINED: int
-    NCCL_COMPRESSED: int
-    CUFFTMP: int
-    CUFFTMP_PIPELINED: int
-    ADAPTIVE: int
-    NONE: int
-
-class Platform(Enum):
-    HOST: int
-    CUDA: int
-
-class CompressionMode(Enum):
-    LOSSLESS: int
-    FIXED_RATE: int
-    FIXED_PRECISION: int
-    FIXED_ACCURACY: int
-
-class CompressionLib(Enum):
-    ZFP: int
-    SZ3: int
-    SZP: int
-    CUSZ: int
-    CUSZP: int
-    BITCOMP: int
 
 class CompressionConfig:
     def __init__(
@@ -146,6 +63,20 @@ class Pencil:
     def counts(self) -> list[int]: ...
     @property
     def size(self) -> int: ...
+    @property
+    def format(self) -> Format: ...
+
+class _StreamPointer(Protocol):
+    @property
+    def ptr(self) -> int: ...
+
+class _Stream(_StreamPointer, Protocol):
+    def synchronize(self) -> None: ...
+    def __enter__(self) -> _Stream: ...
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None,
+        traceback: TracebackType | None, /,
+    ) -> None: ...
 
 class Config:
     enable_log: bool
@@ -162,10 +93,11 @@ class Config:
     enable_fused_backends: bool
     enable_kernel_autotune: bool
     enable_fourier_reshape: bool
+    interleaved_output: bool
     transpose_mode: TransposeMode
     access_mode: AccessMode
     platform: Platform
-    stream: int
+    stream: int | _StreamPointer
     enable_nccl_backends: bool
     enable_nvshmem_backends: bool
     enable_compressed_backends: bool
@@ -192,12 +124,13 @@ class Config:
         transpose_mode: TransposeMode | None = ...,
         access_mode: AccessMode | None = ...,
         platform: Platform | None = ...,
-        stream: int | None = ...,
+        stream: int | _StreamPointer | None = ...,
         enable_nccl_backends: bool | None = ...,
         enable_nvshmem_backends: bool | None = ...,
         enable_compressed_backends: bool | None = ...,
         compression_config_transpose: CompressionConfig | None = ...,
         compression_config_reshape: CompressionConfig | None = ...,
+        interleaved_output: bool | None = ...,
     ) -> None: ...
 
 class Request:
@@ -274,7 +207,7 @@ class Plan(ABC):
     @property
     def reshape_backend(self) -> Backend: ...
     @property
-    def stream(self) -> int: ...
+    def stream(self) -> _Stream: ...
     @property
     def platform(self) -> Platform: ...
     def alloc_ptr(self, alloc_bytes: int) -> int: ...
@@ -290,7 +223,7 @@ class Plan(ABC):
 class PlanC2C(Plan):
     def __init__(
         self,
-        dims_or_pencil: list[int] | Pencil,
+        dims_or_pencil: list[int] | Pencil | None = ...,
         comm: Comm | int = ...,
         precision: Precision = ...,
         effort: Effort = ...,
@@ -302,7 +235,7 @@ class PlanC2C(Plan):
 class PlanR2C(Plan):
     def __init__(
         self,
-        dims_or_pencil: list[int] | Pencil,
+        dims_or_pencil: list[int] | Pencil | None = ...,
         comm: Comm | int = ...,
         precision: Precision = ...,
         effort: Effort = ...,
@@ -314,8 +247,22 @@ class PlanR2C(Plan):
 class PlanR2R(Plan):
     def __init__(
         self,
-        dims_or_pencil: list[int] | Pencil,
+        dims_or_pencil: list[int] | Pencil | None = ...,
         kinds: list[R2RKind] = ...,
+        comm: Comm | int = ...,
+        precision: Precision = ...,
+        effort: Effort = ...,
+        executor: Executor = ...,
+        config: Config | None = ...,
+        filename: str | None = ...,
+    ) -> None: ...
+
+class PlanMixed(Plan):
+    def __init__(
+        self,
+        dims_or_pencil: list[int] | Pencil | None = ...,
+        transforms: list[Transform] | None = ...,
+        kinds: list[R2RKind] | None = ...,
         comm: Comm | int = ...,
         precision: Precision = ...,
         effort: Effort = ...,

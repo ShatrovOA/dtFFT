@@ -77,11 +77,14 @@ Below is an example demonstrating error handling with these macros:
 Plan Creation
 =============
 
-dtFFT supports three plan categories, each tailored to specific transformation requirements:
+dtFFT supports four plan categories:
 
 - Real-to-Real (R2R)
 - Complex-to-Complex (C2C)
 - Real-to-Complex (R2C)
+- Mixed
+
+A mixed plan specifies a transform type (R2R, C2C, R2C, or NONE) for each axis in the same order as the dimensions. Using R2R on every axis gives a standard R2R plan, and using C2C on every axis gives a standard C2C plan. A 3D mixed plan with ``R2C / C2C / C2C`` along X, Y, and Z is equivalent to a standard R2C plan. The :ref:`Fortran mixed-plan constructors <create_mixed>` accept either global dimensions or a local pencil. The :doc:`api_c`, :doc:`api_cxx`, and :doc:`api_python` references describe the corresponding interfaces.
 
 dtFFT provides two complementary workflows for constructing a plan:
 
@@ -515,6 +518,11 @@ Configurations must be set prior to creating a plan to take effect. The availabl
      - ``.false.``
      -
      - Execute reshapes from pencils to bricks in Fourier space during calls to :f:func:`execute`.
+   * - ``interleaved_output``
+     - logical
+     - ``.false.``
+     -
+     - Store complex output as interleaved real/imaginary pairs for mixed FFT plans whose last active transform is R2R after C2C or R2C. The default is planar rows, with all real components followed by all imaginary components in each row.
    * - ``transpose_mode``
      - :f:type:`dtfft_transpose_mode_t`
      - ``DTFFT_TRANSPOSE_MODE_PACK``
@@ -621,13 +629,20 @@ The following example creates a config object, disables Z-slab, enables MPI back
 
     // Disable Z-slab optimization
     config.set_enable_z_slab(false);
+    // or
+    config.enable_z_slab = false;
 
     // Enable MPI backends for autotuning
     config.set_enable_mpi_backends(true);
+    // or
+    config.enable_mpi_backends = true;
 
     // Create and set custom CUDA stream
     cudaStreamCreate(&my_stream);
-    config.set_stream((dtfft_stream_t)my_stream);
+
+    config.set_stream(static_cast<dtfft_stream_t>(stream));
+    // or
+    config.stream = static_cast<dtfft_stream_t>(stream);
 
     // Apply configuration
     dtfft::set_config(config);
@@ -784,8 +799,11 @@ while ZFP is the only library that uses the ``precision`` field as a number of b
 Requesting a mode that the selected library does not support makes plan creation fail with ``DTFFT_ERROR_COMPRESSION_INVALID_MODE``.
 
 Note that none of the libraries natively support compression of complex numbers. 
-ZFP handles them by compressing the real and imaginary parts separately in two passes, while others treat complex data as a flat array of interleaved real values. 
+ZFP compresses both components as one scalar field in fixed-rate mode.
+In its other modes, ZFP processes the real and imaginary components in separate passes.
 When setting compression parameters, consider the data type of the complex numbers (float or double).
+
+Mixed plans can use compressed backends for both pencil transposes and brick reshapes. Each exchange compresses the packed message in its own precision and format. Real messages contain one scalar per point. Two interleaved pencils exchange interleaved complex values. When either complex pencil uses planar storage, each row in a peer message stores its real components followed by its imaginary components. The row width follows the fastest axis in packing order. The compressor reads and writes this layout directly.
 
 When compression is enabled, dtFFT expects the compressed data size to always be smaller than the original. 
 If this condition is not met (it can happen even if fixed-rate mode is used), an error occurs and the program aborts.
@@ -852,16 +870,38 @@ The plan method :f:func:`get_local_sizes` retrieves the number of elements in "r
 - **in_counts**: Number of elements in the local data portion in real-space
 - **out_starts**: Start indices of the local data portion in Fourier-space (0-based)
 - **out_counts**: Number of elements in the local data portion in Fourier-space
-- **alloc_size**: Minimum number of elements needed for ``in`` and ``out`` buffers
+- **alloc_size**: Minimum capacity of each of the ``in`` and ``out`` buffers on the calling MPI rank, in forward-input elements
 
 .. note:: If Y-slab optimization is enabled (see :f:func:`get_y_slab_enabled`), the Fourier-space layout is Y-aligned instead of Z-aligned, and ``out_*`` values reflect the Y-aligned layout.
 
 Arrays ``in_starts``, ``in_counts``, ``out_starts``, and ``out_counts`` must have at least as many elements as the plan's dimensions.
 
-The minimum number of bytes required for each buffer is ``alloc_size * element_size``. The ``element_size`` can be obtained by :f:func:`get_element_size` which returns:
+:f:func:`get_alloc_size` returns the same ``alloc_size`` as :f:func:`get_local_sizes`.
+The count covers the largest local storage requirement across input, intermediate
+and output layouts. Its unit depends on the forward input type.
 
-- **C2C**: ``2 * sizeof(double) = 16 bytes`` (double precision) or ``2 * sizeof(float) = 8 bytes`` (single precision)
-- **R2R and R2C**: ``sizeof(double) = 8 bytes`` (double precision) or ``sizeof(float) = 4 bytes`` (single precision)
+.. list-table::
+   :header-rows: 1
+
+   * - Plan
+     - Unit of ``alloc_size``
+     - Bytes per unit (single / double)
+   * - R2R or R2C
+     - Real scalar
+     - 4 / 8
+   * - C2C
+     - Complex element
+     - 8 / 16
+   * - Mixed, first active forward transform R2R or R2C
+     - Real scalar
+     - 4 / 8
+   * - Mixed, first active forward transform C2C
+     - Complex element
+     - 8 / 16
+
+For an R2C plan, ``alloc_size`` already counts two real scalars per complex coefficient. For example, on one rank an 8-by-6 grid with R2C along the length-8 axis produces 5-by-6 complex coefficients. The plan returns ``alloc_size = 60``, or 480 bytes per buffer in double precision. The same counting rule applies to complex stages of a mixed plan with real input. A mixed DCT / DST / NONE plan stays real throughout and counts one scalar per value. Leading NONE axes are skipped when determining the input type.
+
+For a byte-based allocator, use :f:func:`get_alloc_bytes` directly. It returns ``alloc_size * element_size``, where :f:func:`get_element_size` gives the byte width of one forward-input element.
 
 .. tabs::
 
@@ -1118,7 +1158,53 @@ Supported ``execute_type`` values are:
 
 .. note::
 
-  Calling :f:func:`execute` on a ``Transpose-Only`` R2C plan is not allowed.
+  With ``DTFFT_EXECUTOR_NONE``, an R2C plan or a mixed plan containing R2C
+  returns :f:var:`DTFFT_ERROR_R2C_EXECUTE_CALLED` from :f:func:`execute` in
+  both directions. Use :f:func:`transpose` and, for brick decompositions,
+  :f:func:`reshape` to run a custom workflow with an external FFT.
+
+Executing a mixed FFT plan
+__________________________
+
+Forward execution applies the specified transforms in X, Y, Z order (X, Y in 2D). Backward execution applies their inverses in reverse order. The first axis with an active transform determines the forward input type. C2C uses interleaved complex input, while R2R and R2C use real input. At least one axis must have an active transform. NONE preserves the extent, values and storage format through its local stage in both directions. The plan still performs the pencil transposes and any configured brick reshapes.
+
+For example, with dimensions ordered as azimuth, axial coordinate, radius, ``R2C / C2C / NONE`` produces complex coefficients along complete radial lines when execution ends in Z-pencils. Each line can be passed to a radial solver before backward execution. The forward/backward scale factor is the product of the azimuthal and axial dimensions.
+
+An R2C transform on an axis of length :math:`N` reduces that axis to :math:`\lfloor N/2 \rfloor + 1` complex coefficients. Any R2R stage after C2C or R2C applies the same transform to the real and imaginary components independently.
+
+Forward execution produces interleaved complex values when the last active transform is C2C or R2C. If the last active transform is R2R and follows C2C or R2C, the output is complex and its layout depends on the plan settings.
+
+.. list-table:: Forward output when R2R follows C2C or R2C and is last
+   :header-rows: 1
+
+   * - ``enable_fourier_reshape``
+     - ``interleaved_output``
+     - Output layout
+   * - ``false``
+     - ``false``
+     - Planar pencils
+   * - ``false``
+     - ``true``
+     - Interleaved pencils
+   * - ``true``
+     - ``false``
+     - Planar Fourier bricks
+   * - ``true``
+     - ``true``
+     - Interleaved Fourier bricks
+
+Each planar row stores all its real components followed by all its imaginary
+components. Each interleaved row stores adjacent real/imaginary pairs.
+
+``enable_fourier_reshape = true`` gives Fourier bricks when the plan's
+decomposition supports a final Fourier reshape. In that case, the last R2R
+transform writes planar pencils. The final reshape within :f:func:`execute`
+redistributes those pencils into Fourier bricks and writes interleaved pairs
+directly to ``out`` if ``interleaved_output`` is enabled.
+
+When execution ends in a pencil, it returns that pencil in the format selected
+by ``interleaved_output``. Backward execution accepts the corresponding forward
+output directly.
 
 Example
 _______
@@ -1237,6 +1323,17 @@ Second approach may yield better performance of pipelined backends, as transposi
 
 In the Generic version, the ``in`` buffer may serve as intermediate storage and its contents may be modified. If you need to preserve ``in``, copy it beforehand.
 
+Pencil formats for mixed plans
+______________________________
+
+The :f:func:`execute` method performs the complete transform. In a custom workflow, the caller performs the FFTs and calls :f:func:`transpose` or :f:func:`transpose_start` between stages. In the forward direction, each transpose redistributes the result of one axis transform into the layout and format required by the next:
+
+- A transpose into an R2C stage carries real data at the original axis length. After the R2C transform, subsequent forward transposes carry the reduced extent along that axis. For example, with ``R2R / R2C / C2C``, X-to-Y takes place before the Y transform and Y-to-Z takes place after it.
+- A transpose from real data into a C2C pencil fills the imaginary components with zeros. In the reverse direction, the transpose into a real pencil keeps the real components.
+- A transpose into an R2R pencil after C2C or R2C writes planar complex rows. This pencil format applies regardless of ``interleaved_output``.
+
+The caller must repack an interleaved R2R pencil returned by :f:func:`execute` into planar rows before passing it to a standalone transpose.
+
 Example
 _______
 
@@ -1331,6 +1428,13 @@ For 2D plans, the same idea applies to Y layouts (``DTFFT_RESHAPE_Y_BRICKS_TO_PE
 
 .. note::
   As with :f:func:`transpose` (Generic version), ``reshape`` may use the ``in`` buffer as temporary storage and its contents may be modified. If you need to preserve ``in``, copy it beforehand.
+
+Reshape formats for mixed plans
+_______________________________
+
+For a mixed plan, the X-brick reshapes use the input data format on both sides. For example, if X uses R2C, both the X bricks and the X pencils contain real values at the original X extent.
+
+For a mixed plan whose last active transform is R2R after C2C or R2C, Fourier-space reshapes use planar complex rows on the pencil side in both directions, matching :f:func:`transpose`. On the brick side they use planar rows by default. A mixed plan with an FFT executor can select interleaved Fourier bricks by enabling ``interleaved_output``. Without a final Fourier reshape in :f:func:`execute`, convert an interleaved output pencil to planar format before calling the explicit pencil-to-brick reshape.
 
 Example
 _______

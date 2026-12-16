@@ -36,6 +36,16 @@ extern "C" {
 #include <stdint.h> // int8_t, int32_t, uint8_t
 #include <stdio.h> // fprintf, stderr, size_t
 
+#if (defined(__cplusplus) && __cplusplus >= 201402L) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define DTFFT_DEPRECATED [[deprecated]]
+#elif defined(_MSC_VER)
+#define DTFFT_DEPRECATED __declspec(deprecated)
+#elif defined(__GNUC__) || defined(__clang__)
+#define DTFFT_DEPRECATED __attribute__((deprecated))
+#else
+#define DTFFT_DEPRECATED
+#endif
+
 /** dtFFT Major Version */
 #define DTFFT_VERSION_MAJOR CONF_DTFFT_VERSION_MAJOR
 /** dtFFT Minor Version */
@@ -49,7 +59,7 @@ extern "C" {
 
 /** @return `::DTFFT_VERSION_CODE` defined during library compilation */
 int32_t
-dtfft_get_version();
+dtfft_get_version(void);
 
 /** Safe call macro.
  *
@@ -75,7 +85,11 @@ dtfft_get_version();
 /** This enum lists the different error codes that ``dtFFT`` can return.
  * @see dtfft_get_error_string, DTFFT_CALL
  */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Successful execution */
     DTFFT_SUCCESS = CONF_DTFFT_SUCCESS,
     /** MPI_Init is not called or MPI_Finalize has already been called */
@@ -104,7 +118,7 @@ typedef enum {
     DTFFT_ERROR_MISSING_R2R_KINDS = CONF_DTFFT_ERROR_MISSING_R2R_KINDS,
     /** Invalid values detected in `kinds` parameter */
     DTFFT_ERROR_INVALID_R2R_KINDS = CONF_DTFFT_ERROR_INVALID_R2R_KINDS,
-    /** Transpose plan is not supported in R2C, use R2R or C2C plan instead */
+    /** Legacy error code for requesting a transpose-only R2C plan. */
     DTFFT_ERROR_R2C_TRANSPOSE_PLAN = CONF_DTFFT_ERROR_R2C_TRANSPOSE_PLAN,
     /** Inplace transpose is not supported */
     DTFFT_ERROR_INPLACE_TRANSPOSE = CONF_DTFFT_ERROR_INPLACE_TRANSPOSE,
@@ -170,7 +184,7 @@ typedef enum {
     DTFFT_ERROR_INVALID_EXECUTE_TYPE = CONF_DTFFT_ERROR_INVALID_EXECUTE_TYPE,
     /** Reshape is not supported for this plan */
     DTFFT_ERROR_RESHAPE_NOT_SUPPORTED = CONF_DTFFT_ERROR_RESHAPE_NOT_SUPPORTED,
-    /** Execute called for transpose-only R2C Plan */
+    /** Execute called for a transpose-only R2C plan or a transpose-only mixed plan containing R2C. */
     DTFFT_ERROR_R2C_EXECUTE_CALLED = CONF_DTFFT_ERROR_R2C_EXECUTE_CALLED,
     /** Invalid cartesian communicator provided */
     DTFFT_ERROR_INVALID_CART_COMM = CONF_DTFFT_ERROR_INVALID_CART_COMM,
@@ -229,7 +243,11 @@ typedef enum {
 } dtfft_error_t;
 
 /** This enum lists valid `execute_type` parameters that can be passed to `::dtfft_execute`. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Perform XYZ --> YZX --> ZXY plan execution (Forward) */
     DTFFT_EXECUTE_FORWARD = CONF_DTFFT_EXECUTE_FORWARD,
 
@@ -238,7 +256,11 @@ typedef enum {
 } dtfft_execute_t;
 
 /** This enum lists valid transpose_type parameters that can be passed to `::dtfft_transpose`. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Transpose from Fortran X aligned to Fortran Y aligned */
     DTFFT_TRANSPOSE_X_TO_Y = CONF_DTFFT_TRANSPOSE_X_TO_Y,
 
@@ -263,7 +285,11 @@ typedef enum {
 } dtfft_transpose_t;
 
 /** This enum lists valid `reshape_type` parameters that can be passed to `::dtfft_reshape`. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Reshape from X-bricks to X-pencils */
     DTFFT_RESHAPE_X_BRICKS_TO_PENCILS = CONF_DTFFT_RESHAPE_X_BRICKS_TO_PENCILS,
 
@@ -288,7 +314,11 @@ typedef enum {
 } dtfft_reshape_t;
 
 /** This enum lists valid `precision` values that can be passed while creating plan. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Use Single precision */
     DTFFT_SINGLE = CONF_DTFFT_SINGLE,
     /** Use Double precision */
@@ -296,7 +326,11 @@ typedef enum {
 } dtfft_precision_t;
 
 /** This enum lists valid `effort` values that can be passed while creating plan. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Create plan as fast as possible */
     DTFFT_ESTIMATE = CONF_DTFFT_ESTIMATE,
 
@@ -316,7 +350,11 @@ typedef enum {
 } dtfft_effort_t;
 
 /** This enum lists available FFT executors. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Do not create any FFT plans. Creates transpose only plan. */
     DTFFT_EXECUTOR_NONE = CONF_DTFFT_EXECUTOR_NONE,
 
@@ -334,7 +372,11 @@ typedef enum {
 } dtfft_executor_t;
 
 /** This enum lists the different R2R FFT kinds. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** DCT-I (Logical N=2*(n-1), inverse is `::DTFFT_DCT_1`) */
     DTFFT_DCT_1 = CONF_DTFFT_DCT_1,
 
@@ -362,6 +404,20 @@ typedef enum {
 
 /** Structure to hold plan data */
 typedef void* dtfft_plan_t;
+
+/** Storage format of the elements in a pencil. */
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
+    /** Real and imaginary components alternate. */
+    DTFFT_FORMAT_COMPLEX_INTERLEAVED = CONF_DTFFT_FORMAT_COMPLEX_INTERLEAVED,
+    /** One real scalar per element. */
+    DTFFT_FORMAT_REAL = CONF_DTFFT_FORMAT_REAL,
+    /** Each contiguous row stores its real components followed by its imaginary components. */
+    DTFFT_FORMAT_COMPLEX_PLANAR = CONF_DTFFT_FORMAT_COMPLEX_PLANAR
+} dtfft_format_t;
 
 /** Structure to hold pencil decomposition info
  *
@@ -393,6 +449,9 @@ typedef struct
 
     /** Total number of elements in a pencil */
     size_t size;
+
+    /** Actual element storage format returned by dtfft_get_pencil. */
+    dtfft_format_t format;
 } dtfft_pencil_t;
 
 /** Real-to-Real Plan constructor.
@@ -531,81 +590,95 @@ dtfft_create_plan_r2c_pencil(
     dtfft_plan_t* plan);
 
 
-/** @brief FFT kind enumeration.
+/** Transform type for one axis of a mixed plan. */
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
+    /** Complex-to-complex Fourier transform with N complex output coefficients for N input values. */
+    DTFFT_TRANSFORM_C2C = CONF_DTFFT_TRANSFORM_C2C,
+
+    /** Real-to-complex Fourier transform with floor(N/2) + 1 complex output coefficients for N real input values. */
+    DTFFT_TRANSFORM_R2C = CONF_DTFFT_TRANSFORM_R2C,
+
+    /** Real-to-real transform selected by ::dtfft_r2r_kind_t. After a C2C or R2C axis,
+     * the mixed plan applies the same transform to the real and imaginary component vectors along this axis. */
+    DTFFT_TRANSFORM_R2R = CONF_DTFFT_TRANSFORM_R2R,
+
+    /** Preserve this axis and redistribute its data with the other axes. */
+    DTFFT_TRANSFORM_NONE = CONF_DTFFT_TRANSFORM_NONE
+} dtfft_transform_t;
+
+/** @brief Mixed Plan constructor.
  *
- * This enum lists valid `kinds` values that can be passed while creating mixed FFT plan.
+ * Each dimension selects C2C, R2C, R2R, or NONE. At least one axis must be active.
+ * The first active axis selects complex input for C2C and real input for R2C or R2R.
+ * There are several restrictions when creating mixed plans:
+ *  
+ *  1) R2C cannot be used after any of C2C FFT. For example, a 3D plan with transforms = {`::DTFFT_TRANSFORM_C2C`, `::DTFFT_TRANSFORM_R2C`, `::DTFFT_TRANSFORM_R2R`} is invalid.
+ *      However, a plans with kinds = {`::DTFFT_TRANSFORM_R2C`, `::DTFFT_TRANSFORM_C2C`, `::DTFFT_TRANSFORM_R2R`}, {`::DTFFT_TRANSFORM_R2C`, `::DTFFT_TRANSFORM_R2R`, `::DTFFT_TRANSFORM_C2C`} are valid.
+ *  
+ *  2) Two or more R2C FFTs are not allowed in the same plan. For example, a 3D plan with kinds = {`::DTFFT_TRANSFORM_R2C`, `::DTFFT_TRANSFORM_R2C`, `::DTFFT_TRANSFORM_R2R`} is invalid.
+ *
+ * @param[in]      ndims                  Number of dimensions, 2 or 3.
+ * @param[in]      dims                   Array of `ndims` global dimensions, fastest axis first.
+ * @param[in]      transforms             Array of `ndims` transform types in the same order as `dims`.
+ * @param[in]      kinds                  Array of `ndims` R2R kinds. Only entries on R2R axes are used.
+ *                                        Can be NULL when there are no R2R axes or `executor` is `::DTFFT_EXECUTOR_NONE`.
+ * @param[in]      comm                   MPI communicator, either `MPI_COMM_WORLD` or a Cartesian communicator.
+ * @param[in]      precision              Precision of transform.
+ * @param[in]      effort                 Effort level for plan creation.
+ * @param[in]      executor               Type of external FFT executor.
+ * @param[out]     plan                   Plan handle ready to be executed.
+ *
+ * @return `::DTFFT_SUCCESS` on success or an error code on failure.
  */
-// typedef enum {
-//     /** Complex-to-Complex FFT */
-//     DTFFT_C2C = 1,
-//     /** Real-to-Complex FFT */
-//     DTFFT_R2C = 2,
-//     /** Real-to-Real FFT */
-//     DTFFT_R2R = 3
-// } dtfft_fft_kind_t;
+dtfft_error_t
+dtfft_create_plan_mixed(
+    int8_t ndims,
+    const int32_t* dims,
+    const dtfft_transform_t* transforms,
+    const dtfft_r2r_kind_t* kinds,
+    MPI_Comm comm,
+    dtfft_precision_t precision,
+    dtfft_effort_t effort,
+    dtfft_executor_t executor,
+    dtfft_plan_t* plan);
 
-// /**
-//  * @brief Mixed Plan constructor.
-//  *
-//  * This function allows creating a mixed FFT plan where each dimension can have a different FFT kind (C2C, R2C, or R2R).
-//  * There are several restrictions when creating mixed plans:
-//  *  1) R2C cannot be used after any of C2C FFT. For example, a 3D plan with kinds = {DTFFT_C2C, DTFFT_R2C, DTFFT_R2R} is invalid.
-//  *      However, a plan with kinds = {DTFFT_R2C, DTFFT_C2C, DTFFT_R2R} is valid.
-//  *  2) Two or more R2C FFTs are not allowed in the same plan. For example, a 3D plan with kinds = {DTFFT_R2C, DTFFT_R2C, DTFFT_R2R} is invalid.
-//  *
-//  * @param[in]      ndims                  Number of dimensions: 2 or 3
-//  * @param[in]      dims                   Array of size `ndims` containing global dimensions in reverse order
-//  * @param[in]      kinds                  Array of size `ndims` containing FFT kinds for each dimension
-//  * @param[in]      r2r_kinds              Array of size `ndims` containing R2R FFT kinds for each dimension. If `kinds[i]` != `::DTFFT_R2R`, then `r2r_kinds[i]` is ignored.
-//  * @param[in]      comm                   MPI communicator: `MPI_COMM_WORLD` or Cartesian communicator
-//  * @param[in]      precision              Precision of the transform
-//  * @param[in]      effort                 Effort level for the plan creation
-//  * @param[in]      executor               Executor to be used for the plan
-//  * @param[out]     plan                   Plan handle ready to be executed
-//  *
-//  * @return `::DTFFT_SUCCESS` if plan was created, error code otherwise
-//  */
-// dtfft_error_t
-// dtfft_create_plan_mixed(
-//     int8_t ndims,
-//     const int32_t* dims,
-//     const dtfft_fft_kind_t* kinds,
-//     const dtfft_r2r_kind_t* r2r_kinds,
-//     MPI_Comm comm,
-//     dtfft_precision_t precision,
-//     dtfft_effort_t effort,
-//     dtfft_executor_t executor,
-//     dtfft_plan_t* plan);
-
-// /** @brief Mixed Plan constructor for pencil-based plans.
-//  *
-//  * This function allows creating a mixed FFT plan where each dimension can have a different FFT kind (C2C, R2C, or R2R).
-//  * There are several restrictions when creating mixed plans:
-//  *  1) R2C cannot be used after any of C2C FFT. For example, a 3D plan with kinds = {DTFFT_C2C, DTFFT_R2C, DTFFT_R2R} is invalid.
-//  *      However, a plans with kinds = {DTFFT_R2C, DTFFT_C2C, DTFFT_R2R}, {DTFFT_R2C, DTFFT_R2R, DTFFT_C2C} are valid.
-//  *  2) Two or more R2C FFTs are not allowed in the same plan. For example, a 3D plan with kinds = {DTFFT_R2C, DTFFT_R2C, DTFFT_R2R} is invalid.
-//  *
-//  * @param[in]      pencil                 Pencil handle
-//  * @param[in]      kinds                  Array of size `ndims` containing FFT kinds for each dimension
-//  * @param[in]      r2r_kinds              Array of size `ndims` containing R2R FFT kinds for each dimension. If `kinds[i]` != `::DTFFT_R2R`, then `r2r_kinds[i]` is ignored.
-//  * @param[in]      comm                   MPI communicator: `MPI_COMM_WORLD` or Cartesian communicator
-//  * @param[in]      precision              Precision of the transform
-//  * @param[in]      effort                 Effort level for the plan creation
-//  * @param[in]      executor               Executor to be used for the plan
-//  * @param[out]     plan                   Plan handle ready to be executed
-//  *
-//  * @return `::DTFFT_SUCCESS` if plan was created, error code otherwise
-//  */
-// dtfft_error_t
-// dtfft_create_plan_mixed_pencil(
-//     const dtfft_pencil_t* pencil,
-//     const dtfft_fft_kind_t* kinds,
-//     const dtfft_r2r_kind_t* r2r_kinds,
-//     MPI_Comm comm,
-//     dtfft_precision_t precision,
-//     dtfft_effort_t effort,
-//     dtfft_executor_t executor,
-//     dtfft_plan_t* plan);
+/** @brief Mixed Plan constructor for pencil-based plans.
+ *
+ * Each dimension selects C2C, R2C, R2R, or NONE. At least one axis must be active.
+ * The first active axis selects complex input for C2C and real input for R2C or R2R.
+ * There are several restrictions when creating mixed plans:
+ *  
+ *  1) R2C cannot be used after any of C2C FFT. For example, a 3D plan with transforms = {`::DTFFT_TRANSFORM_C2C`, `::DTFFT_TRANSFORM_R2C`, `::DTFFT_TRANSFORM_R2R`} is invalid.
+ *      However, a plans with kinds = {`::DTFFT_TRANSFORM_R2C`, `::DTFFT_TRANSFORM_C2C`, `::DTFFT_TRANSFORM_R2R`}, {`::DTFFT_TRANSFORM_R2C`, `::DTFFT_TRANSFORM_R2R`, `::DTFFT_TRANSFORM_C2C`} are valid.
+ *  
+ *  2) Two or more R2C FFTs are not allowed in the same plan. For example, a 3D plan with kinds = {`::DTFFT_TRANSFORM_R2C`, `::DTFFT_TRANSFORM_R2C`, `::DTFFT_TRANSFORM_R2R`} is invalid.
+ *
+ * @param[in]      pencil                 Pencil handle
+ * @param[in]      transforms             Array of `ndims` transform types in the same order as `dims`.
+ * @param[in]      kinds                  Array of `ndims` R2R kinds. Only entries on R2R axes are used.
+ *                                        Can be NULL when there are no R2R axes or `executor` is `::DTFFT_EXECUTOR_NONE`.
+ * @param[in]      comm                   MPI communicator: `MPI_COMM_WORLD` or Cartesian communicator
+ * @param[in]      precision              Precision of the transform
+ * @param[in]      effort                 Effort level for the plan creation
+ * @param[in]      executor               Executor to be used for the plan
+ * @param[out]     plan                   Plan handle ready to be executed
+ *
+ * @return `::DTFFT_SUCCESS` if plan was created, error code otherwise
+ */
+dtfft_error_t
+dtfft_create_plan_mixed_pencil(
+    const dtfft_pencil_t* pencil,
+    const dtfft_transform_t* transforms,
+    const dtfft_r2r_kind_t* kinds,
+    MPI_Comm comm,
+    dtfft_precision_t precision,
+    dtfft_effort_t effort,
+    dtfft_executor_t executor,
+    dtfft_plan_t* plan);
 
 /**
  * @brief Saves a plan to a file.
@@ -670,13 +743,23 @@ dtfft_get_y_slab_enabled(dtfft_plan_t plan, bool* is_y_slab_enabled);
  *
  * @return `::DTFFT_SUCCESS` on success or error code on failure.
  *
- * @note This function is not supported for transpose-only R2C plans.
+ * @note For an R2C plan or a mixed plan containing `::DTFFT_TRANSFORM_R2C`, this function returns
+ * `::DTFFT_ERROR_R2C_EXECUTE_CALLED` in either direction when the executor is `::DTFFT_EXECUTOR_NONE`.
+ *
+ * @note A mixed FFT plan whose last active transform is R2R after C2C or R2C writes planar complex rows by default.
+ * Each local row stores its real components followed by its imaginary components. Set
+ * `dtfft_config_t::interleaved_output` to `true` to write interleaved real/imaginary pairs instead.
+ * The selected format applies to Fourier bricks when execution performs a final reshape,
+ * and to the final pencil otherwise. Backward execution expects the selected format as input.
  */
 dtfft_error_t
 dtfft_execute(dtfft_plan_t plan, void* in, void* out, dtfft_execute_t execute_type, void* aux);
 
 /** @brief Transpose data in single dimension, e.g. X align -> Y align
  * \attention `in` and `out` cannot be the same pointers
+ *
+ * @details The output uses the destination pencil's format. A transpose into an R2R pencil
+ * after C2C or R2C writes planar complex rows regardless of `dtfft_config_t::interleaved_output`.
  *
  * @param[in]      plan            Plan handle
  * @param[inout]   in              Incoming buffer
@@ -695,6 +778,7 @@ typedef void* dtfft_request_t;
 
 /**
  * @brief Starts an asynchronous transpose operation.
+ * @see dtfft_transpose for the output layout.
  *
  * @param[in]      plan             Plan handle
  * @param[inout]   in               Incoming buffer
@@ -781,14 +865,18 @@ dtfft_destroy(dtfft_plan_t* plan);
  * @param[out]     in_counts       Number of elements of local portion of data in `real` space in reversed order
  * @param[out]     out_starts      Starts of local portion of data in `fourier` space in reversed order
  * @param[out]     out_counts      Number of elements of local portion of data in `fourier` space in reversed order
- * @param[out]     alloc_size      Minimum number of elements to be allocated for `in`, `out` buffers required by `::dtfft_execute`, `::dtfft_transpose`, or `::dtfft_reshape`.
- *                                 Size of each element in bytes can be obtained by calling `::dtfft_get_element_size`.
+ * @param[out]     alloc_size      Capacity of each local input and output buffer in forward-input elements, as returned by ::dtfft_get_alloc_size.
  * @return `::DTFFT_SUCCESS` on success or error code on failure.
  */
 dtfft_error_t
 dtfft_get_local_sizes(dtfft_plan_t plan, int32_t* in_starts, int32_t* in_counts, int32_t* out_starts, int32_t* out_counts, size_t* alloc_size);
 
-/** @brief Wrapper around `dtfft_get_local_sizes` to obtain number of elements only
+/** @brief Get the capacity required for each local input and output buffer in forward-input elements.
+ *
+ * R2R and R2C count real scalars. C2C counts complex elements. For a mixed plan,
+ * the first non-NONE forward transform selects the unit by the same rule.
+ * With real input, the count already includes both components of any complex data.
+ * Use ::dtfft_get_alloc_bytes for the capacity in bytes.
  *
  * @param[in]      plan            Plan handle
  * @param[out]     alloc_size      Minimum number of elements to be allocated for `in` and `out` buffers required by `::dtfft_execute`, `::dtfft_transpose`, or `::dtfft_reshape`.
@@ -898,7 +986,11 @@ const char*
 dtfft_get_executor_string(dtfft_executor_t executor);
 
 /** This enum represents different data layouts used in dtFFT and it should be used to retrieve layout information from plans. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** X-brick layout: data is distributed along all dimensions */
     DTFFT_LAYOUT_X_BRICKS = CONF_DTFFT_LAYOUT_X_BRICKS,
     /** X-pencil layout: data is distributed along Y and Z dimensions */
@@ -1040,7 +1132,11 @@ dtfft_get_grid_dims(dtfft_plan_t plan, int8_t* ndims, const int32_t* grid_dims[]
 /** This enum lists the different available backend options.
  * @see dtfft_get_backend_string, dtfft_get_backend
  */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** @brief Backend that uses MPI datatypes.
      * @details This is default backend for Host platform.
      *
@@ -1118,9 +1214,13 @@ typedef enum {
 } dtfft_backend_t;
 
 /** This enum specifies at which stage the local transposition is performed during global exchange.
- * It affects only Generic backends that perform explicit packing/unpacking.
+ * For the MPI datatype backend this selects the traversal order in the send and receive datatypes.
  */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Perform transposition during the packing stage (Sender side). */
     DTFFT_TRANSPOSE_MODE_PACK = CONF_DTFFT_TRANSPOSE_MODE_PACK,
 
@@ -1129,7 +1229,11 @@ typedef enum {
 } dtfft_transpose_mode_t;
 
 /** This enum lists valid `access_mode` parameters that can be passed to `::dtfft_config_t`. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Optimize for write access (Aligned writing).
      * This is the default mode.
      */
@@ -1144,7 +1248,11 @@ typedef enum {
 
 #ifdef DTFFT_WITH_COMPRESSION
 /** This enum lists valid compression mode parameters. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Lossless compression mode */
     DTFFT_COMPRESSION_MODE_LOSSLESS = CONF_DTFFT_COMPRESSION_MODE_LOSSLESS,
 
@@ -1159,7 +1267,14 @@ typedef enum {
 } dtfft_compression_mode_t;
 
 /** This enum lists valid compression library parameters. */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
+    /** No compression library selected. */
+    DTFFT_COMPRESSION_LIB_NONE = CONF_DTFFT_UNDEFINED,
+
     /** ZFP compression library.
      * Supported modes:
      *  Host: all modes
@@ -1251,7 +1366,11 @@ typedef struct {
 typedef void* dtfft_stream_t;
 
 /** Enum that specifies the execution platform, such as Host, CUDA, or HIP */
-typedef enum {
+typedef enum
+#ifdef __cplusplus
+    : int32_t
+#endif
+{
     /** Host */
     DTFFT_PLATFORM_HOST = CONF_DTFFT_PLATFORM_HOST,
     /** CUDA */
@@ -1319,14 +1438,15 @@ const char*
 dtfft_get_backend_string(dtfft_backend_t backend);
 
 /**
- * @brief Returns true if passed backend is pipelined and false otherwise.
+ * @brief Checks whether the backend is pipelined.
+ * @deprecated For auxiliary buffer sizing, use `::dtfft_get_aux_bytes`.
  *
  * @param[in]         backend    Backend to check
- * @param[out]        is_pipe    Flag
+ * @param[out]        is_pipe    True if the backend is pipelined.
  *
  * @return `::DTFFT_SUCCESS`
  */
-dtfft_error_t
+DTFFT_DEPRECATED dtfft_error_t
 dtfft_get_backend_pipelined(const dtfft_backend_t backend, bool* is_pipe);
 
 /** Struct that can be used to set additional configuration parameters to dtFFT
@@ -1583,6 +1703,11 @@ typedef struct
      */
     dtfft_compression_config_t compression_config_reshape;
 #endif
+    /** @brief Store the complex output of a mixed FFT plan whose last active transform is R2R after C2C or R2C as interleaved real/imaginary pairs.
+     * The default is `false` (planar rows). See ::dtfft_execute and ::dtfft_transpose for the output layouts.
+     * Set `DTFFT_INTERLEAVED_OUTPUT=1` to enable this option through the environment.
+     */
+    bool interleaved_output;
 } dtfft_config_t;
 
 /**

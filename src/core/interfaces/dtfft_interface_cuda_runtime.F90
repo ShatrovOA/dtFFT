@@ -154,11 +154,11 @@ public :: cudaSuccess, cudaErrorNotReady
         enumerator :: cudaErrorApiFailureBase = 10000
     end enum
 
-public :: cudaMemcpyHostToHost,     &
-          cudaMemcpyHostToDevice,   &
-          cudaMemcpyDeviceToHost,   &
-          cudaMemcpyDeviceToDevice, &
-          cudaMemcpyDefault
+    public :: cudaMemcpyHostToHost, &
+              cudaMemcpyHostToDevice, &
+              cudaMemcpyDeviceToHost, &
+              cudaMemcpyDeviceToDevice, &
+              cudaMemcpyDefault
     enum, bind(C)
         enumerator :: cudaMemcpyHostToHost = 0
         enumerator :: cudaMemcpyHostToDevice = 1
@@ -169,7 +169,7 @@ public :: cudaMemcpyHostToHost,     &
 
 
 
-public :: cudaEvent
+    public :: cudaEvent
 #ifdef DTFFT_WITH_MOCK_ENABLED
     type :: cudaEvent
         real(real64) :: t
@@ -177,18 +177,18 @@ public :: cudaEvent
 #else
     type, bind(C) :: cudaEvent
     !! CUDA event types
-        type(c_ptr) :: event  !! Handle
+    type(c_ptr)   :: event  !! Handle
     end type cudaEvent
 #endif
 
     integer(c_int), parameter, public :: cudaEventDisableTiming = 2
     integer(c_int), parameter, public :: cudaHostAllocDefault = 0
     integer(c_int), parameter, public :: cudaHostAllocPortable = 1
-        !! Treat the host allocation as pinned in every CUDA context in the process.
+    !! Treat the host allocation as pinned in every CUDA context in the process.
 
-public :: device_props
+    public        :: device_props
     type, bind(C) :: device_props
-    !! GPU device properties obtained from cudaDeviceProp
+        !! GPU device properties obtained from cudaDeviceProp
         integer(c_int)    :: sm_count                   !! Number of multiprocessors on device (cudaDeviceProp.multiProcessorCount)
         integer(c_int)    :: max_threads_per_sm         !! Maximum resident threads per multiprocessor (cudaDeviceProp.maxThreadsPerMultiProcessor)
         integer(c_int)    :: max_blocks_per_sm          !! Maximum number of resident blocks per multiprocessor (cudaDeviceProp.maxBlocksPerMultiProcessor)
@@ -201,371 +201,371 @@ public :: device_props
     end type device_props
 
 #ifndef DTFFT_WITH_MOCK_ENABLED
-! Real CUDA Runtime interfaces
+    ! Real CUDA Runtime interfaces
 
     interface
-        function cudaStreamQuery(stream)                                    &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaStreamQuery")
-        !! Queries an asynchronous stream for completion status.
-        import
-            type(dtfft_stream_t), value :: stream       !! Stream identifier
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if all operations in stream have completed,
-                                                        !! or `cudaErrorNotReady` if not.
-        end function cudaStreamQuery
+    function cudaStreamQuery(stream)                                    &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaStreamQuery")
+    !! Queries an asynchronous stream for completion status.
+    import
+    type(dtfft_stream_t), value :: stream       !! Stream identifier
+    integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if all operations in stream have completed,
+    !! or `cudaErrorNotReady` if not.
+    end function cudaStreamQuery
     endinterface
 
     interface
-        function cudaStreamCreate(stream)                                   &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaStreamCreate")
-        !! Creates an asynchronous stream.
-        import
-            type(dtfft_stream_t)        :: stream       !! Pointer to the created stream
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the stream was created successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaStreamCreate
+    function cudaStreamCreate(stream)                                   &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaStreamCreate")
+    !! Creates an asynchronous stream.
+    import
+    type(dtfft_stream_t) :: stream       !! Pointer to the created stream
+    integer(c_int)       :: cudaError_t  !! Returns `cudaSuccess` if the stream was created successfully,
+    !! or an error code if there was an issue.
+    end function cudaStreamCreate
     end interface
 
     interface
-        function cudaStreamDestroy(stream)                                  &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaStreamDestroy")
-        !! Destroys an asynchronous stream.
-        import
-            type(dtfft_stream_t), value :: stream       !! Stream identifier
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the stream was destroyed successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaStreamDestroy
+    function cudaStreamDestroy(stream)                                  &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaStreamDestroy")
+    !! Destroys an asynchronous stream.
+    import
+    type(dtfft_stream_t), value :: stream       !! Stream identifier
+    integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the stream was destroyed successfully,
+    !! or an error code if there was an issue.
+    end function cudaStreamDestroy
     end interface
 
     interface
-        function cudaStreamSynchronize(stream)                              &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaStreamSynchronize")
-        !! Waits for stream tasks to complete.
-        import
-            type(dtfft_stream_t), value :: stream       !! Stream identifier
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the stream tasks completed successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaStreamSynchronize
+    function cudaStreamSynchronize(stream)                              &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaStreamSynchronize")
+    !! Waits for stream tasks to complete.
+    import
+    type(dtfft_stream_t), value :: stream       !! Stream identifier
+    integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the stream tasks completed successfully,
+    !! or an error code if there was an issue.
+    end function cudaStreamSynchronize
     end interface
 
     interface
-        function cudaGetErrorString_c(errcode)                              &
-            result(string)                                                  &
-            bind(C, name="cudaGetErrorString")
-        !! Returns the string representation of an error code.
-        import
-            integer(c_int), value :: errcode  !! Error code
-            type(c_ptr)           :: string   !! Pointer to the error string
-        end function cudaGetErrorString_c
+    function cudaGetErrorString_c(errcode)                              &
+        result(string)                                                  &
+        bind(C, name="cudaGetErrorString")
+    !! Returns the string representation of an error code.
+    import
+    integer(c_int), value :: errcode  !! Error code
+    type(c_ptr)           :: string   !! Pointer to the error string
+    end function cudaGetErrorString_c
     end interface
 
     interface
-        function cudaMalloc(ptr, count)                                     &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaMalloc")
-        !! Allocates memory on the device.
-        import
-            type(c_ptr)               :: ptr          !! Pointer to allocated device memory
-            integer(c_size_t), value  :: count        !! Requested allocation size in bytes
-            integer(c_int)            :: cudaError_t  !! Returns `cudaSuccess` if memory was allocated successfully,
-                                                        !! or `cudaErrorMemoryAllocation` if the memory could not be allocated.
-        end function cudaMalloc
+    function cudaMalloc(ptr, count)                                     &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaMalloc")
+    !! Allocates memory on the device.
+    import
+    type(c_ptr)              :: ptr          !! Pointer to allocated device memory
+    integer(c_size_t), value :: count        !! Requested allocation size in bytes
+    integer(c_int)           :: cudaError_t  !! Returns `cudaSuccess` if memory was allocated successfully,
+    !! or `cudaErrorMemoryAllocation` if the memory could not be allocated.
+    end function cudaMalloc
     end interface
 
     interface
-        function cudaFree(ptr)                                              &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaFree")
-        !! Frees memory on the device.
-        import
-            type(c_ptr), value :: ptr         !! Pointer to memory to free
-            integer(c_int)     :: cudaError_t !! Returns `cudaSuccess` if memory was freed successfully,
-                                                !! or an error code if there was an issue.
-        end function cudaFree
+    function cudaFree(ptr)                                              &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaFree")
+    !! Frees memory on the device.
+    import
+    type(c_ptr), value :: ptr         !! Pointer to memory to free
+    integer(c_int)     :: cudaError_t !! Returns `cudaSuccess` if memory was freed successfully,
+    !! or an error code if there was an issue.
+    end function cudaFree
     end interface
 
     interface
-        function cudaHostAlloc(ptr, count, flags)                           &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaHostAlloc")
-        !! Allocates page-locked host memory.
-        import
-            type(c_ptr)              :: ptr          !! Pointer to allocated host memory
-            integer(c_size_t), value :: count        !! Requested allocation size in bytes
-            integer(c_int), value    :: flags        !! Allocation flags
-            integer(c_int)           :: cudaError_t  !! CUDA error code
-        end function cudaHostAlloc
+    function cudaHostAlloc(ptr, count, flags)                           &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaHostAlloc")
+    !! Allocates page-locked host memory.
+    import
+    type(c_ptr)              :: ptr          !! Pointer to allocated host memory
+    integer(c_size_t), value :: count        !! Requested allocation size in bytes
+    integer(c_int), value    :: flags        !! Allocation flags
+    integer(c_int)           :: cudaError_t  !! CUDA error code
+    end function cudaHostAlloc
     end interface
 
     interface
-        function cudaFreeHost(ptr)                                          &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaFreeHost")
-        !! Frees page-locked host memory.
-        import
-            type(c_ptr), value :: ptr          !! Pointer to host memory
-            integer(c_int)     :: cudaError_t  !! CUDA error code
-        end function cudaFreeHost
+    function cudaFreeHost(ptr)                                          &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaFreeHost")
+    !! Frees page-locked host memory.
+    import
+    type(c_ptr), value :: ptr          !! Pointer to host memory
+    integer(c_int)     :: cudaError_t  !! CUDA error code
+    end function cudaFreeHost
     end interface
 
     interface
-        function cudaMemset(ptr, val, count)                                &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaMemset")
-        !! Initializes or sets device memory to a value.
-        import
-            type(c_ptr),        value :: ptr          !! Pointer to device memory
-            integer(c_int),     value :: val          !! Value to set
-            integer(c_size_t),  value :: count        !! Size in bytes to set
-            integer(c_int)            :: cudaError_t  !! Returns `cudaSuccess` if the memory was set successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaMemset
+    function cudaMemset(ptr, val, count)                                &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaMemset")
+    !! Initializes or sets device memory to a value.
+    import
+    type(c_ptr), value       :: ptr          !! Pointer to device memory
+    integer(c_int), value    :: val          !! Value to set
+    integer(c_size_t), value :: count        !! Size in bytes to set
+    integer(c_int)           :: cudaError_t  !! Returns `cudaSuccess` if the memory was set successfully,
+    !! or an error code if there was an issue.
+    end function cudaMemset
     end interface
 
     interface
-        function cudaEventCreateWithFlags(event, flags)                     &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaEventCreateWithFlags")
-        !! Creates an event with the specified flags.
-        import
-            type(cudaEvent)             :: event        !! Event identifier
-            integer(c_int),   value     :: flags        !! Flags for event creation
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the event was created successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaEventCreateWithFlags
+    function cudaEventCreateWithFlags(event, flags)                     &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaEventCreateWithFlags")
+    !! Creates an event with the specified flags.
+    import
+    type(cudaEvent)       :: event        !! Event identifier
+    integer(c_int), value :: flags        !! Flags for event creation
+    integer(c_int)        :: cudaError_t  !! Returns `cudaSuccess` if the event was created successfully,
+    !! or an error code if there was an issue.
+    end function cudaEventCreateWithFlags
     end interface
 
     interface
-        function cudaEventRecord(event, stream)                             &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaEventRecord")
-        !! Records an event in a stream.
-        import
-            type(cudaEvent),      value :: event        !! Event identifier
-            type(dtfft_stream_t), value :: stream       !! Stream identifier
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the event was recorded successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaEventRecord
+    function cudaEventRecord(event, stream)                             &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaEventRecord")
+    !! Records an event in a stream.
+    import
+    type(cudaEvent), value      :: event        !! Event identifier
+    type(dtfft_stream_t), value :: stream       !! Stream identifier
+    integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the event was recorded successfully,
+    !! or an error code if there was an issue.
+    end function cudaEventRecord
     end interface
 
     interface
-        function cudaStreamWaitEvent(stream, event, flags)                  &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaStreamWaitEvent")
-        !! Makes a stream wait on an event.
-        import
-            type(dtfft_stream_t), value :: stream       !! Stream identifier
-            type(cudaEvent),      value :: event        !! Event identifier
-            integer(c_int),       value :: flags        !! Flags for the wait operation
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the stream is waiting successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaStreamWaitEvent
+    function cudaStreamWaitEvent(stream, event, flags)                  &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaStreamWaitEvent")
+    !! Makes a stream wait on an event.
+    import
+    type(dtfft_stream_t), value :: stream       !! Stream identifier
+    type(cudaEvent), value      :: event        !! Event identifier
+    integer(c_int), value       :: flags        !! Flags for the wait operation
+    integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the stream is waiting successfully,
+    !! or an error code if there was an issue.
+    end function cudaStreamWaitEvent
     end interface
 
     interface
-        function cudaEventDestroy(event)                                    &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaEventDestroy")
-        !! Destroys an event.
-        import
-            type(cudaEvent), value :: event       !! Event identifier
-            integer(c_int)         :: cudaError_t !! Returns `cudaSuccess` if the event was destroyed successfully,
-                                                    !! or an error code if there was an issue.
-        end function cudaEventDestroy
+    function cudaEventDestroy(event)                                    &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaEventDestroy")
+    !! Destroys an event.
+    import
+    type(cudaEvent), value :: event       !! Event identifier
+    integer(c_int)         :: cudaError_t !! Returns `cudaSuccess` if the event was destroyed successfully,
+    !! or an error code if there was an issue.
+    end function cudaEventDestroy
     end interface
 
     interface
-        function cudaEventCreate(event)                                     &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaEventCreate")
-        !! Creates an event.
-        import
-            type(cudaEvent) :: event        !! Event identifier
-            integer(c_int)  :: cudaError_t  !! Returns `cudaSuccess` if the event was created successfully,
-                                            !! or an error code if there was an issue.
-        end function cudaEventCreate
+    function cudaEventCreate(event)                                     &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaEventCreate")
+    !! Creates an event.
+    import
+    type(cudaEvent) :: event        !! Event identifier
+    integer(c_int)  :: cudaError_t  !! Returns `cudaSuccess` if the event was created successfully,
+    !! or an error code if there was an issue.
+    end function cudaEventCreate
     end interface
 
     interface
-        function cudaEventSynchronize(event)                                &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaEventSynchronize")
-        !! Waits for an event to complete.
-        import
-            type(cudaEvent), value :: event         !! Event identifier
-            integer(c_int)         :: cudaError_t   !! Returns `cudaSuccess` if the event completed successfully,
-                                                    !! or an error code if there was an issue.
-        end function cudaEventSynchronize
+    function cudaEventSynchronize(event)                                &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaEventSynchronize")
+    !! Waits for an event to complete.
+    import
+    type(cudaEvent), value :: event         !! Event identifier
+    integer(c_int)         :: cudaError_t   !! Returns `cudaSuccess` if the event completed successfully,
+    !! or an error code if there was an issue.
+    end function cudaEventSynchronize
     end interface
 
     interface
-        function cudaEventElapsedTime(time, start, end)                     &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaEventElapsedTime")
-        !! Computes the elapsed time between two events.
-        import
-            real(c_float)          :: time        !! Elapsed time in milliseconds
-            type(cudaEvent), value :: start       !! Starting event
-            type(cudaEvent), value :: end         !! Ending event
-            integer(c_int)         :: cudaError_t !! Returns `cudaSuccess` if the elapsed time was computed successfully,
-                                                    !! or an error code if there was an issue.
-        end function cudaEventElapsedTime
+    function cudaEventElapsedTime(time, start, end)                     &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaEventElapsedTime")
+    !! Computes the elapsed time between two events.
+    import
+    real(c_float)          :: time        !! Elapsed time in milliseconds
+    type(cudaEvent), value :: start       !! Starting event
+    type(cudaEvent), value :: end         !! Ending event
+    integer(c_int)         :: cudaError_t !! Returns `cudaSuccess` if the elapsed time was computed successfully,
+    !! or an error code if there was an issue.
+    end function cudaEventElapsedTime
     end interface
 
     interface cudaMemcpyAsync
-        !! Copies data asynchronously between host and device.
-        function cudaMemcpyAsync_ptr(dst, src, count, kdir, stream)         &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaMemcpyAsync")
-        import
-            type(c_ptr),          value :: dst          !! Destination pointer
-            type(c_ptr),          value :: src          !! Source pointer
-            integer(c_size_t),    value :: count        !! Size in bytes to copy
-            integer(c_int),       value :: kdir         !! Direction of copy (host-to-device, device-to-host, etc.)
-            type(dtfft_stream_t), value :: stream       !! Stream identifier
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the copy was initiated successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaMemcpyAsync_ptr
+    !! Copies data asynchronously between host and device.
+    function cudaMemcpyAsync_ptr(dst, src, count, kdir, stream)         &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaMemcpyAsync")
+    import
+    type(c_ptr), value          :: dst          !! Destination pointer
+    type(c_ptr), value          :: src          !! Source pointer
+    integer(c_size_t), value    :: count        !! Size in bytes to copy
+    integer(c_int), value       :: kdir         !! Direction of copy (host-to-device, device-to-host, etc.)
+    type(dtfft_stream_t), value :: stream       !! Stream identifier
+    integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the copy was initiated successfully,
+    !! or an error code if there was an issue.
+    end function cudaMemcpyAsync_ptr
 
-        function cudaMemcpyAsync_r32(dst, src, count, kdir, stream)         &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaMemcpyAsync")
-        import
-            real(c_float)               :: dst          !! Destination array (32-bit float)
-            real(c_float)               :: src          !! Source array (32-bit float)
-            integer(c_size_t),    value :: count        !! Number of elements to copy
-            integer(c_int),       value :: kdir         !! Direction of copy
-            type(dtfft_stream_t), value :: stream       !! Stream identifier
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the copy was initiated successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaMemcpyAsync_r32
+    function cudaMemcpyAsync_r32(dst, src, count, kdir, stream)         &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaMemcpyAsync")
+    import
+    real(c_float)               :: dst          !! Destination array (32-bit float)
+    real(c_float)               :: src          !! Source array (32-bit float)
+    integer(c_size_t), value    :: count        !! Number of elements to copy
+    integer(c_int), value       :: kdir         !! Direction of copy
+    type(dtfft_stream_t), value :: stream       !! Stream identifier
+    integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the copy was initiated successfully,
+    !! or an error code if there was an issue.
+    end function cudaMemcpyAsync_r32
     end interface
 
     interface cudaMemcpy
-        !! Copies data synchronously between host and device.
-        function cudaMemcpy_ptr(dst, src, count, kdir)                      &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaMemcpy")
-        import
-            type(c_ptr),          value :: dst          !! Destination pointer
-            type(c_ptr),          value :: src          !! Source pointer
-            integer(c_size_t),    value :: count        !! Size in bytes to copy
-            integer(c_int),       value :: kdir         !! Direction of copy
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the copy was completed successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaMemcpy_ptr
+    !! Copies data synchronously between host and device.
+    function cudaMemcpy_ptr(dst, src, count, kdir)                      &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaMemcpy")
+    import
+    type(c_ptr), value       :: dst          !! Destination pointer
+    type(c_ptr), value       :: src          !! Source pointer
+    integer(c_size_t), value :: count        !! Size in bytes to copy
+    integer(c_int), value    :: kdir         !! Direction of copy
+    integer(c_int)           :: cudaError_t  !! Returns `cudaSuccess` if the copy was completed successfully,
+    !! or an error code if there was an issue.
+    end function cudaMemcpy_ptr
 
-        function cudaMemcpy_r64(dst, src, count, kdir)                      &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaMemcpy")
-        import
-            real(c_double)              :: dst(*)       !! Destination array (64-bit float)
-            real(c_double)              :: src(*)       !! Source array (64-bit float)
-            integer(c_size_t),    value :: count        !! Number of bytes to copy
-            integer(c_int),       value :: kdir         !! Direction of copy
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the copy was completed successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaMemcpy_r64
+    function cudaMemcpy_r64(dst, src, count, kdir)                      &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaMemcpy")
+    import
+    real(c_double)           :: dst(*)       !! Destination array (64-bit float)
+    real(c_double)           :: src(*)       !! Source array (64-bit float)
+    integer(c_size_t), value :: count        !! Number of bytes to copy
+    integer(c_int), value    :: kdir         !! Direction of copy
+    integer(c_int)           :: cudaError_t  !! Returns `cudaSuccess` if the copy was completed successfully,
+    !! or an error code if there was an issue.
+    end function cudaMemcpy_r64
 
-        function cudaMemcpy_r32(dst, src, count, kdir)                      &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaMemcpy")
-        import
-            real(c_float)               :: dst(*)       !! Destination array (32-bit float)
-            real(c_float)               :: src(*)       !! Source array (32-bit float)
-            integer(c_size_t),    value :: count        !! Number of bytes to copy
-            integer(c_int),       value :: kdir         !! Direction of copy
-            integer(c_int)              :: cudaError_t  !! Returns `cudaSuccess` if the copy was completed successfully,
-                                                        !! or an error code if there was an issue.
-        end function cudaMemcpy_r32
+    function cudaMemcpy_r32(dst, src, count, kdir)                      &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaMemcpy")
+    import
+    real(c_float)            :: dst(*)       !! Destination array (32-bit float)
+    real(c_float)            :: src(*)       !! Source array (32-bit float)
+    integer(c_size_t), value :: count        !! Number of bytes to copy
+    integer(c_int), value    :: kdir         !! Direction of copy
+    integer(c_int)           :: cudaError_t  !! Returns `cudaSuccess` if the copy was completed successfully,
+    !! or an error code if there was an issue.
+    end function cudaMemcpy_r32
     end interface
 
     interface
-        function cudaGetDevice(num)                                         &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaGetDevice")
-        !! Returns the current device.
-        import
-            integer(c_int) :: num         !! Device number
-            integer(c_int) :: cudaError_t !! Returns `cudaSuccess` if the device was retrieved successfully,
-                                            !! or an error code if there was an issue.
-        end function cudaGetDevice
+    function cudaGetDevice(num)                                         &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaGetDevice")
+    !! Returns the current device.
+    import
+    integer(c_int) :: num         !! Device number
+    integer(c_int) :: cudaError_t !! Returns `cudaSuccess` if the device was retrieved successfully,
+    !! or an error code if there was an issue.
+    end function cudaGetDevice
     end interface
 
     interface
-        function cudaGetDeviceCount(num)                                    &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaGetDeviceCount")
-        !! Returns the number of available devices.
-        import
-            integer(c_int) :: num         !! Number of devices
-            integer(c_int) :: cudaError_t !! Returns `cudaSuccess` if the device count was retrieved successfully,
-                                            !! or an error code if there was an issue.
-        end function cudaGetDeviceCount
+    function cudaGetDeviceCount(num)                                    &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaGetDeviceCount")
+    !! Returns the number of available devices.
+    import
+    integer(c_int) :: num         !! Number of devices
+    integer(c_int) :: cudaError_t !! Returns `cudaSuccess` if the device count was retrieved successfully,
+    !! or an error code if there was an issue.
+    end function cudaGetDeviceCount
     end interface
 
     interface
-        function cudaSetDevice(num)                                         &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaSetDevice")
-        !! Sets the current device.
-        import
-            integer(c_int), value :: num          !! Device number
-            integer(c_int)        :: cudaError_t  !! Returns `cudaSuccess` if the device was set successfully,
-                                                    !! or an error code if there was an issue.
-        end function cudaSetDevice
+    function cudaSetDevice(num)                                         &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaSetDevice")
+    !! Sets the current device.
+    import
+    integer(c_int), value :: num          !! Device number
+    integer(c_int)        :: cudaError_t  !! Returns `cudaSuccess` if the device was set successfully,
+    !! or an error code if there was an issue.
+    end function cudaSetDevice
     end interface
 
     interface
-        function cudaMemGetInfo(free, total)                                &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaMemGetInfo")
-        !! Returns the amount of free and total memory on the device.
-        import
-            integer(c_size_t)   :: free         !! Free memory in bytes
-            integer(c_size_t)   :: total        !! Total memory in bytes
-            integer(c_int)      :: cudaError_t  !! Returns `cudaSuccess` if the memory information was retrieved successfully,
-                                                !! or an error code if there was an issue.
-        end function cudaMemGetInfo
+    function cudaMemGetInfo(free, total)                                &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaMemGetInfo")
+    !! Returns the amount of free and total memory on the device.
+    import
+    integer(c_size_t) :: free         !! Free memory in bytes
+    integer(c_size_t) :: total        !! Total memory in bytes
+    integer(c_int)    :: cudaError_t  !! Returns `cudaSuccess` if the memory information was retrieved successfully,
+    !! or an error code if there was an issue.
+    end function cudaMemGetInfo
     end interface
 
     interface
-        function cudaDeviceSynchronize()                                    &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaDeviceSynchronize")
-        !! Synchronizes the device, blocking until all preceding tasks in all streams have completed.
-        import
-            integer(c_int)    :: cudaError_t  !! Returns `cudaSuccess` if syncronization was
-                                                !! or an error code if there was an issue.
-        end function cudaDeviceSynchronize
+    function cudaDeviceSynchronize()                                    &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaDeviceSynchronize")
+    !! Synchronizes the device, blocking until all preceding tasks in all streams have completed.
+    import
+    integer(c_int) :: cudaError_t  !! Returns `cudaSuccess` if syncronization was
+    !! or an error code if there was an issue.
+    end function cudaDeviceSynchronize
     end interface
 
     interface
-        function cudaGetLastError()                                         &
-            result(cudaError_t)                                             &
-            bind(C, name="cudaGetLastError")
-        !! Returns the last error from a runtime call.
-        import
-            integer(c_int)    :: cudaError_t  !! Returns `cudaSuccess` if no error was detected
-                                                !! or an error code if there was an issue.
-        end function cudaGetLastError
+    function cudaGetLastError()                                         &
+        result(cudaError_t)                                             &
+        bind(C, name="cudaGetLastError")
+    !! Returns the last error from a runtime call.
+    import
+    integer(c_int) :: cudaError_t  !! Returns `cudaSuccess` if no error was detected
+    !! or an error code if there was an issue.
+    end function cudaGetLastError
     end interface
 
     interface
-        subroutine get_device_props(device, props)                          &
-            bind(C, name="get_device_props_cuda")
-        !! Returns the CUDA device properties for a given device number.
-        import
-            integer(c_int), value   :: device   !! Device number
-            type(device_props)      :: props    !! GPU Properties
-        end subroutine get_device_props
+    subroutine get_device_props(device, props)                          &
+        bind(C, name="get_device_props_cuda")
+    !! Returns the CUDA device properties for a given device number.
+    import
+    integer(c_int), value :: device   !! Device number
+    type(device_props)    :: props    !! GPU Properties
+    end subroutine get_device_props
     end interface
 
 #else
-! Mock CUDA Runtime interfaces for CPU testing
+    ! Mock CUDA Runtime interfaces for CPU testing
 
     interface cudaMemcpyAsync
         module procedure cudaMemcpyAsync_ptr
@@ -594,48 +594,48 @@ public :: device_props
 contains
 
 #ifdef DTFFT_WITH_MOCK_ENABLED
-  ! Mock implementations for CPU testing
-  
+    ! Mock implementations for CPU testing
+
     function cudaStreamQuery(stream) result(cudaError_t)
-    !! Mock: Always returns cudaSuccess
+        !! Mock: Always returns cudaSuccess
         type(dtfft_stream_t), value :: stream
         integer(c_int)              :: cudaError_t
         cudaError_t = cudaSuccess
     end function cudaStreamQuery
 
     function cudaStreamCreate(stream) result(cudaError_t)
-    !! Mock: Creates a dummy stream
-        type(dtfft_stream_t)        :: stream
-        integer(c_int)              :: cudaError_t
+        !! Mock: Creates a dummy stream
+        type(dtfft_stream_t) :: stream
+        integer(c_int)       :: cudaError_t
         stream%stream = c_null_ptr
         cudaError_t = cudaSuccess
     end function cudaStreamCreate
 
     function cudaStreamDestroy(stream) result(cudaError_t)
-    !! Mock: Does nothing
+        !! Mock: Does nothing
         type(dtfft_stream_t), intent(in) :: stream
         integer(c_int)                   :: cudaError_t
         cudaError_t = cudaSuccess
     end function cudaStreamDestroy
 
     function cudaStreamSynchronize(stream) result(cudaError_t)
-    !! Mock: Does nothing, just returns success
+        !! Mock: Does nothing, just returns success
         type(dtfft_stream_t), intent(in) :: stream
         integer(c_int)                   :: cudaError_t
         cudaError_t = cudaSuccess
     end function cudaStreamSynchronize
 
     function cudaGetErrorString_c(errcode) result(string)
-    !! Mock: Returns error string
-        integer(c_int), intent(in) :: errcode
-        type(c_ptr)                :: string
+        !! Mock: Returns error string
+        integer(c_int), intent(in)      :: errcode
+        type(c_ptr)                     :: string
         character(len=20), target, save :: error_msg = "Mock CUDA Error"
         string = c_loc(error_msg)
     end function cudaGetErrorString_c
 
     function cudaMalloc(ptr, count) result(cudaError_t)
-    !! Mock: Allocates memory on CPU using allocate
-        use, intrinsic :: iso_c_binding
+        !! Mock: Allocates memory on CPU using allocate
+        use, intrinsic                :: iso_c_binding
         type(c_ptr)                   :: ptr
         integer(c_size_t), intent(in) :: count
         integer(c_int)                :: cudaError_t
@@ -649,7 +649,7 @@ contains
     end function cudaMalloc
 
     function cudaFree(ptr) result(cudaError_t)
-    !! Mock: Frees memory allocated on CPU
+        !! Mock: Frees memory allocated on CPU
         type(c_ptr), intent(in) :: ptr
         integer(c_int)          :: cudaError_t
 
@@ -662,11 +662,11 @@ contains
     end function cudaFree
 
     function cudaHostAlloc(ptr, count, flags) result(cudaError_t)
-    !! Mock: Allocates host memory using the regular host allocator
-        type(c_ptr), intent(out) :: ptr
-        integer(c_size_t), intent(in) :: count
-        integer(c_int), intent(in) :: flags
-        integer(c_int) :: cudaError_t
+        !! Mock: Allocates host memory using the regular host allocator
+        type(c_ptr),       intent(out) :: ptr
+        integer(c_size_t), intent(in)  :: count
+        integer(c_int),    intent(in)  :: flags
+        integer(c_int)                 :: cudaError_t
 
         ptr = mem_alloc_host(int(count, int64))
         if (is_null_ptr(ptr)) then
@@ -677,9 +677,9 @@ contains
     end function cudaHostAlloc
 
     function cudaFreeHost(ptr) result(cudaError_t)
-    !! Mock: Frees host memory allocated by cudaHostAlloc
+        !! Mock: Frees host memory allocated by cudaHostAlloc
         type(c_ptr), intent(in) :: ptr
-        integer(c_int) :: cudaError_t
+        integer(c_int)          :: cudaError_t
 
         if (is_null_ptr(ptr)) then
             cudaError_t = cudaErrorInvalidValue
@@ -690,13 +690,13 @@ contains
     end function cudaFreeHost
 
     function cudaMemset(ptr, val, count) result(cudaError_t)
-    !! Mock: Sets memory on CPU
-        type(c_ptr),        intent(in) :: ptr
-        integer(c_int),     intent(in) :: val
-        integer(c_size_t),  intent(in) :: count
-        integer(c_int)                 :: cudaError_t
-        integer(c_int8_t), pointer :: temp_array(:)
-        integer(c_size_t) :: i
+        !! Mock: Sets memory on CPU
+        type(c_ptr),       intent(in) :: ptr
+        integer(c_int),    intent(in) :: val
+        integer(c_size_t), intent(in) :: count
+        integer(c_int)                :: cudaError_t
+        integer(c_int8_t), pointer    :: temp_array(:)
+        integer(c_size_t)             :: i
 
         if ( is_null_ptr(ptr) ) then
             cudaError_t = cudaErrorInvalidValue
@@ -711,7 +711,7 @@ contains
     end function cudaMemset
 
     function cudaEventCreateWithFlags(event, flags) result(cudaError_t)
-    !! Mock: Creates dummy event
+        !! Mock: Creates dummy event
         type(cudaEvent)            :: event
         integer(c_int), intent(in) :: flags
         integer(c_int)             :: cudaError_t
@@ -720,7 +720,7 @@ contains
     end function cudaEventCreateWithFlags
 
     function cudaEventRecord(event, stream) result(cudaError_t)
-    !! Mock: Does nothing
+        !! Mock: Does nothing
         type(cudaEvent),      intent(inout) :: event
         type(dtfft_stream_t), intent(in)    :: stream
         integer(c_int)                      :: cudaError_t
@@ -730,7 +730,7 @@ contains
     end function cudaEventRecord
 
     function cudaStreamWaitEvent(stream, event, flags) result(cudaError_t)
-    !! Mock: Does nothing
+        !! Mock: Does nothing
         type(dtfft_stream_t), intent(in) :: stream
         type(cudaEvent),      intent(in) :: event
         integer(c_int),       intent(in) :: flags
@@ -739,14 +739,14 @@ contains
     end function cudaStreamWaitEvent
 
     function cudaEventDestroy(event) result(cudaError_t)
-    !! Mock: Does nothing
+        !! Mock: Does nothing
         type(cudaEvent), intent(in) :: event
         integer(c_int)              :: cudaError_t
         cudaError_t = cudaSuccess
     end function cudaEventDestroy
 
     function cudaEventCreate(event) result(cudaError_t)
-    !! Mock: Creates dummy event
+        !! Mock: Creates dummy event
         type(cudaEvent) :: event
         integer(c_int)  :: cudaError_t
         event%t = 0.0_real64
@@ -754,14 +754,14 @@ contains
     end function cudaEventCreate
 
     function cudaEventSynchronize(event) result(cudaError_t)
-    !! Mock: Does nothing
+        !! Mock: Does nothing
         type(cudaEvent), intent(in) :: event
         integer(c_int)              :: cudaError_t
         cudaError_t = cudaSuccess
     end function cudaEventSynchronize
 
     function cudaEventElapsedTime(time, start, end) result(cudaError_t)
-    !! Mock: Returns zero time
+        !! Mock: Returns zero time
         real(c_float),   intent(out) :: time
         type(cudaEvent), intent(in)  :: start
         type(cudaEvent), intent(in)  :: end
@@ -771,14 +771,14 @@ contains
     end function cudaEventElapsedTime
 
     function cudaMemcpyAsync_ptr(dst, src, count, kdir, stream) result(cudaError_t)
-    !! Mock: Synchronous copy on CPU
+        !! Mock: Asynchronous copy
         type(c_ptr),          intent(in) :: dst
         type(c_ptr),          intent(in) :: src
         integer(c_size_t),    intent(in) :: count
         integer(c_int),       intent(in) :: kdir
         type(dtfft_stream_t), intent(in) :: stream
         integer(c_int)                   :: cudaError_t
-        integer(c_int8_t), pointer :: src_array(:), dst_array(:)
+        integer(c_int8_t), pointer       :: src_array(:), dst_array(:)
 
         if ( is_null_ptr(src) .or. is_null_ptr(dst)) then
             cudaError_t = cudaErrorInvalidValue
@@ -792,19 +792,19 @@ contains
     end function cudaMemcpyAsync_ptr
 
     function cudaMemcpyAsync_r32(dst, src, count, kdir, stream) result(cudaError_t)
-    !! Mock: Synchronous copy on CPU for r32
-        real(c_float), target,  intent(out) :: dst
-        real(c_float), target,  intent(in)  :: src
-        integer(c_size_t),      intent(in)  :: count
-        integer(c_int),         intent(in)  :: kdir
-        type(dtfft_stream_t),   intent(in)  :: stream
-        integer(c_int)                    :: cudaError_t
+        !! Mock: Asynchronous copy
+        real(c_float), target, intent(out) :: dst
+        real(c_float), target, intent(in)  :: src
+        integer(c_size_t),     intent(in)  :: count
+        integer(c_int),        intent(in)  :: kdir
+        type(dtfft_stream_t),  intent(in)  :: stream
+        integer(c_int)                     :: cudaError_t
 
         cudaError_t = cudaMemcpyAsync(c_loc(dst), c_loc(src), count, kdir, stream)
     end function cudaMemcpyAsync_r32
 
     function cudaMemcpy_ptr(dst, src, count, kdir) result(cudaError_t)
-    !! Mock: Synchronous copy on CPU
+        !! Mock: Synchronous copy on CPU
         type(c_ptr),       intent(in) :: dst
         type(c_ptr),       intent(in) :: src
         integer(c_size_t), intent(in) :: count
@@ -815,97 +815,97 @@ contains
     end function cudaMemcpy_ptr
 
     function cudaMemcpy_r64(dst, src, count, kdir) result(cudaError_t)
-    !! Mock: Synchronous copy on CPU for r64
-        real(c_double),    target,  intent(out) :: dst(*)
-        real(c_double),    target,  intent(in)  :: src(*)
-        integer(c_size_t),          intent(in)  :: count
-        integer(c_int),             intent(in)  :: kdir
-        integer(c_int)                          :: cudaError_t
+        !! Mock: Synchronous copy on CPU for r64
+        real(c_double), target, intent(out) :: dst(*)
+        real(c_double), target, intent(in)  :: src(*)
+        integer(c_size_t),      intent(in)  :: count
+        integer(c_int),         intent(in)  :: kdir
+        integer(c_int)                      :: cudaError_t
 
         cudaError_t = cudaMemcpy(c_loc(dst), c_loc(src), count, kdir)
     end function cudaMemcpy_r64
 
     function cudaMemcpy_r32(dst, src, count, kdir) result(cudaError_t)
-    !! Mock: Synchronous copy on CPU for r32
-        real(c_float),    target,   intent(out) :: dst(*)
-        real(c_float),    target,   intent(in)  :: src(*)
-        integer(c_size_t),          intent(in)  :: count
-        integer(c_int),             intent(in)  :: kdir
-        integer(c_int)                          :: cudaError_t
+        !! Mock: Synchronous copy on CPU for r32
+        real(c_float), target, intent(out) :: dst(*)
+        real(c_float), target, intent(in)  :: src(*)
+        integer(c_size_t),     intent(in)  :: count
+        integer(c_int),        intent(in)  :: kdir
+        integer(c_int)                     :: cudaError_t
 
         cudaError_t = cudaMemcpy(c_loc(dst), c_loc(src), count, kdir)
     end function cudaMemcpy_r32
 
     function cudaGetDevice(num) result(cudaError_t)
-    !! Mock: Returns rank of MPI_COMM_WORLD
+        !! Mock: Returns rank of MPI_COMM_WORLD
         integer(c_int), intent(out) :: num
         integer(c_int)              :: cudaError_t
-        integer(int32) :: mpi_err
+        integer(int32)              :: mpi_err
 
         call MPI_Comm_rank(MPI_COMM_WORLD, num, mpi_err)
         cudaError_t = cudaSuccess
     end function cudaGetDevice
 
     function cudaGetDeviceCount(num) result(cudaError_t)
-    !! Mock: Each world rank has a distinct simulated device.
+        !! Mock: Each world rank has a distinct simulated device.
         integer(c_int), intent(out) :: num
         integer(c_int)              :: cudaError_t
-        integer(int32) :: ierr
+        integer(int32)              :: ierr
 
         call MPI_Comm_size(MPI_COMM_WORLD, num, ierr)
         cudaError_t = cudaSuccess
     end function cudaGetDeviceCount
 
     function cudaSetDevice(num) result(cudaError_t)
-    !! Mock: Does nothing
+        !! Mock: Does nothing
         integer(c_int), intent(in) :: num
         integer(c_int)             :: cudaError_t
         cudaError_t = cudaSuccess
     end function cudaSetDevice
 
     function cudaMemGetInfo(free, total) result(cudaError_t)
-    !! Mock: Returns dummy memory info
-        integer(c_size_t)   :: free, total
-        integer(c_int)      :: cudaError_t
+        !! Mock: Returns dummy memory info
+        integer(c_size_t) :: free, total
+        integer(c_int)    :: cudaError_t
         total = 8_c_size_t * 1024_c_size_t * 1024_c_size_t * 1024_c_size_t  ! 8 GB
         free = 4_c_size_t * 1024_c_size_t * 1024_c_size_t * 1024_c_size_t   ! 4 GB
         cudaError_t = cudaSuccess
     end function cudaMemGetInfo
 
     function cudaDeviceSynchronize() result(cudaError_t)
-    !! Mock: Does nothing
-        integer(c_int)    :: cudaError_t
+        !! Mock: Does nothing
+        integer(c_int) :: cudaError_t
         cudaError_t = cudaSuccess
     end function cudaDeviceSynchronize
 
     function cudaGetLastError() result(cudaError_t)
-    !! Mock: Returns success
-        integer(c_int)    :: cudaError_t
+        !! Mock: Returns success
+        integer(c_int) :: cudaError_t
         cudaError_t = cudaSuccess
     end function cudaGetLastError
 
     subroutine get_device_props(device, props)
-    !! Mock: Returns dummy device properties
-        integer(c_int),    intent(in)  :: device
+        !! Mock: Returns dummy device properties
+        integer(c_int),     intent(in)  :: device
         type(device_props), intent(out) :: props
 
-        props%sm_count                   = 108
-        props%max_threads_per_sm         = 2048
-        props%max_blocks_per_sm          = 32
-        props%shared_mem_per_sm          = 164 * 1024
-        props%max_threads_per_block      = 1024
-        props%shared_mem_per_block       = 48 * 1024
-        props%l2_cache_size              = 40960 * 1024
-        props%compute_capability_major   = 8
-        props%compute_capability_minor   = 0
+        props%sm_count = 108
+        props%max_threads_per_sm = 2048
+        props%max_blocks_per_sm = 32
+        props%shared_mem_per_sm = 164 * 1024
+        props%max_threads_per_block = 1024
+        props%shared_mem_per_block = 48 * 1024
+        props%l2_cache_size = 40960 * 1024
+        props%compute_capability_major = 8
+        props%compute_capability_minor = 0
     end subroutine get_device_props
 
 #endif
 
     function cudaGetErrorString(errcode) result(string)
-    !! Helper function that returns a string describing the given nvrtcResult code
-    !! If the error code is not recognized, "unrecognized error code" is returned.
-        integer(c_int),   intent(in)  :: errcode        !! CUDA Runtime Compilation API result code.
+        !! Helper function that returns a string describing the given nvrtcResult code
+        !! If the error code is not recognized, "unrecognized error code" is returned.
+        integer(c_int), intent(in)    :: errcode        !! CUDA Runtime Compilation API result code.
         character(len=:), allocatable :: string         !! Result string
 
 #ifndef DTFFT_WITH_MOCK_ENABLED
@@ -968,8 +968,8 @@ contains
     end function cudaMemset_c
 
     function cudaGetErrorString_c_wrapper(errcode) result(string) bind(C, name="cudaGetErrorString")
-        integer(c_int), value :: errcode
-        type(c_ptr)           :: string
+        integer(c_int), value           :: errcode
+        type(c_ptr)                     :: string
         character(len=50), target, save :: error_msg
 
         if (errcode == cudaSuccess) then

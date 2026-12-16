@@ -21,6 +21,7 @@ public :: NULL_STREAM
 #endif
 public :: mem_alloc_host, mem_free_host
 public :: attach_gpu_to_process
+public :: mixed_example_executor
 public :: scaleComplexDouble, &
           scaleComplexFloat,  &
           scaleDouble,        &
@@ -130,9 +131,10 @@ contains
       endif
       write(output_unit, '(a)') repeat("*", 40)
     endif
-    call write_timers("Forward", tf, comm_rank, comm_size)
-    if(comm_rank == 0) write(output_unit, '(a)') repeat("-", 40)
-    call write_timers("Backward", tb, comm_rank, comm_size)
+    ! A negative time denotes a direction the example did not execute.
+    if (tf >= 0) call write_timers("Forward", tf, comm_rank, comm_size)
+    if (comm_rank == 0 .and. tf >= 0 .and. tb >= 0) write(output_unit, '(a)') repeat("-", 40)
+    if (tb >= 0) call write_timers("Backward", tb, comm_rank, comm_size)
     if(comm_rank == 0) write(output_unit, '(a)') repeat("*", 40)
   end subroutine report_internal
 
@@ -180,6 +182,40 @@ contains
     CUDA_CALL( cudaSetDevice(host_rank) )
 #endif
   end subroutine attach_gpu_to_process
+
+  ! All mixed FFT examples here use a cosine or sine transform on at least one axis.
+  integer(c_int32_t) function mixed_example_executor() bind(C)
+    use dtfft_config, only: get_conf_platform
+#include "dtfft.f03"
+    type(dtfft_config_t) :: config
+    integer :: ierr, rank
+
+    config = dtfft_config_t(enable_mpi_backends=.true.)
+#if defined(DTFFT_WITH_VKFFT) && !defined(DTFFT_WITH_FFTW)
+    config%platform = DTFFT_PLATFORM_CUDA
+#endif
+    call dtfft_set_config(config, ierr); DTFFT_CHECK(ierr)
+    mixed_example_executor = DTFFT_EXECUTOR_NONE%val
+#ifdef DTFFT_WITH_FFTW
+    mixed_example_executor = DTFFT_EXECUTOR_FFTW3%val
+#endif
+#ifdef DTFFT_WITH_CUDA
+
+    if (get_conf_platform() == DTFFT_PLATFORM_CUDA) then
+      call attach_gpu_to_process()
+#ifndef DTFFT_WITH_MOCK_ENABLED
+      mixed_example_executor = DTFFT_EXECUTOR_NONE%val
+#ifdef DTFFT_WITH_VKFFT
+      mixed_example_executor = DTFFT_EXECUTOR_VKFFT%val
+#endif
+#endif
+    endif
+#endif
+    if (mixed_example_executor == DTFFT_EXECUTOR_NONE%val) then
+      call MPI_Comm_rank(MPI_COMM_WORLD, rank, ierr)
+      if (rank == 0) print '(a)', "Mixed FFT examples need FFTW on HOST or VkFFT on CUDA."
+    endif
+  end function mixed_example_executor
 
   subroutine setTestValuesDouble(buffer, buf_size) bind(C, name="setTestValuesDouble")
     type(c_ptr),        intent(in), value :: buffer

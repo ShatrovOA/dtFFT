@@ -53,6 +53,10 @@ void vkfft_create(const int8_t rank, const int* dims, const int double_precision
 
     config.performDCT = dct;
     config.performDST = dst;
+    if (rank == 3 && (dct || dst)) {
+        /* A planar 2D R2R plan uses (x, Re/Im, y) as its storage dimensions. */
+        config.omitDimension[1] = 1;
+    }
 
     if (r2c || c2r) {
         config.performR2C = 1;

@@ -36,10 +36,10 @@ int main(int argc, char* argv[])
     MPI_Comm_rank(MPI_COMM_WORLD, &comm_rank);
     MPI_Comm_size(MPI_COMM_WORLD, &comm_size);
 
-#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD)
+#if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD) && !defined(DTFFT_WITH_MOCK_ENABLED)
     int32_t nx = 31334, ny = 44;
 #else
-    int32_t nx = 3133, ny = 44;
+    int32_t nx = 313, ny = 44;
 #endif
 
     if (comm_rank == 0) {

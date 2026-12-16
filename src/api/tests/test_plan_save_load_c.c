@@ -20,10 +20,7 @@
 /*
   Checks the C entry points of plan save/load.
 
-  The interesting part is the plan kind: `dtfft_load_plan` has to allocate the right concrete
-  plan class before it can load into it, and only the file says which one that is. It works
-  that out internally, so there is nothing for the caller to pass -- which is exactly why an
-  R2R plan is needed here: a C2C-only implementation would still pass a C2C round trip.
+  The same C entry point loads all saved plan kinds into an opaque handle.
 
   Every `check` here reduces across MPI_COMM_WORLD, so the control flow below is kept free
   of rank-dependent branches: a rank that skipped a check would leave the others waiting.
@@ -70,6 +67,33 @@ delete_file(const char* filename)
     if (comm_rank == 0)
         remove(filename);
     MPI_Barrier(MPI_COMM_WORLD);
+}
+
+static dtfft_executor_t
+r2c_executor(dtfft_plan_t plan)
+{
+#ifdef DTFFT_WITH_CUDA
+    dtfft_platform_t platform;
+    DTFFT_CALL(dtfft_get_platform(plan, &platform));
+    if (platform == DTFFT_PLATFORM_CUDA) {
+#if defined(DTFFT_WITH_CUFFT) && !defined(DTFFT_WITH_MOCK_ENABLED)
+        return DTFFT_EXECUTOR_CUFFT;
+#elif defined(DTFFT_WITH_VKFFT) && !defined(DTFFT_WITH_MOCK_ENABLED)
+        return DTFFT_EXECUTOR_VKFFT;
+#else
+        return DTFFT_EXECUTOR_NONE;
+#endif
+    }
+#else
+    (void)plan;
+#endif
+#ifdef DTFFT_WITH_FFTW
+    return DTFFT_EXECUTOR_FFTW3;
+#elif defined(DTFFT_WITH_MKL)
+    return DTFFT_EXECUTOR_MKL;
+#else
+    return DTFFT_EXECUTOR_NONE;
+#endif
 }
 
 /* Saves a plan, loads it back through the C API and compares what the two agree on. */
@@ -136,21 +160,30 @@ main(int argc, char* argv[])
     roundtrip("c2c", plan, "test_save_load_c_c2c.dtfft");
     dtfft_destroy(&plan);
 
-    /* R2R proves that `dtfft_load_plan` no longer assumes C2C */
     ierr = dtfft_create_plan_r2r(3, dims, kinds, MPI_COMM_WORLD, DTFFT_SINGLE, DTFFT_MEASURE,
                                  DTFFT_EXECUTOR_NONE, &plan);
     check("r2r: create", (int)ierr, (int)DTFFT_SUCCESS);
     roundtrip("r2r", plan, "test_save_load_c_r2r.dtfft");
+    dtfft_executor_t executor = r2c_executor(plan);
     dtfft_destroy(&plan);
 
-#ifdef DTFFT_WITH_FFTW
-    /* An R2C plan needs a real FFT executor: transpose-only R2C is not a thing */
+    /* All ranks must agree on whether the plan includes FFTs. */
+    int with_fft = executor != DTFFT_EXECUTOR_NONE;
+    MPI_Allreduce(MPI_IN_PLACE, &with_fft, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+    if (!with_fft)
+        executor = DTFFT_EXECUTOR_NONE;
     ierr = dtfft_create_plan_r2c(3, dims, MPI_COMM_WORLD, DTFFT_DOUBLE, DTFFT_ESTIMATE,
-                                 DTFFT_EXECUTOR_FFTW3, &plan);
+                                 executor, &plan);
     check("r2c: create", (int)ierr, (int)DTFFT_SUCCESS);
     roundtrip("r2c", plan, "test_save_load_c_r2c.dtfft");
     dtfft_destroy(&plan);
-#endif
+
+    const dtfft_transform_t transforms[] = {DTFFT_TRANSFORM_C2C, DTFFT_TRANSFORM_R2R, DTFFT_TRANSFORM_C2C};
+    ierr = dtfft_create_plan_mixed(3, dims, transforms, NULL, MPI_COMM_WORLD, DTFFT_DOUBLE,
+                                   DTFFT_ESTIMATE, DTFFT_EXECUTOR_NONE, &plan);
+    check("mixed: create", (int)ierr, (int)DTFFT_SUCCESS);
+    roundtrip("mixed", plan, "test_save_load_c_mixed.dtfft");
+    dtfft_destroy(&plan);
 
     /* A missing file must fail cleanly rather than abort or hang */
     plan = NULL;

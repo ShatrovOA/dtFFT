@@ -24,6 +24,8 @@ Enumerators
 
 .. doxygenenum:: dtfft::Precision
 
+.. doxygenenum:: dtfft::Format
+
 .. doxygenenum:: dtfft::Effort
 
 .. doxygenenum:: dtfft::Executor
@@ -41,6 +43,8 @@ Enumerators
 .. doxygenenum:: dtfft::TransposeMode
 
 .. doxygenenum:: dtfft::AccessMode
+
+.. doxygenenum:: dtfft::Transform
 
 .. doxygenenum:: dtfft::CompressionLib
 
@@ -92,6 +96,9 @@ Classes
   :members:
 
 .. doxygenclass:: dtfft::PlanR2R
+  :members:
+
+.. doxygenclass:: dtfft::PlanMixed
   :members:
 
 Saving and loading plans
