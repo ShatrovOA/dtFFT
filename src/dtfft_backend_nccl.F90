@@ -96,18 +96,17 @@ contains
         ! decompress: aux -> in
         ! unpack: in -> out
         block
-            integer(int32), allocatable :: csends(:), crecvs(:)
+            integer(int64), allocatable :: received_bytes(:)
 
-            allocate(csends(self%comm_size), crecvs(self%comm_size), source=0_int32)
+            allocate(received_bytes(0:self%comm_size-1))
             
             call self%pack_kernel%execute(c_loc(in), c_loc(pin), stream, aux=c_loc(out), csizes=comp_sizes, skip_rank=self%comm_rank + 1)
             call self%execute_self_copy(out, pout, stream)
-            csends = bytes_to_floats(comp_sizes)
             call self%unpack_kernel%execute(c_loc(pout), c_loc(out), self%copy_stream, self%comm_rank + 1, aux=c_loc(in), skip_compression=.true.)
-            call MPI_Alltoall(csends, 1, MPI_INTEGER, crecvs, 1, MPI_INTEGER, self%comm, ierr)
-            self%send_floats(:) = int(csends, int64)
-            self%recv_floats(:) = int(crecvs, int64)
-            deallocate(csends, crecvs)
+            call MPI_Alltoall(comp_sizes, 1, MPI_INTEGER8, received_bytes, 1, MPI_INTEGER8, self%comm, ierr)
+            self%send_floats(:) = bytes_to_floats(comp_sizes)
+            self%recv_floats(:) = bytes_to_floats(received_bytes)
+            call move_alloc(received_bytes, comp_sizes)
         endblock
         endif
 #endif

@@ -1,0 +1,510 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="DataTyped Fast Fourier Transform">
+    <meta name="author" content="Oleg Shatrov" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>dtfft_create_plan_mixed_pencil_c &ndash; dtFFT</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-1BmE4kWBq78iYhFldvKuhfTAU6auU8tT94WrHftjDbrCEXSU1oBoqyl2QvZ6jIW3" crossorigin="anonymous">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <link href="../css/font-awesome.min.css" rel="stylesheet">
+    <link href="../css/local.css" rel="stylesheet">
+      <link  href="../tipuesearch/tipuesearch.css" rel="stylesheet">
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">dtFFT </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/programs.html">Programs</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>dtfft_create_plan_mixed_pencil_c
+      <small>Function</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">35 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/dtfft_api.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/dtfft_api.f90.html'>dtfft_api.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/dtfft_api.html'>dtfft_api</a></li>
+            <li class="breadcrumb-item active" aria-current="page">dtfft_create_plan_mixed_pencil_c</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    $(function () {
+    $('[data-bs-toggle="tooltip"]').tooltip()
+    })
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  function dtfft_create_plan_mixed_pencil_c(c_pencil, transforms, kinds, comm, precision, effort, executor, plan_ptr) result(error_code) bind(C)  
+</h2>
+    
+
+    <p>Creates R2R dtFFT Plan from Pencil, allocates all structures and prepares FFT, C interface</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c_pencil~3"></span>
+              type(<a href='../type/dtfft_pencil_c.html'>dtfft_pencil_c</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c_pencil</strong></td>
+            <td>
+                <p>C pointer to Fortran pencil</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-transforms~16"></span>
+              type(c_ptr),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              value
+            </td>
+            <td>::</td>
+            <td><strong>transforms</strong></td>
+            <td>
+                <p>Transform type for each axis, in the same order as dims</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kinds~20"></span>
+              type(c_ptr),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              value
+            </td>
+            <td>::</td>
+            <td><strong>kinds</strong></td>
+            <td>
+                <p>FFT R2R kinds</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-comm~53"></span>
+              integer(kind=c_int32_t),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              value
+            </td>
+            <td>::</td>
+            <td><strong>comm</strong></td>
+            <td>
+                <p>Communicator</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-precision~32"></span>
+              type(<a href='../type/dtfft_precision_t.html'>dtfft_precision_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>precision</strong></td>
+            <td>
+                <p>Precision of transform</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-effort~37"></span>
+              type(<a href='../type/dtfft_effort_t.html'>dtfft_effort_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>effort</strong></td>
+            <td>
+                <p><code>dtFFT</code> planner effort type</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-executor~34"></span>
+              type(<a href='../type/dtfft_executor_t.html'>dtfft_executor_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>executor</strong></td>
+            <td>
+                <p>Type of External FFT Executor</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-plan_ptr~2"></span>
+              type(c_ptr),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>plan_ptr</strong></td>
+            <td>
+                <p>C pointer to Fortran plan</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+      <h3>Return Value
+        <small>
+          <span class="anchor" id="variable-error_code~130"></span>
+          integer(kind=c_int32_t)
+        </small>
+      </h3>
+      <p>The enumerated type dtfft_error_t
+defines API call result codes.</p>
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph Pages: 1 -->
+<svg id="procdtfft_create_plan_mixed_pencil_cCallsGraph" width="300pt" height="158pt"
+ viewBox="0.00 0.00 300.00 158.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 154.27)">
+<title>proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-154.27 295.54,-154.27 295.54,4 -4,4"/>
+<!-- proc~dtfft_create_plan_mixed_pencil_c -->
+<g id="proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_node1" class="node">
+<title>proc~dtfft_create_plan_mixed_pencil_c</title>
+<polygon fill="none" stroke="black" points="187.77,-87.27 0,-87.27 0,-63 187.77,-63 187.77,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="93.89" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50">dtfft_create_plan_mixed_pencil_c</text>
+</g>
+<!-- create -->
+<g id="proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_node2" class="node">
+<title>create</title>
+<polygon fill="#777777" stroke="#777777" points="284.66,-150.27 230.66,-150.27 230.66,-126 284.66,-126 284.66,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="257.66" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">create</text>
+</g>
+<!-- proc~dtfft_create_plan_mixed_pencil_c&#45;&gt;create -->
+<g id="proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_edge1" class="edge">
+<title>proc~dtfft_create_plan_mixed_pencil_c&#45;&gt;create</title>
+<path fill="none" stroke="#ff0000" d="M127.23,-87.73C153.93,-98.13 191.83,-112.89 219.71,-123.75"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="218.24,-126.93 228.83,-127.3 220.78,-120.41 218.24,-126.93"/>
+</g>
+<!-- is_null_ptr -->
+<g id="proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_node3" class="node">
+<title>is_null_ptr</title>
+<polygon fill="#777777" stroke="#777777" points="290.04,-108.27 225.27,-108.27 225.27,-84 290.04,-84 290.04,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="257.66" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_null_ptr</text>
+</g>
+<!-- proc~dtfft_create_plan_mixed_pencil_c&#45;&gt;is_null_ptr -->
+<g id="proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_edge2" class="edge">
+<title>proc~dtfft_create_plan_mixed_pencil_c&#45;&gt;is_null_ptr</title>
+<path fill="none" stroke="#ff0000" d="M188.05,-87.23C196.92,-88.38 205.59,-89.51 213.62,-90.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="213,-94 223.37,-91.81 213.9,-87.06 213,-94"/>
+</g>
+<!-- proc~get_comm -->
+<g id="proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_node4" class="node">
+<title>proc~get_comm</title>
+<g id="a_proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_node4"><a xlink:href="../proc/get_comm.html" xlink:title="get_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="291.54,-66.27 223.77,-66.27 223.77,-42 291.54,-42 291.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="257.66" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~dtfft_create_plan_mixed_pencil_c&#45;&gt;proc~get_comm -->
+<g id="proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_edge3" class="edge">
+<title>proc~dtfft_create_plan_mixed_pencil_c&#45;&gt;proc~get_comm</title>
+<path fill="none" stroke="#ff0000" d="M188.05,-63.04C196.45,-61.95 204.66,-60.88 212.32,-59.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="212.51,-63.4 221.97,-58.64 211.6,-56.45 212.51,-63.4"/>
+</g>
+<!-- proc~pencil_c2f -->
+<g id="proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_node5" class="node">
+<title>proc~pencil_c2f</title>
+<g id="a_proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_node5"><a xlink:href="../proc/pencil_c2f.html" xlink:title="pencil_c2f">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="290.42,-24.27 224.9,-24.27 224.9,0 290.42,0 290.42,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="257.66" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pencil_c2f</text>
+</a>
+</g>
+</g>
+<!-- proc~dtfft_create_plan_mixed_pencil_c&#45;&gt;proc~pencil_c2f -->
+<g id="proc~~dtfft_create_plan_mixed_pencil_c~~CallsGraph_edge4" class="edge">
+<title>proc~dtfft_create_plan_mixed_pencil_c&#45;&gt;proc~pencil_c2f</title>
+<path fill="none" stroke="#ff0000" d="M127.23,-62.54C152.22,-52.81 187.02,-39.25 214.24,-28.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="215.18,-32.04 223.23,-25.15 212.64,-25.52 215.18,-32.04"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              dtFFT
+ was developed by Oleg Shatrov<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+            </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+
+    <!-- Bootstrap core JavaScript -->
+    <!-- Placed at the end of the document so the pages load faster -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-ka7Sk0Gln4gmtz2MlQnikT1wXgYsOg+OMhuP+IlRH9sENBO0LRn5q+8nbTov4+1p" crossorigin="anonymous"></script>    
+
+    <!-- MathJax JavaScript
+             ================================================== -->
+             <!-- Placed at the end of the document so the pages load faster -->
+        <script type="text/x-mathjax-config">
+          MathJax.Hub.Config({
+          TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'AMS' } },
+          jax: ['input/TeX','input/MathML','output/HTML-CSS'],
+          extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']
+          });
+        </script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
+
+          <script src="../tipuesearch/tipuesearch_content.js"></script>
+          <script src="../tipuesearch/tipuesearch_set.js"></script>
+          <script src="../tipuesearch/tipuesearch.js"></script>
+
+  </body>
+</html>

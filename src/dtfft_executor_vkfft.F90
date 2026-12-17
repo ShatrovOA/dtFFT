@@ -70,11 +70,13 @@ contains
         integer(c_int8_t)       :: dst              !! Is DST transform required
         integer(c_int)          :: knd              !! Kind of r2r transform
         integer(c_int)          :: i                !! Loop index
-        integer(c_int)          :: dims(2)          !! Dimensions of transform
+        integer(c_int8_t)       :: rank
+        integer(c_int)          :: dims(3)          !! Dimensions of transform
         integer(c_int)          :: double_precision !! Precision of fft: DTFFT_SINGLE or DTFFT_DOUBLE
         type(dtfft_platform_t)  :: platfrom         !! Platform of the executor
 
         error_code = DTFFT_SUCCESS
+        rank = fft_rank%val
         do i = 1, fft_rank%val
             dims(i) = fft_sizes(fft_rank%val - i + 1)
         enddo
@@ -102,6 +104,12 @@ contains
                     return
                 endif
             enddo
+            if (inembed(rank) /= fft_sizes(rank)) then
+                ! The middle dimension selects the planar component.
+                dims(3) = dims(2)
+                dims(2) = 2
+                rank = 3
+            endif
             select case ( knd )
             case ( DTFFT_DCT_1%val )
                 dct = 1
@@ -126,9 +134,9 @@ contains
         else
             double_precision = 0
         endif
-        call self%wrapper%create(fft_rank%val, dims, double_precision, how_many, r2c, int(0, int8), dct, dst, get_conf_stream(), self%plan_forward)
+        call self%wrapper%create(rank, dims, double_precision, how_many, r2c, int(0, int8), dct, dst, get_conf_stream(), self%plan_forward)
         if ( self%is_inverse_required ) then
-            call self%wrapper%create(fft_rank%val, dims, double_precision, how_many, int(0, int8), r2c, dct, dst, get_conf_stream(), self%plan_backward)
+            call self%wrapper%create(rank, dims, double_precision, how_many, int(0, int8), r2c, dct, dst, get_conf_stream(), self%plan_backward)
         else
             self%plan_backward = self%plan_forward
         endif

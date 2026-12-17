@@ -17,6 +17,7 @@
     <link href="../css/pygments.css" rel="stylesheet">
     <link href="../css/font-awesome.min.css" rel="stylesheet">
     <link href="../css/local.css" rel="stylesheet">
+      <link  href="../tipuesearch/tipuesearch.css" rel="stylesheet">
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
     <script src="../js/svg-pan-zoom.min.js"></script>
@@ -55,6 +56,11 @@
                   <a class="nav-link" href="../lists/programs.html">Programs</a>
                 </li>
             </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
           </div><!--/.nav-collapse -->
         </div>
       </nav>
@@ -73,7 +79,7 @@
 
             <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
               <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
-                 title=" 0.1% of total for procedures.">29 statements</a>
+                 title=" 0.0% of total for procedures.">29 statements</a>
             </li>
 
             <li class="list-inline-item" id="source-file">
@@ -136,7 +142,7 @@
 </h2>
     
 
-    <p>Returns data and communicator permutations for given number of dimensions</p>
+    <p>Builds the data-axis and communicator-axis permutations for the 2D or 3D pencil layouts.</p>
 
 
     <h3>Arguments</h3>
@@ -152,7 +158,7 @@
     <tbody>
         <tr>
             <td>
-              <span class="anchor" id="variable-ndims~8"></span>
+              <span class="anchor" id="variable-ndims~6"></span>
               integer(kind=int8),
             </td>
 <td>intent(in)</td>
@@ -162,7 +168,7 @@
             <td>::</td>
             <td><strong>ndims</strong></td>
             <td>
-                <p>Number of dimensions</p>
+                <p>Number of data dimensions, either two or three.</p>
             </td>
         </tr>
         <tr>
@@ -177,7 +183,7 @@
             <td>::</td>
             <td><strong>dperm</strong>(:,:)</td>
             <td>
-                <p>Data permutations</p>
+                <p>Data-axis permutation in each column, indexed by pencil orientation.</p>
             </td>
         </tr>
         <tr>
@@ -192,7 +198,7 @@
             <td>::</td>
             <td><strong>cperm</strong>(:,:)</td>
             <td>
-                <p>Communicator permutations</p>
+                <p>Process-grid axis permutation in each column, indexed by pencil orientation.</p>
             </td>
         </tr>
     </tbody>
@@ -272,24 +278,24 @@
 <path fill="none" stroke="#ff0000" d="M342.11,-12.13C350.26,-12.13 358.38,-12.13 366.11,-12.13"/>
 <polygon fill="#ff0000" stroke="#ff0000" points="366,-15.64 376,-12.14 366,-8.64 366,-15.64"/>
 </g>
-<!-- proc~create~6 -->
+<!-- proc~create~2 -->
 <g id="proc~~get_permutations~~CalledByGraph_node5" class="node">
-<title>proc~create~6</title>
-<g id="a_proc~~get_permutations~~CalledByGraph_node5"><a xlink:href="../proc/create~6.html" xlink:title="transpose_plan%create">
+<title>proc~create~2</title>
+<g id="a_proc~~get_permutations~~CalledByGraph_node5"><a xlink:href="../proc/create~2.html" xlink:title="transpose_plan%create">
 <polygon fill="#d94e8f" stroke="#d94e8f" points="136.02,-44.27 0,-44.27 0,-20 136.02,-20 136.02,-44.27"/>
 <text xml:space="preserve" text-anchor="middle" x="68.01" y="-28.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transpose_plan%create</text>
 </a>
 </g>
 </g>
-<!-- proc~create~6&#45;&gt;proc~create_pencils_and_comm -->
+<!-- proc~create~2&#45;&gt;proc~create_pencils_and_comm -->
 <g id="proc~~get_permutations~~CalledByGraph_edge5" class="edge">
-<title>proc~create~6&#45;&gt;proc~create_pencils_and_comm</title>
+<title>proc~create~2&#45;&gt;proc~create_pencils_and_comm</title>
 <path fill="none" stroke="#00ffff" d="M136.44,-34.8C227.08,-38.39 388.33,-44.76 487.97,-48.7"/>
 <polygon fill="#00ffff" stroke="#00ffff" points="487.56,-52.19 497.69,-49.09 487.84,-45.19 487.56,-52.19"/>
 </g>
-<!-- proc~create~6&#45;&gt;proc~autotune_grid_decomposition -->
+<!-- proc~create~2&#45;&gt;proc~autotune_grid_decomposition -->
 <g id="proc~~get_permutations~~CalledByGraph_edge6" class="edge">
-<title>proc~create~6&#45;&gt;proc~autotune_grid_decomposition</title>
+<title>proc~create~2&#45;&gt;proc~autotune_grid_decomposition</title>
 <path fill="none" stroke="#ff0000" d="M136.48,-24.91C144.23,-24.09 152.23,-23.23 160.26,-22.37"/>
 <polygon fill="#ff0000" stroke="#ff0000" points="160.52,-25.86 170.09,-21.32 159.78,-18.9 160.52,-25.86"/>
 </g>
@@ -435,6 +441,9 @@ large graphs.</div>
         </script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
 
+          <script src="../tipuesearch/tipuesearch_content.js"></script>
+          <script src="../tipuesearch/tipuesearch_set.js"></script>
+          <script src="../tipuesearch/tipuesearch.js"></script>
 
   </body>
 </html>

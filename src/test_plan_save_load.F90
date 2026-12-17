@@ -853,11 +853,10 @@ contains
     subroutine test_format_version_gate(dims)
     !! Compatibility is decided by the layout version in the file, not by the library version.
     !!
-    !! Only two things are refused: a layout newer than this library understands, and one old
-    !! enough to have been dropped. Anything in between must stay readable, which is the whole
-    !! point of stamping the file with a format version.
+    !! The version must be in the supported range and must define the stored plan kind.
         integer(int32),  intent(in) :: dims(:)
         type(dtfft_plan_c2c_t)  :: plan, reloaded
+        type(dtfft_plan_mixed_t) :: mixed
         character(len=*), parameter :: filename = "test_save_load_version.dtfft"
         integer(int8), parameter :: VERSION_OFFSET = 19_int8   !! 16 bytes of magic + 2 of endian marker
 
@@ -878,6 +877,25 @@ contains
         call test%check("version gate: retired layout refused", ierr, DTFFT_ERROR_FILE_VERSION_MISMATCH)
         call reloaded%destroy()
 
+        call delete_file(filename)
+
+        call mixed%create(dims, [DTFFT_TRANSFORM_NONE, DTFFT_TRANSFORM_C2C, DTFFT_TRANSFORM_NONE], &
+                          executor=DTFFT_EXECUTOR_NONE, error_code=ierr)
+        call test%check("version gate: create mixed transpose plan", ierr, DTFFT_SUCCESS)
+        if ( all_ok(ierr) ) then
+            call mixed%save(filename, ierr)
+            call test%check("version gate: save mixed plan", ierr, DTFFT_SUCCESS)
+            call mixed%destroy()
+
+            call mixed%load(filename, MPI_COMM_WORLD, ierr)
+            call test%check("version gate: mixed layout with NONE readable", ierr, DTFFT_SUCCESS)
+            if ( all_ok(ierr) ) call mixed%destroy()
+
+            call patch_byte(filename, VERSION_OFFSET, 1_int8)
+            call mixed%load(filename, MPI_COMM_WORLD, ierr)
+            call test%check("version gate: mixed v1 refused", ierr, DTFFT_ERROR_FILE_VERSION_MISMATCH)
+            if ( all_ok(ierr) ) call mixed%destroy()
+        endif
         call delete_file(filename)
     end subroutine test_format_version_gate
 

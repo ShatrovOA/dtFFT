@@ -242,6 +242,7 @@ contains
             layout = plan%get_pencil(LAYOUTS(axis), ierr)
             call test%check(case_name//": get "//AXIS_NAMES(axis)//" pencil", ierr, DTFFT_SUCCESS)
             if ( test%failure_count() /= failures ) cycle
+            call test%check(case_name//": R2R pencil format", layout%format == DTFFT_FORMAT_REAL)
 
             tolerance = 0_int64
             if ( axis_mask == AXIS_Z .and. axis == 3 ) tolerance = int(case_dims(1), int64) * case_dims(3)

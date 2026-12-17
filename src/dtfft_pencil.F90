@@ -24,7 +24,7 @@ use, intrinsic :: iso_c_binding
 use dtfft_config
 use dtfft_errors
 use dtfft_parameters
-use dtfft_serializer,     only: serializer
+use dtfft_serializer, only: serializer
 use dtfft_utils
 #include "_dtfft_mpi.h"
 #include "_dtfft_private.h"
@@ -34,14 +34,29 @@ use dtfft_interface_cuda_runtime
 #endif
 implicit none
 private
-public :: pencil, pencil_init
+public :: pencil, pencil_init, dtfft_format_t
 public :: dtfft_pencil_t!, dtfft_pencil_c
-public :: get_local_sizes, get_float_buffer_size
+public :: get_local_sizes, get_float_buffer_size, mixed_pencil_formats
 public :: get_transpose_type, get_reshape_type
 ! public :: pencil_c2f, pencil_f2c
 
+    type, bind(C) :: dtfft_format_t
+    !! Physical storage format of pencil elements.
+    !! Used to describe pencil format of a mixed plan.    
+        integer(c_int) :: val !! Internal value
+    end type dtfft_format_t
+
+    type(dtfft_format_t), public, parameter :: DTFFT_FORMAT_DEFAULT = dtfft_format_t(0)
+    !! Internal value. Used in R2R/C2C/R2C plans
+    type(dtfft_format_t), public, parameter :: DTFFT_FORMAT_COMPLEX_INTERLEAVED = dtfft_format_t(CONF_DTFFT_FORMAT_COMPLEX_INTERLEAVED)
+    !! Each element stores its real component followed by its imaginary component.
+    type(dtfft_format_t), public, parameter :: DTFFT_FORMAT_REAL = dtfft_format_t(CONF_DTFFT_FORMAT_REAL)
+    !! One real scalar per element.
+    type(dtfft_format_t), public, parameter :: DTFFT_FORMAT_COMPLEX_PLANAR = dtfft_format_t(CONF_DTFFT_FORMAT_COMPLEX_PLANAR)
+    !! Each contiguous row stores all its real components followed by all its imaginary components.
+
     type :: dtfft_pencil_t
-    !! Structure to hold pencil decomposition info
+        !! Structure to hold pencil decomposition info
         integer(int8)               :: dim
         !! Aligned dimension id
         integer(int8)               :: ndims = 0
@@ -52,82 +67,121 @@ public :: get_transpose_type, get_reshape_type
         !! Local counts of data, in elements
         integer(int64)              :: size
         !! Total number of elements in a pencil
-        logical,        private     :: is_created = .false.
+        type(dtfft_format_t)        :: format
+        !! Physical element format supplied by the plan
+        logical, private            :: is_created = .false.
         !! Is pencil created
     contains
         ! final :: destroy_pencil_t !! Finalizer
         procedure, pass(self) :: destroy => destroy_pencil_t
         !! Destroys pencil
+        procedure, pass(self) :: check_shape
+        !! Validates the local starts and counts arrays before plan creation.
     end type dtfft_pencil_t
 
     interface dtfft_pencil_t
-    !! Type bound constuctor for dtfft_pencil_t
+        !! Type bound constuctor for dtfft_pencil_t
         module procedure create_pencil_t    !! Creates pencil object, that can be used to create dtFFT plans
     end interface dtfft_pencil_t
 
+    public :: operator(==)
+    interface operator(==)
+        module procedure format_eq    !! Check if two `dtfft_format_t` are equal
+    end interface
+
+    public :: operator(/=)
+    interface operator(/=)
+        module procedure format_ne    !! Check if two `dtfft_format_t` are not equal
+    end interface
 
     type :: pencil
-    !! Class that describes information about data layout
-        integer(int8)                :: aligned_dim = 0_int8   !! Position of aligned dimension. For example: X pencil aligned_dim = 1, Z pencil aligned_dim = 3
-        integer(int8)                :: rank = 0_int8     !! Rank of buffer: 2 or 3. Zero for a pencil that was never created.
-        integer(int32), allocatable  :: starts(:)         !! Local starts, starting from 0 for both C and Fortran
-        integer(int32), allocatable  :: counts(:)         !! Local counts of data, in elements
-        logical                      :: is_even = .false.        !! Is data evenly distributed across processes
-        logical                      :: is_distributed = .false. !! Is aligned data distributed across multiple processes
+        !! Class that describes information about data layout
+        integer(int8)               :: aligned_dim = 0_int8   !! Position of aligned dimension. For example: X pencil aligned_dim = 1, Z pencil aligned_dim = 3
+        integer(int8)               :: rank = 0_int8     !! Rank of buffer: 2 or 3. Zero for a pencil that was never created.
+        integer(int32), allocatable :: starts(:)         !! Local starts, starting from 0 for both C and Fortran
+        integer(int32), allocatable :: counts(:)         !! Local counts of data, in elements
+        logical                     :: is_even = .false.        !! Is data evenly distributed across processes
+        logical                     :: is_distributed = .false. !! Is aligned data distributed across multiple processes
+        type(dtfft_format_t)        :: format = DTFFT_FORMAT_DEFAULT
     contains
-    private
-        ! procedure, pass(self),  public  :: create         !! Creates pencil
-        procedure, pass(self),  public  :: destroy        !! Destroys pencil
+        private
+        procedure, pass(self), public :: create         !! Creates pencil
+        procedure, pass(self), public :: destroy        !! Destroys pencil
         ! procedure, pass(self),  public  :: output         !! Writes pencil data to stdout
         !                                                   !! Used only for debugging purposes
-        procedure, pass(self),  public  :: make_public    !! Creates public object that users can use to create own FFT backends
-        procedure, pass(self),  public  :: save           !! Saves pencil data to file
-        procedure, pass(self),  public  :: load           !! Loads pencil data from file
+        procedure, pass(self), public :: make_public    !! Creates public object that users can use to create own FFT backends
+        procedure, pass(self), public :: buffer_bytes   !! Bytes occupied by the local physical layout
+        procedure, pass(self), public :: save           !! Saves pencil data to file
+        procedure, pass(self), public :: load           !! Loads pencil data from file
     end type pencil
 
-    interface pencil
-    !! Type bound constuctor for pencil
-        module procedure create  !! Creates pencil
-    end interface pencil
+    ! interface pencil
+    ! !! Type bound constuctor for pencil
+    !     module procedure create  !! Creates pencil
+    ! end interface pencil
 
     type :: pencil_init
-    !! Class that describes information about data layout
-    !!
-    !! It is an extension of dtfft_pencil_t with additional fields
-        TYPE_MPI_COMM,  allocatable :: comms(:)     !! 1D communicators for each dimension
+        !! Class that describes information about data layout
+        !!
+        !! It is an extension of dtfft_pencil_t with additional fields
+        TYPE_MPI_COMM, allocatable  :: comms(:)     !! 1D communicators for each dimension
         integer(int32), allocatable :: starts(:)    !! Local starts
         integer(int32), allocatable :: counts(:)    !! Local counts
         integer(int32), allocatable :: dims(:)      !! Global dimensions of entire region
-        integer(int64) :: distribution_weight = 0_int64 !! Original local data volume
+        integer(int64)              :: distribution_weight = 0_int64 !! Original local data volume
     contains
-    private
-        procedure, pass(self),  public  :: create => create_pencil_init   !! Creates and validates pencil passed by user to plan constructors
-        procedure, pass(self),  public  :: destroy => destroy_pencil_init !! Destroys pencil_init
-        procedure, pass(self),  public  :: from_bricks                    !! Creates pencil_init from brick decomposition
+        private
+        procedure, pass(self), public :: create => create_pencil_init   !! Creates and validates pencil passed by user to plan constructors
+        procedure, pass(self), public :: destroy => destroy_pencil_init !! Destroys pencil_init
+        procedure, pass(self), public :: from_bricks                    !! Creates pencil_init from brick decomposition
     end type pencil_init
 
 contains
-    function create(rank, aligned_dim, counts, comms, lstarts, lcounts, is_distributed, distribution_weight) result(self)
-    !! Creates pencil
-        type(pencil)                                  :: self             !! Pencil
-        integer(int8),                  intent(in)    :: rank             !! Rank of buffer
-        integer(int8),                  intent(in)    :: aligned_dim      !! Position of aligned dimension
-        integer(int32),                 intent(in)    :: counts(:)        !! Global counts
-        TYPE_MPI_COMM,                  intent(in)    :: comms(:)         !! Grid communicators
-        integer(int32),       optional, intent(in)    :: lstarts(:)       !! Local starts
-        integer(int32),       optional, intent(in)    :: lcounts(:)       !! Local counts
-        logical,              optional, intent(in)    :: is_distributed    !! Is data distributed
-        integer(int64),       optional, intent(in)    :: distribution_weight !! Local source volume used for weighted layouts
+    function mixed_pencil_formats(transforms) result(formats)
+    !! Determine the physical storage format at each stage of a mixed plan.
+        type(dtfft_transform_t), intent(in) :: transforms(:) !! Transform types in forward execution order.
+        type(dtfft_format_t) :: formats(0:size(transforms)) !! Input at index zero, then the output of each axis.
+        integer :: axis
+
+        formats(0) = DTFFT_FORMAT_REAL
+        do axis = 1, size(transforms)
+            if (transforms(axis) == DTFFT_TRANSFORM_NONE) cycle
+            if (transforms(axis) == DTFFT_TRANSFORM_C2C) formats(0) = DTFFT_FORMAT_COMPLEX_INTERLEAVED
+            exit
+        enddo
+        do axis = 1, size(transforms)
+            formats(axis) = formats(axis-1)
+            select case (transforms(axis)%val)
+            case (DTFFT_TRANSFORM_C2C%val, DTFFT_TRANSFORM_R2C%val)
+                formats(axis) = DTFFT_FORMAT_COMPLEX_INTERLEAVED
+            case (DTFFT_TRANSFORM_R2R%val)
+                if (formats(axis-1) /= DTFFT_FORMAT_REAL) formats(axis) = DTFFT_FORMAT_COMPLEX_PLANAR
+            end select
+        enddo
+    end function mixed_pencil_formats
+
+    subroutine create(self, rank, aligned_dim, counts, comms, lstarts, lcounts, is_distributed, distribution_weight, format)
+        !! Creates pencil
+        class(pencil),                   intent(inout) :: self             !! Pencil
+        integer(int8),                   intent(in)    :: rank             !! Rank of buffer
+        integer(int8),                   intent(in)    :: aligned_dim      !! Position of aligned dimension
+        integer(int32),                  intent(in)    :: counts(:)        !! Global counts
+        TYPE_MPI_COMM,                   intent(in)    :: comms(:)         !! Grid communicators
+        integer(int32), optional,        intent(in)    :: lstarts(:)       !! Local starts
+        integer(int32), optional,        intent(in)    :: lcounts(:)       !! Local counts
+        logical, optional,               intent(in)    :: is_distributed    !! Is data distributed
+        integer(int64), optional,        intent(in)    :: distribution_weight !! Local source volume used for weighted layouts
+        type(dtfft_format_t), optional, intent(in)    :: format
         ! integer(int8),        optional, intent(in)    :: dim_to_keep
-        integer(int8)                     :: d                !! Counter
-        logical, allocatable              :: is_even(:)       !! Even distribution flag
+        integer(int8)        :: d                !! Counter
+        logical, allocatable :: is_even(:)       !! Even distribution flag
         ! integer(int8)               :: comm_id
         integer(int32), allocatable :: starts(:), sizes(:)
-        integer(int32) :: fast_comm_size, ierr
-        logical :: is_distributed_
-        logical :: use_distribution_weight
-        integer(int32) :: start, count
-        logical :: one, two, three
+        integer(int32)              :: fast_comm_size, ierr
+        logical                     :: is_distributed_
+        logical                     :: use_distribution_weight
+        integer(int32)              :: start, count
+        logical                     :: one, two, three
 
         call self%destroy()
         allocate(sizes(rank))
@@ -206,12 +260,13 @@ contains
         self%is_distributed = any( starts /= starts(1) )
         call MPI_Allgather(self%counts(1), 1, MPI_INTEGER, starts, 1, MPI_INTEGER, comms(1), ierr)
         self%is_distributed = self%is_distributed .or. any( starts /= starts(1) )
+        OPTVAL( self%format, DTFFT_FORMAT_DEFAULT, format )
         deallocate( starts )
-    end function create
+    end subroutine create
 
     subroutine destroy(self)
-    !! Destroys pencil
-        class(pencil),      intent(inout) :: self             !! Pencil
+        !! Destroys pencil
+        class(pencil), intent(inout) :: self             !! Pencil
 
         if ( allocated(self%counts) ) deallocate(self%counts)
         if ( allocated(self%starts) ) deallocate(self%starts)
@@ -222,8 +277,8 @@ contains
     end subroutine destroy
 
     subroutine save(self, fh)
-        class(pencil),      intent(in)    :: self     !! Pencil
-        type(serializer),   intent(inout) :: fh
+        class(pencil),    intent(in)    :: self     !! Pencil
+        type(serializer), intent(inout) :: fh
 
         call fh%save(self%aligned_dim, .true.)
         call fh%save(self%rank, .true.)
@@ -234,8 +289,8 @@ contains
     end subroutine save
 
     integer(int32) function load(self, fh) result(ierr)
-        class(pencil),      intent(inout) :: self     !! Pencil
-        type(serializer),   intent(inout) :: fh
+        class(pencil),    intent(inout) :: self     !! Pencil
+        type(serializer), intent(inout) :: fh
 
         ierr = DTFFT_SUCCESS
         call fh%load(self%aligned_dim, .true.)
@@ -248,19 +303,19 @@ contains
     end function load
 
     subroutine get_local_size(n_global, comm, start, count, start_to_keep, size_to_keep)
-    !! Computes local portions of data based on global count and position inside grid communicator
+        !! Computes local portions of data based on global count and position inside grid communicator
         integer(int32),           intent(in)  :: n_global             !! Global number of points
         TYPE_MPI_COMM,            intent(in)  :: comm                 !! Grid communicator
         integer(int32),           intent(out) :: start                !! Local start
         integer(int32),           intent(out) :: count                !! Local count
         integer(int32), optional, intent(in)  :: start_to_keep  !! Start to keep in case of user defined decomposition
         integer(int32), optional, intent(in)  :: size_to_keep   !! Size to keep in case of user defined decomposition
-        integer(int32), allocatable   :: shift(:)             !! Work buffer
-        integer(int32)                :: comm_dim             !! Number of MPI processes along n_global
-        integer(int32)                :: comm_rank            !! Rank of current MPI process
-        integer(int32)                :: res                  !! Residual from n_global / comm_dim
-        integer(int32)                :: i                    !! Counter
-        integer(int32)                :: ierr                 !! Error code
+        integer(int32), allocatable           :: shift(:)             !! Work buffer
+        integer(int32)                        :: comm_dim             !! Number of MPI processes along n_global
+        integer(int32)                        :: comm_rank            !! Rank of current MPI process
+        integer(int32)                        :: res                  !! Residual from n_global / comm_dim
+        integer(int32)                        :: i                    !! Counter
+        integer(int32)                        :: ierr                 !! Error code
 
         call MPI_Comm_size(comm, comm_dim, ierr)
         call MPI_Comm_rank(comm, comm_rank, ierr)
@@ -292,7 +347,7 @@ contains
     end subroutine get_local_size
 
     subroutine get_weighted_local_size(n_global, comm, start, count, local_weight)
-    !! Partitions one dimension proportionally to source-volume weights.
+        !! Partitions one dimension proportionally to source-volume weights.
         integer(int32), intent(in)  :: n_global
         TYPE_MPI_COMM,  intent(in)  :: comm
         integer(int32), intent(out) :: start
@@ -300,9 +355,9 @@ contains
         integer(int64), intent(in)  :: local_weight
         integer(int64), allocatable :: weights(:)
         integer(int32), allocatable :: local_counts(:), order(:)
-        real(real64),   allocatable :: remainders(:)
-        integer(int64) :: total_weight
-        integer(int32) :: comm_dim, comm_rank, ierr, i, j, remaining, tmp
+        real(real64), allocatable   :: remainders(:)
+        integer(int64)              :: total_weight
+        integer(int32)              :: comm_dim, comm_rank, ierr, i, j, remaining, tmp
 
         call MPI_Comm_size(comm, comm_dim, ierr)
         call MPI_Comm_rank(comm, comm_rank, ierr)
@@ -356,12 +411,12 @@ contains
     end subroutine get_weighted_local_size
 
     logical function check_if_even(count, comm)
-    !! Checks if data is evenly distributed across processes
-        integer(int32), intent(in)    :: count                !! Local count
-        TYPE_MPI_COMM,  intent(in)    :: comm                 !! Grid communicator
-        integer(int32)                :: comm_size            !! Number of MPI processes
-        integer(int32), allocatable   :: shift(:)             !! Work buffer
-        integer(int32)                :: ierr                 !! Error code
+        !! Checks if data is evenly distributed across processes
+        integer(int32), intent(in)  :: count                !! Local count
+        TYPE_MPI_COMM,  intent(in)  :: comm                 !! Grid communicator
+        integer(int32)              :: comm_size            !! Number of MPI processes
+        integer(int32), allocatable :: shift(:)             !! Work buffer
+        integer(int32)              :: ierr                 !! Error code
 
         call MPI_Comm_size(comm, comm_size, ierr)
 
@@ -375,73 +430,74 @@ contains
         deallocate(shift)
     end function check_if_even
 
-!   subroutine output(self, name, vec)
-!   !! Writes pencil data to stdout
-!     class(pencil),                intent(in)  :: self                 !! Pencil
-!     character(len=*),             intent(in)  :: name                 !! Name of pencil
-!     type(c_ptr),    intent(in) :: vec
-!     ! real(real32),    target,      intent(in)  :: vec(:)               !! Device pointer to data
-!     integer(int32)                            :: iter                 !! Iteration counter
-!     integer(int32)                            :: i,j,k,ijk            !! Counters
-!     integer(int32)                            :: comm_size            !! Number of MPI processes
-!     integer(int32)                            :: comm_rank            !! Rank of current MPI process
-!     integer(int32)                            :: ierr                 !! Error code
-! #ifdef DTFFT_WITH_CUDA
-!     real(real32),    target,      allocatable :: buf(:)               !! Host buffer
-! #else
-!     real(real32),   pointer,  contiguous      :: buf(:)
-! #endif
+    !   subroutine output(self, name, vec)
+    !   !! Writes pencil data to stdout
+    !     class(pencil),                intent(in)  :: self                 !! Pencil
+    !     character(len=*),             intent(in)  :: name                 !! Name of pencil
+    !     type(c_ptr),    intent(in) :: vec
+    !     ! real(real32),    target,      intent(in)  :: vec(:)               !! Device pointer to data
+    !     integer(int32)                            :: iter                 !! Iteration counter
+    !     integer(int32)                            :: i,j,k,ijk            !! Counters
+    !     integer(int32)                            :: comm_size            !! Number of MPI processes
+    !     integer(int32)                            :: comm_rank            !! Rank of current MPI process
+    !     integer(int32)                            :: ierr                 !! Error code
+    ! #ifdef DTFFT_WITH_CUDA
+    !     real(real32),    target,      allocatable :: buf(:)               !! Host buffer
+    ! #else
+    !     real(real32),   pointer,  contiguous      :: buf(:)
+    ! #endif
 
-!     call MPI_Comm_rank(MPI_COMM_WORLD, comm_rank, ierr)
-!     call MPI_Comm_size(MPI_COMM_WORLD, comm_size, ierr)
+    !     call MPI_Comm_rank(MPI_COMM_WORLD, comm_rank, ierr)
+    !     call MPI_Comm_size(MPI_COMM_WORLD, comm_size, ierr)
 
-! #ifdef DTFFT_WITH_CUDA
-!     allocate( buf( product(self%counts) ) )
-!     ! if ( is_device_ptr(c_loc(vec)) ) then
-!     if ( is_device_ptr(vec) ) then
-!       CUDA_CALL( cudaDeviceSynchronize())
-!       CUDA_CALL( cudaMemcpy(c_loc(buf), vec, int(real32, int64) * product(self%counts), cudaMemcpyDeviceToHost) )
-!     endif
-! #else
-!     call c_f_pointer(vec, buf, [product(self%counts)])
-! #endif
+    ! #ifdef DTFFT_WITH_CUDA
+    !     allocate( buf( product(self%counts) ) )
+    !     ! if ( is_device_ptr(c_loc(vec)) ) then
+    !     if ( is_device_ptr(vec) ) then
+    !       CUDA_CALL( cudaDeviceSynchronize())
+    !       CUDA_CALL( cudaMemcpy(c_loc(buf), vec, int(real32, int64) * product(self%counts), cudaMemcpyDeviceToHost) )
+    !     endif
+    ! #else
+    !     call c_f_pointer(vec, buf, [product(self%counts)])
+    ! #endif
 
-!     do iter = 0, comm_size - 1
-!       call MPI_Barrier(MPI_COMM_WORLD, ierr)
-!       ! if ( iter == comm_rank .and. comm_rank == 0) then
-!       if ( iter == comm_rank) then
-!         write(output_unit,'(a)') name
-!         write(output_unit, '(a)', advance="no") repeat(' ', 5)
-!         do i = 0, self%counts(1) - 1
-!           write(output_unit, '(i11)', advance="no") self%starts(1) + i
-!         enddo
-!         write(output_unit, "(a)") ""
-!         do k = 0, self%counts(3) - 1
-!           do j = 0, self%counts(2) - 1
-!             ijk = k * self%counts(2) * self%counts(1) + j * self%counts(1)
-!             write(output_unit,'(2i5, *(f11.2))') self%starts(2) + j, self%starts(3) + k, (buf(ijk + i + 1), i=0,self%counts(1) - 1)
-!           enddo
-!           write(output_unit, '(a)') ' '
-!           flush(output_unit)
-!         enddo
-!         write(output_unit, '(a)') ' '
-!         write(output_unit, '(a)') ' '
-!         flush(output_unit)
-!       endif
-!       call MPI_Barrier(MPI_COMM_WORLD, ierr)
-!     enddo
+    !     do iter = 0, comm_size - 1
+    !       call MPI_Barrier(MPI_COMM_WORLD, ierr)
+    !       ! if ( iter == comm_rank .and. comm_rank == 0) then
+    !       if ( iter == comm_rank) then
+    !         write(output_unit,'(a)') name
+    !         write(output_unit, '(a)', advance="no") repeat(' ', 5)
+    !         do i = 0, self%counts(1) - 1
+    !           write(output_unit, '(i11)', advance="no") self%starts(1) + i
+    !         enddo
+    !         write(output_unit, "(a)") ""
+    !         do k = 0, self%counts(3) - 1
+    !           do j = 0, self%counts(2) - 1
+    !             ijk = k * self%counts(2) * self%counts(1) + j * self%counts(1)
+    !             write(output_unit,'(2i5, *(f11.2))') self%starts(2) + j, self%starts(3) + k, (buf(ijk + i + 1), i=0,self%counts(1) - 1)
+    !           enddo
+    !           write(output_unit, '(a)') ' '
+    !           flush(output_unit)
+    !         enddo
+    !         write(output_unit, '(a)') ' '
+    !         write(output_unit, '(a)') ' '
+    !         flush(output_unit)
+    !       endif
+    !       call MPI_Barrier(MPI_COMM_WORLD, ierr)
+    !     enddo
 
-! #ifdef DTFFT_WITH_CUDA
-!     deallocate(buf)
-! #endif
-!   end subroutine output
+    ! #ifdef DTFFT_WITH_CUDA
+    !     deallocate(buf)
+    ! #endif
+    !   end subroutine output
 
     type(dtfft_pencil_t) function make_public(self)
-    !! Creates public object that users can use to create own FFT backends
-        class(pencil),  intent(in)  :: self                 !! Pencil
-        integer(int8) :: i  !! Counter
+        !! Creates public object that users can use to create own FFT backends
+        class(pencil), intent(in) :: self                 !! Pencil
+        integer(int8)             :: i  !! Counter
 
         make_public%dim = self%aligned_dim
+        make_public%format = self%format
         make_public%ndims = self%rank
         if ( allocated(make_public%counts) ) deallocate( make_public%counts )
         if ( allocated(make_public%starts) ) deallocate( make_public%starts )
@@ -458,9 +514,9 @@ contains
     end function make_public
 
     type(dtfft_pencil_t) function create_pencil_t(starts, counts)
-    !! Creates pencil object, that can be used to create dtFFT plans
-        integer(int32), intent(in)    :: starts(:)         !! Local starts, starting from 0 for both C and Fortran
-        integer(int32), intent(in)    :: counts(:)         !! Local counts of data, in elements
+        !! Creates pencil object, that can be used to create dtFFT plans
+        integer(int32), intent(in) :: starts(:)         !! Local starts, starting from 0 for both C and Fortran
+        integer(int32), intent(in) :: counts(:)         !! Local counts of data, in elements
 
         call create_pencil_t%destroy()
         create_pencil_t%ndims = size(starts, kind=int8)
@@ -470,7 +526,7 @@ contains
     end function  create_pencil_t
 
     subroutine destroy_pencil_t(self)
-    !! Destroys pencil
+        !! Destroys pencil
         class(dtfft_pencil_t), intent(inout) :: self !! Public pencil
 
         if ( allocated(self%counts) ) deallocate( self%counts )
@@ -489,14 +545,14 @@ contains
     ! end subroutine destroy_pencil_t
 
     subroutine get_local_sizes(pencils, in_starts, in_counts, out_starts, out_counts, alloc_size, is_y_slab)
-    !! Obtain local starts and counts in `real` and `fourier` spaces
+        !! Obtain local starts and counts in `real` and `fourier` spaces
         type(pencil),             intent(in)  :: pencils(:)             !! Array of pencils
         integer(int32), optional, intent(out) :: in_starts(:)           !! Start indexes in `real` space (0-based)
         integer(int32), optional, intent(out) :: in_counts(:)           !! Number of elements in `real` space
         integer(int32), optional, intent(out) :: out_starts(:)          !! Start indexes in `fourier` space (0-based)
         integer(int32), optional, intent(out) :: out_counts(:)          !! Number of elements in `fourier` space
         integer(int64), optional, intent(out) :: alloc_size             !! Minimal number of elements required to execute plan
-        logical,        optional, intent(in)  :: is_y_slab              !! Is Y-slab optimization used
+        logical, optional,        intent(in)  :: is_y_slab              !! Is Y-slab optimization used
         integer(int8)                         :: d                      !! Counter
         integer(int8)                         :: ndims                  !! Number of dimensions
         logical                               :: is_y_slab_             !! Is Y-slab optimization used
@@ -508,18 +564,18 @@ contains
         OPTVAL( is_y_slab_, .false., is_y_slab )
         out_dim = min(ndims, n_pencils)
         if ( is_y_slab_ .and. ndims == 3 ) out_dim = 2
-        if ( present(in_starts) )  in_starts(1:ndims)   = pencils(1)%starts(1:ndims)
-        if ( present(in_counts) )  in_counts(1:ndims)   = pencils(1)%counts(1:ndims)
-        if ( present(out_starts) ) out_starts(1:ndims)  = pencils(out_dim)%starts(1:ndims)
-        if ( present(out_counts) ) out_counts(1:ndims)  = pencils(out_dim)%counts(1:ndims)
-        if ( present(alloc_size) ) alloc_size = maxval([(product(pencils(d)%counts), d=1,n_pencils)])
+        if ( present(in_starts) )  in_starts(1:ndims) = pencils(1)%starts(1:ndims)
+        if ( present(in_counts) )  in_counts(1:ndims) = pencils(1)%counts(1:ndims)
+        if ( present(out_starts) ) out_starts(1:ndims) = pencils(out_dim)%starts(1:ndims)
+        if ( present(out_counts) ) out_counts(1:ndims) = pencils(out_dim)%counts(1:ndims)
+        if ( present(alloc_size) ) alloc_size = maxval([(product(int(pencils(d)%counts, int64)), d=1, n_pencils)])
     end subroutine get_local_sizes
 
     pure function get_transpose_type(send, recv) result(transpose_type)
-    !! Determines transpose ID based on pencils
-        type(pencil),     intent(in)  :: send           !! Send pencil
-        type(pencil),     intent(in)  :: recv           !! Receive pencil
-        type(dtfft_transpose_t)       :: transpose_type !! Transpose ID
+        !! Determines transpose ID based on pencils
+        type(pencil), intent(in) :: send           !! Send pencil
+        type(pencil), intent(in) :: recv           !! Receive pencil
+        type(dtfft_transpose_t)  :: transpose_type !! Transpose ID
 
         transpose_type = dtfft_transpose_t(0)
         if (send%aligned_dim == 1 .and. recv%aligned_dim == 2) then
@@ -538,10 +594,10 @@ contains
     end function get_transpose_type
 
     pure function get_reshape_type(send, recv) result(reshape_type)
-    !! Determines reshape ID based on pencils
-        type(pencil),     intent(in)  :: send           !! Send pencil
-        type(pencil),     intent(in)  :: recv           !! Receive pencil
-        type(dtfft_reshape_t)         :: reshape_type   !! Reshape ID
+        !! Determines reshape ID based on pencils
+        type(pencil), intent(in) :: send           !! Send pencil
+        type(pencil), intent(in) :: recv           !! Receive pencil
+        type(dtfft_reshape_t)    :: reshape_type   !! Reshape ID
 
         reshape_type = dtfft_reshape_t(0)
         if (send%aligned_dim == 1 .and. recv%aligned_dim == 1) then
@@ -559,35 +615,43 @@ contains
         endif
     end function get_reshape_type
 
-    integer(int64) function get_float_buffer_size(p1, p2, base_storage)
-        type(pencil),     intent(in)  :: p1           !! First pencil
-        type(pencil),     intent(in)  :: p2           !! Second pencil
-        integer(int64),   intent(in)  :: base_storage
-        integer(int64) :: scaler
+    elemental integer(int64) function buffer_bytes(self, base_storage)
+        class(pencil), intent(in) :: self
+        integer(int64), intent(in) :: base_storage
+        integer(int64) :: element_bytes
 
-        scaler = base_storage / FLOAT_STORAGE_SIZE
-        call get_local_sizes([p1, p2], alloc_size=get_float_buffer_size)
-        get_float_buffer_size = get_float_buffer_size * scaler
+        element_bytes = base_storage
+        ! Formatted mixed plans pass the complex element width to the exchange kernels.
+        if (self%format == DTFFT_FORMAT_REAL) element_bytes = base_storage / 2
+        buffer_bytes = product(int(self%counts, int64)) * element_bytes
+    end function buffer_bytes
+
+    integer(int64) function get_float_buffer_size(p1, p2, base_storage)
+        type(pencil),   intent(in) :: p1           !! First pencil
+        type(pencil),   intent(in) :: p2           !! Second pencil
+        integer(int64), intent(in) :: base_storage
+
+        get_float_buffer_size = max(p1%buffer_bytes(base_storage), p2%buffer_bytes(base_storage)) / FLOAT_STORAGE_SIZE
     end function get_float_buffer_size
 
     function from_bricks(self, platform, bricks, comm) result(error_code)
         class(pencil_init),     intent(inout) :: self
-        type(dtfft_platform_t), intent(in)  :: platform       !! Platform to create plan for
-        type(pencil_init),      intent(in)  :: bricks
-        TYPE_MPI_COMM,          intent(in)  :: comm         !! MPI Communicator passed to plan constructors
+        type(dtfft_platform_t), intent(in)    :: platform       !! Platform to create plan for
+        type(pencil_init),      intent(in)    :: bricks
+        TYPE_MPI_COMM,          intent(in)    :: comm         !! MPI Communicator passed to plan constructors
         integer(int32)                        :: error_code   !! Error code
-        integer(int32) :: top_type, ierr, comm_rank
-        logical :: is_nice_grid_found
-        integer(int8)     :: ndims      !! Number of dimensions
-        integer(int32),   allocatable   :: comm_dims(:)   !! Dims in cartesian communicator
-        integer(int32),   allocatable   :: pencil_dims(:), pencil_starts(:)
-        TYPE_MPI_COMM,    allocatable   :: pencil_comms(:)
-        integer(int8)     :: d
-        integer(int32) :: i, y_size, z_size, tile_size, fast_dim_size
-        integer(int32) :: a_rank, b_rank, c_rank, bb_rank, cc_rank
-        integer(int32) :: ay, az
-        integer(int32) :: color, key
-        type(pencil) :: temp_pencil
+        integer(int32)                        :: top_type, ierr, comm_rank
+        logical                               :: is_nice_grid_found
+        integer(int8)                         :: ndims      !! Number of dimensions
+        integer(int32), allocatable           :: comm_dims(:)   !! Dims in cartesian communicator
+        integer(int32), allocatable           :: pencil_dims(:), pencil_starts(:)
+        TYPE_MPI_COMM, allocatable            :: pencil_comms(:)
+        integer(int8)                         :: d
+        integer(int32)                        :: i, y_size, z_size, tile_size, fast_dim_size
+        integer(int32)                        :: a_rank, b_rank, c_rank, bb_rank, cc_rank
+        integer(int32)                        :: ay, az
+        integer(int32)                        :: color, key
+        type(pencil)                          :: temp_pencil
 
         error_code = DTFFT_SUCCESS
 
@@ -609,57 +673,57 @@ contains
 #endif
 
         if ( top_type == MPI_CART .and. ndims == 3 ) then
-        block
-            integer(int32)                 :: grid_ndims           ! Number of dims in user defined cartesian communicator
-            integer(int32),  allocatable   :: temp_dims(:)         ! Temporary dims needed by MPI_Cart_get
-            integer(int32),  allocatable   :: temp_coords(:)       ! Temporary coordinates needed by MPI_Cart_get
-            logical,         allocatable   :: temp_periods(:)      ! Temporary periods needed by MPI_Cart_get
-            integer(int32)                 :: dims3d(3)
+            block
+                integer(int32)              :: grid_ndims           ! Number of dims in user defined cartesian communicator
+                integer(int32), allocatable :: temp_dims(:)         ! Temporary dims needed by MPI_Cart_get
+                integer(int32), allocatable :: temp_coords(:)       ! Temporary coordinates needed by MPI_Cart_get
+                logical, allocatable        :: temp_periods(:)      ! Temporary periods needed by MPI_Cart_get
+                integer(int32)              :: dims3d(3)
 
-            call MPI_Cartdim_get(comm, grid_ndims, ierr)
-            if ( grid_ndims > ndims ) then
-                error_code = DTFFT_ERROR_INVALID_COMM_DIMS
-                return
-            endif
-            allocate(temp_dims(grid_ndims), temp_periods(grid_ndims), temp_coords(grid_ndims))
-            call MPI_Cart_get(comm, grid_ndims, temp_dims, temp_periods, temp_coords, ierr)
-            if ( product(temp_dims) /= product(comm_dims) ) then
-                error_code = DTFFT_ERROR_INVALID_CART_COMM
-                return
-            endif
-            dims3d(:) = 1
-            if ( grid_ndims == ndims ) then
-                if ( temp_dims(1) /= 1 ) then
-                    error_code = DTFFT_ERROR_INVALID_COMM_FAST_DIM
+                call MPI_Cartdim_get(comm, grid_ndims, ierr)
+                if ( grid_ndims > ndims ) then
+                    error_code = DTFFT_ERROR_INVALID_COMM_DIMS
                     return
                 endif
-                dims3d(:) = temp_dims
-            elseif ( grid_ndims == ndims - 1 ) then
-                dims3d(2:) = temp_dims(:)
-            elseif ( grid_ndims == ndims - 2 ) then
-                dims3d(3) = temp_dims(1)
-            endif
-            deallocate(temp_dims, temp_periods, temp_coords)
+                allocate(temp_dims(grid_ndims), temp_periods(grid_ndims), temp_coords(grid_ndims))
+                call MPI_Cart_get(comm, grid_ndims, temp_dims, temp_periods, temp_coords, ierr)
+                if ( product(temp_dims) /= product(comm_dims) ) then
+                    error_code = DTFFT_ERROR_INVALID_CART_COMM
+                    return
+                endif
+                dims3d(:) = 1
+                if ( grid_ndims == ndims ) then
+                    if ( temp_dims(1) /= 1 ) then
+                        error_code = DTFFT_ERROR_INVALID_COMM_FAST_DIM
+                        return
+                    endif
+                    dims3d(:) = temp_dims
+                elseif ( grid_ndims == ndims - 1 ) then
+                    dims3d(2:) = temp_dims(:)
+                elseif ( grid_ndims == ndims - 2 ) then
+                    dims3d(3) = temp_dims(1)
+                endif
+                deallocate(temp_dims, temp_periods, temp_coords)
 
 
-            if ( dims3d(2) < comm_dims(2) .or. dims3d(3) < comm_dims(3) ) then
-                error_code = DTFFT_ERROR_INVALID_CART_COMM
-                return
-            endif
+                if ( dims3d(2) < comm_dims(2) .or. dims3d(3) < comm_dims(3) ) then
+                    error_code = DTFFT_ERROR_INVALID_CART_COMM
+                    return
+                endif
 
-            y_size = dims3d(2) / comm_dims(2)
-            z_size = dims3d(3) / comm_dims(3)
+                y_size = dims3d(2) / comm_dims(2)
+                z_size = dims3d(3) / comm_dims(3)
 
-            if ( y_size * z_size /= fast_dim_size ) then
-                error_code = DTFFT_ERROR_INVALID_CART_COMM
-                return
-            endif
+                if ( y_size * z_size /= fast_dim_size ) then
+                    error_code = DTFFT_ERROR_INVALID_CART_COMM
+                    return
+                endif
 
-            if ( y_size * comm_dims(2) /= dims3d(2) .or. z_size * comm_dims(3) /= dims3d(3) ) then
-                error_code = DTFFT_ERROR_INVALID_CART_COMM
-                return
-            endif
-        endblock
+                if ( y_size * comm_dims(2) /= dims3d(2) .or. z_size * comm_dims(3) /= dims3d(3) ) then
+                    error_code = DTFFT_ERROR_INVALID_CART_COMM
+                    return
+                endif
+            endblock
         else
             ! Nx / P0  Ny / P1  Nz / P2
             ! -> reshape
@@ -673,7 +737,7 @@ contains
 
             is_nice_grid_found = .false.
             if ( ndims == 3 .and. bricks%counts(ndims) > tile_size * fast_dim_size ) then
-            !  .and. mod(bricks%counts(ndims), fast_dim_size) == 0 ) then
+                !  .and. mod(bricks%counts(ndims), fast_dim_size) == 0 ) then
                 y_size = 1
                 z_size = fast_dim_size
                 is_nice_grid_found = .true.
@@ -684,14 +748,14 @@ contains
                 is_nice_grid_found = .true.
             else
                 do i = 2, fast_dim_size
-                if ( mod(fast_dim_size, i) /= 0 ) cycle
-                if ( bricks%counts(ndims) < tile_size * i .or. mod(bricks%counts(ndims), i) /= 0 ) cycle
-                if ( bricks%counts(2    ) < tile_size * i .or. mod(bricks%counts(2    ), i) /= 0 ) cycle
+                    if ( mod(fast_dim_size, i) /= 0 ) cycle
+                    if ( bricks%counts(ndims) < tile_size * i .or. mod(bricks%counts(ndims), i) /= 0 ) cycle
+                    if ( bricks%counts(2    ) < tile_size * i .or. mod(bricks%counts(2    ), i) /= 0 ) cycle
 
-                is_nice_grid_found = .true.
-                y_size = min(i, fast_dim_size / i)
-                z_size = max(i, fast_dim_size / i)
-                exit
+                    is_nice_grid_found = .true.
+                    y_size = min(i, fast_dim_size / i)
+                    z_size = max(i, fast_dim_size / i)
+                    exit
                 enddo
             endif
 
@@ -703,13 +767,13 @@ contains
                 call MPI_Bcast(z_size, 1, MPI_INTEGER4, 0, comm, ierr)
             else
                 block
-                integer(int32) :: temp_dims(2)
+                    integer(int32) :: temp_dims(2)
 
-                temp_dims(:) = 0
-                call MPI_Dims_create(fast_dim_size, int(ndims - 1, int32), temp_dims, ierr)
-                WRITE_WARN("Unable to find good grid decomposition, using MPI_Dims_create")
-                y_size = temp_dims(1)
-                z_size = temp_dims(2)
+                    temp_dims(:) = 0
+                    call MPI_Dims_create(fast_dim_size, int(ndims - 1, int32), temp_dims, ierr)
+                    WRITE_WARN("Unable to find good grid decomposition, using MPI_Dims_create")
+                    y_size = temp_dims(1)
+                    z_size = temp_dims(2)
                 endblock
             endif
         endif
@@ -745,37 +809,37 @@ contains
                 pencil_starts(3) = bricks%starts(3)
             endif
         else
-        block
-            integer(int32) :: dims(2)
-            logical        :: remain_dims(2), periods(2), reorder
-            TYPE_MPI_COMM :: cart_comm
+            block
+                integer(int32) :: dims(2)
+                logical        :: remain_dims(2), periods(2), reorder
+                TYPE_MPI_COMM  :: cart_comm
 
-            dims(1) = y_size
-            dims(2) = z_size
-            periods(1) = .false.
-            periods(2) = .false.
-            reorder = .false.
-            call MPI_Cart_create(bricks%comms(1), 2, dims, periods, reorder, cart_comm, ierr)
+                dims(1) = y_size
+                dims(2) = z_size
+                periods(1) = .false.
+                periods(2) = .false.
+                reorder = .false.
+                call MPI_Cart_create(bricks%comms(1), 2, dims, periods, reorder, cart_comm, ierr)
 
-            remain_dims(1) = .true.
-            remain_dims(2) = .false.
-            call MPI_Cart_sub(cart_comm, remain_dims, pencil_comms(2), ierr)
+                remain_dims(1) = .true.
+                remain_dims(2) = .false.
+                call MPI_Cart_sub(cart_comm, remain_dims, pencil_comms(2), ierr)
 
-            remain_dims(1) = .false.
-            remain_dims(2) = .true.
-            call MPI_Cart_sub(cart_comm, remain_dims, pencil_comms(3), ierr)
+                remain_dims(1) = .false.
+                remain_dims(2) = .true.
+                call MPI_Cart_sub(cart_comm, remain_dims, pencil_comms(3), ierr)
 
-            ! Use the ranks within pencil_comms to define (ay,az).
-            ! This preserves the locality-friendly mapping encoded by MPI_Cart_sub.
-            call MPI_Comm_rank(pencil_comms(2), ay, ierr)
-            call MPI_Comm_rank(pencil_comms(3), az, ierr)
+                ! Use the ranks within pencil_comms to define (ay,az).
+                ! This preserves the locality-friendly mapping encoded by MPI_Cart_sub.
+                call MPI_Comm_rank(pencil_comms(2), ay, ierr)
+                call MPI_Comm_rank(pencil_comms(3), az, ierr)
 
-            call MPI_Comm_free(cart_comm, ierr)
-            ! pencil_dims(2:) = bricks%dims(2:)
+                call MPI_Comm_free(cart_comm, ierr)
+                ! pencil_dims(2:) = bricks%dims(2:)
 
-            call MPI_Allreduce(bricks%starts(2), pencil_starts(2), 1, MPI_INTEGER, MPI_MIN, pencil_comms(2), ierr)
-            call MPI_Allreduce(bricks%starts(3), pencil_starts(3), 1, MPI_INTEGER, MPI_MIN, pencil_comms(3), ierr)
-        endblock
+                call MPI_Allreduce(bricks%starts(2), pencil_starts(2), 1, MPI_INTEGER, MPI_MIN, pencil_comms(2), ierr)
+                call MPI_Allreduce(bricks%starts(3), pencil_starts(3), 1, MPI_INTEGER, MPI_MIN, pencil_comms(3), ierr)
+            endblock
         endif
         if ( y_size > 1 .and. z_size > 1 .and. bricks%distribution_weight > 0_int64 ) then
             block
@@ -789,10 +853,10 @@ contains
                 counts(1) = pencil_dims(1)
                 call get_weighted_local_size(pencil_dims(2), pencil_comms(2), starts(2), counts(2), y_weight)
                 call get_weighted_local_size(pencil_dims(3), pencil_comms(3), starts(3), counts(3), z_weight)
-                temp_pencil = pencil(ndims, 1_int8, pencil_dims, pencil_comms, lstarts=starts, lcounts=counts)
+                call temp_pencil%create(ndims, 1_int8, pencil_dims, pencil_comms, lstarts=starts, lcounts=counts)
             end block
         else
-            temp_pencil = pencil(ndims, 1_int8, pencil_dims, pencil_comms, distribution_weight=bricks%distribution_weight)
+            call temp_pencil%create(ndims, 1_int8, pencil_dims, pencil_comms, distribution_weight=bricks%distribution_weight)
         endif
         temp_pencil%starts(:) = temp_pencil%starts(:) + pencil_starts(:)
 
@@ -844,39 +908,40 @@ contains
         deallocate( pencil_dims, pencil_comms, comm_dims )
     end function from_bricks
 
-    function create_pencil_init(self, pencil, comm) result(error_code)
-    !! Creates and validates pencil passed by user to plan constructors
-        class(pencil_init),     intent(inout) :: self         !! Internal pencil representation based on dtfft_pencil_t
-        type(dtfft_pencil_t),   intent(in)    :: pencil       !! Pencil passed by user to plan constructors
-        TYPE_MPI_COMM,          intent(in)    :: comm         !! MPI Communicator passed to plan constructors
-        integer(int32)                        :: error_code   !! Error code
-        integer(int32)              :: comm_rank          !! Rank of current MPI process
-        integer(int32)              :: comm_size, csizes(3), psize   !! Size of communicator
-        integer(int32)              :: ndims              !! Number of dimensions
-        integer(int32)              :: ierr               !! Error code from MPI calls
-        integer(int32), allocatable :: all_starts(:,:)    !! All starts gathered from all processes
-        integer(int32), allocatable :: all_counts(:,:)    !! All counts gathered from all processes
-        integer(int32), allocatable :: fixed_dims(:)      !! Fixed dimensions for 1D communicators
-        integer(int32)              :: i, j, d            !! Counters
-        integer(int32)              :: p1, p2, d1, d2     !! Counters
+    pure integer(int32) function check_shape(self) result(error_code)
+        class(dtfft_pencil_t), intent(in) :: self
 
-        error_code = DTFFT_SUCCESS
-        if (.not. pencil%is_created) then
+        if (.not. self%is_created .or. .not. allocated(self%starts) .or. .not. allocated(self%counts)) then
             error_code = DTFFT_ERROR_PENCIL_NOT_INITIALIZED
-        end if
+        else if (size(self%starts) /= size(self%counts)) then
+            error_code = DTFFT_ERROR_PENCIL_ARRAYS_SIZE_MISMATCH
+        else if (size(self%starts) < 2 .or. size(self%starts) > 3) then
+            error_code = DTFFT_ERROR_PENCIL_ARRAYS_INVALID_SIZES
+        else
+            error_code = DTFFT_SUCCESS
+        endif
+    end function check_shape
+
+    function create_pencil_init(self, pencil, comm) result(error_code)
+        !! Creates and validates pencil passed by user to plan constructors
+        class(pencil_init),   intent(inout) :: self         !! Internal pencil representation based on dtfft_pencil_t
+        type(dtfft_pencil_t), intent(in)    :: pencil       !! Pencil passed by user to plan constructors
+        TYPE_MPI_COMM,        intent(in)    :: comm         !! MPI Communicator passed to plan constructors
+        integer(int32)                      :: error_code   !! Error code
+        integer(int32)                      :: comm_rank          !! Rank of current MPI process
+        integer(int32)                      :: comm_size, csizes(3), psize   !! Size of communicator
+        integer(int32)                      :: ndims              !! Number of dimensions
+        integer(int32)                      :: ierr               !! Error code from MPI calls
+        integer(int32), allocatable         :: all_starts(:, :)    !! All starts gathered from all processes
+        integer(int32), allocatable         :: all_counts(:, :)    !! All counts gathered from all processes
+        integer(int32), allocatable         :: fixed_dims(:)      !! Fixed dimensions for 1D communicators
+        integer(int32)                      :: i, j, d            !! Counters
+        integer(int32)                      :: p1, p2, d1, d2     !! Counters
+
+        error_code = pencil%check_shape()
         CHECK_ERROR_AND_RETURN_AGG(comm)
 
         ndims = size(pencil%starts)
-        if (ndims /= size(pencil%counts)) then
-            error_code = DTFFT_ERROR_PENCIL_ARRAYS_SIZE_MISMATCH
-        end if
-        CHECK_ERROR_AND_RETURN_AGG(comm)
-
-        if (ndims < 2 .or. ndims > 3) then
-            error_code = DTFFT_ERROR_PENCIL_ARRAYS_INVALID_SIZES
-        end if
-        CHECK_ERROR_AND_RETURN_AGG(comm)
-
         if (any(pencil%starts < 0)) then
             error_code = DTFFT_ERROR_PENCIL_INVALID_STARTS
         end if
@@ -900,7 +965,7 @@ contains
 
         ! Computing global dimensions
         do d = 1, ndims
-            self%dims(d) = maxval(all_starts(d,:) + all_counts(d,:))
+            self%dims(d) = maxval(all_starts(d, :) + all_counts(d, :))
         enddo
 
         do p1 = 1, comm_size
@@ -920,7 +985,7 @@ contains
 
                             if ((all_counts(d1, p1) /= all_counts(d1, p2) .or. &
                                 all_counts(d2, p1) /= all_counts(d2, p2))) then
-                                    error_code = DTFFT_ERROR_PENCIL_SHAPE_MISMATCH
+                                error_code = DTFFT_ERROR_PENCIL_SHAPE_MISMATCH
                             endif
                         endif
                     enddo
@@ -964,8 +1029,8 @@ contains
             j = 1
             do i = 1, ndims
                 if (i /= d) then
-                fixed_dims(j) = i
-                j = j + 1
+                    fixed_dims(j) = i
+                    j = j + 1
                 endif
             enddo
             call create_1d_comm(self%starts, all_starts, fixed_dims, comm, self%comms(d), all_counts)
@@ -988,7 +1053,7 @@ contains
     end function create_pencil_init
 
     subroutine destroy_pencil_init(self)
-    !! Destroys pencil_init
+        !! Destroys pencil_init
         class(pencil_init), intent(inout) :: self   !!  Internal pencil representation based on dtfft_pencil_t
 
         if (allocated(self%starts)) deallocate(self%starts)
@@ -998,7 +1063,7 @@ contains
             block
                 integer(int32) :: ierr, i
                 do i = 1, size(self%comms)
-                call MPI_Comm_free(self%comms(i), ierr)
+                    call MPI_Comm_free(self%comms(i), ierr)
                 enddo
             end block
             deallocate(self%comms)
@@ -1008,13 +1073,13 @@ contains
 
 
     pure logical function check_overlap(lbounds1, sizes1, lbounds2, sizes2, ndims)
-    !! Check if two pencols overlap in ndims-dimensional space
+        !! Check if two pencols overlap in ndims-dimensional space
         integer(int32), intent(in) :: lbounds1(:)   !! Lower bounds of first pencil
         integer(int32), intent(in) :: sizes1(:)     !! Sizes of first pencil
         integer(int32), intent(in) :: lbounds2(:)   !! Lower bounds of second pencil
         integer(int32), intent(in) :: sizes2(:)     !! Sizes of second pencil
         integer(int32), intent(in) :: ndims         !! Number of dimensions
-        integer :: d
+        integer                    :: d
 
         ! If either pencil has zero size in any dimension, there is no overlap
         if (any(sizes1(1:ndims) == 0) .or. any(sizes2(1:ndims) == 0)) then
@@ -1025,7 +1090,7 @@ contains
         check_overlap = .true.
 
         do d = 1, ndims
-        ! If there is no intersection in one of the dimensions, then there is no intersection in the whole space
+            ! If there is no intersection in one of the dimensions, then there is no intersection in the whole space
             if (lbounds1(d) + sizes1(d) <= lbounds2(d) .or. lbounds2(d) + sizes2(d) <= lbounds1(d)) then
                 check_overlap = .false.
                 return
@@ -1034,23 +1099,23 @@ contains
     end function check_overlap
 
     logical function check_continuity(all_lbounds, all_sizes, global_dims, comm_size)
-    !! Check if the local pencils cover the global space without gaps
-        integer(int32), intent(in) :: all_lbounds(:,:)    !! Lower bounds of local pencils for each process
-        integer(int32), intent(in) :: all_sizes(:,:)      !! Sizes of local pencils for each process
+        !! Check if the local pencils cover the global space without gaps
+        integer(int32), intent(in) :: all_lbounds(:, :)    !! Lower bounds of local pencils for each process
+        integer(int32), intent(in) :: all_sizes(:, :)      !! Sizes of local pencils for each process
         integer(int32), intent(in) :: global_dims(:)      !! Global dimensions of the problem
         integer(int32), intent(in) :: comm_size           !! Number of processes in the communicator
-        integer(int64) :: total_local_volume, global_volume
-        integer :: i
-        logical :: has_zero_volume
+        integer(int64)             :: total_local_volume, global_volume
+        integer                    :: i
+        logical                    :: has_zero_volume
 
         ! 1. Check that local pencils do not exceed global grid limits
         do i = 1, comm_size
-        ! Skip processes with zero volume
-            has_zero_volume = any(all_sizes(:,i) == 0)
+            ! Skip processes with zero volume
+            has_zero_volume = any(all_sizes(:, i) == 0)
             if (has_zero_volume) cycle
 
-            if (any(all_lbounds(:,i) < 0) .or. &
-                any(all_lbounds(:,i) + all_sizes(:,i) > global_dims)) then
+            if (any(all_lbounds(:, i) < 0) .or. &
+                any(all_lbounds(:, i) + all_sizes(:, i) > global_dims)) then
                 check_continuity = .false.
                 return
             endif
@@ -1060,10 +1125,10 @@ contains
         total_local_volume = 0
         do i = 1, comm_size
             ! Skip processes with zero volume
-            has_zero_volume = any(all_sizes(:,i) == 0)
+            has_zero_volume = any(all_sizes(:, i) == 0)
             if (has_zero_volume) cycle
 
-            total_local_volume = total_local_volume + product(int(all_sizes(:,i), int64))
+            total_local_volume = total_local_volume + product(int(all_sizes(:, i), int64))
         enddo
 
         global_volume = product(int(global_dims, int64))
@@ -1078,7 +1143,7 @@ contains
     function get_varying_dim(fixed_dims, total_dims) result(varying_dim)
         integer(int32), intent(in) :: fixed_dims(:)
         integer(int32), intent(in) :: total_dims
-        integer(int32) :: varying_dim
+        integer(int32)             :: varying_dim
 
         do varying_dim = 1, total_dims
             if (.not. any(fixed_dims == varying_dim)) exit
@@ -1087,8 +1152,8 @@ contains
 
     subroutine sort_by_varying_dim(ranks, coords)
         integer(int32), intent(inout) :: ranks(:)
-        integer(int32), intent(inout)    :: coords(:)
-        integer(int32) :: i, j, tmp_rank, tmp_coord, n
+        integer(int32), intent(inout) :: coords(:)
+        integer(int32)                :: i, j, tmp_rank, tmp_coord, n
         ! logical :: swapped
         ! integer :: temp_coord, temp_num
 
@@ -1113,21 +1178,21 @@ contains
     end subroutine sort_by_varying_dim
 
     subroutine create_1d_comm(lbounds, all_lbounds, fixed_dims, comm, new_comm, all_counts)
-    !! Creates a new 1D communicator based on the fixed dimensions of the current pencil
-        integer(int32), intent(in) :: lbounds(:)          !! Local starts of the current pencil
-        integer(int32), intent(in) :: all_lbounds(:,:)    !! Local starts of all processes
-        integer(int32), intent(in) :: fixed_dims(:)       !! Indices of fixed coordinates
-        TYPE_MPI_COMM, intent(in)  :: comm                !! Original MPI communicator
-        TYPE_MPI_COMM, intent(out) :: new_comm            !! New 1D MPI communicator
-        integer(int32), intent(in) :: all_counts(:,:)
-        integer(int32) :: comm_size   !! Size of `comm`
-        integer(int32) :: ierr        !! Error codes for mpi calls
+        !! Creates a new 1D communicator based on the fixed dimensions of the current pencil
+        integer(int32), intent(in)  :: lbounds(:)          !! Local starts of the current pencil
+        integer(int32), intent(in)  :: all_lbounds(:, :)    !! Local starts of all processes
+        integer(int32), intent(in)  :: fixed_dims(:)       !! Indices of fixed coordinates
+        TYPE_MPI_COMM,  intent(in)  :: comm                !! Original MPI communicator
+        TYPE_MPI_COMM,  intent(out) :: new_comm            !! New 1D MPI communicator
+        integer(int32), intent(in)  :: all_counts(:, :)
+        integer(int32)              :: comm_size   !! Size of `comm`
+        integer(int32)              :: ierr        !! Error codes for mpi calls
         integer(int32), allocatable :: neighbors(:) !! Array to neighbors ranks
         integer(int32), allocatable :: varying_dim_coord(:)    !! Coordinates along the non-fixed dimension
-        integer(int32) :: i, j                      !! Counters
-        integer(int32) :: neighbor_count            !! Number of neighboring processes
-        integer(int32) :: var_dim, comm_rank
-        logical :: matched, count_matched
+        integer(int32)              :: i, j                      !! Counters
+        integer(int32)              :: neighbor_count            !! Number of neighboring processes
+        integer(int32)              :: var_dim, comm_rank
+        logical                     :: matched, count_matched
 
         call MPI_Comm_size(comm, comm_size, ierr)
         call MPI_Comm_rank(comm, comm_rank, ierr)
@@ -1160,4 +1225,7 @@ contains
         call create_subcomm(comm, neighbors(1:neighbor_count), new_comm)
         deallocate(neighbors, varying_dim_coord)
     end subroutine create_1d_comm
+
+    MAKE_EQ_FUN(dtfft_format_t, format_eq)
+    MAKE_NE_FUN(dtfft_format_t, format_ne)
 end module dtfft_pencil

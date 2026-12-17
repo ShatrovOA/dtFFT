@@ -41,6 +41,7 @@ public :: dtfft_plan_t
 public :: dtfft_plan_c2c_t
 public :: dtfft_plan_r2c_t
 public :: dtfft_plan_r2r_t
+public :: dtfft_plan_mixed_t
 ! Helper types
 public :: dtfft_request_t
 public :: dtfft_pencil_t
@@ -53,6 +54,7 @@ public :: dtfft_execute_t, dtfft_transpose_t, dtfft_reshape_t, dtfft_layout_t
 public :: dtfft_executor_t, dtfft_effort_t
 public :: dtfft_precision_t, dtfft_r2r_kind_t
 public :: dtfft_transpose_mode_t, dtfft_access_mode_t
+public :: dtfft_transform_t, dtfft_format_t
 
 public :: operator(==)
 public :: operator(/=)
@@ -111,6 +113,14 @@ public :: DTFFT_DCT_1,                                              &
           DTFFT_DST_3,                                              &
           DTFFT_DST_4
 
+! Mixed transform types
+public :: DTFFT_TRANSFORM_R2R,                                      &
+          DTFFT_TRANSFORM_C2C,                                      &
+          DTFFT_TRANSFORM_R2C,                                      &
+          DTFFT_TRANSFORM_NONE
+
+! Pencil Formats
+public :: DTFFT_FORMAT_REAL, DTFFT_FORMAT_COMPLEX_INTERLEAVED, DTFFT_FORMAT_COMPLEX_PLANAR
 ! Transpose and access modes
 public :: DTFFT_TRANSPOSE_MODE_PACK, DTFFT_TRANSPOSE_MODE_UNPACK
 public :: DTFFT_ACCESS_MODE_WRITE, DTFFT_ACCESS_MODE_READ, DTFFT_ACCESS_MODE_CACHE_OBLIVIOUS

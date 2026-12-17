@@ -23,6 +23,11 @@ module dtfft_plan
 use, intrinsic :: iso_c_binding
 use, intrinsic :: iso_fortran_env
 use dtfft_abstract_executor
+use dtfft_abstract_kernel, only: abstract_kernel, KERNEL_COPY
+use dtfft_kernel_host, only: kernel_host
+#ifdef DTFFT_WITH_CUDA
+use dtfft_kernel_device, only: kernel_device
+#endif
 use dtfft_config
 use dtfft_executor,                     only: DTFFT_EXECUTOR_NONE, dtfft_executor_t, allocate_executor, is_valid_executor, dtfft_get_executor_string, operator(==), operator(/=)
 #ifdef DTFFT_WITH_CUDA
@@ -30,6 +35,7 @@ use dtfft_executor,                     only: is_host_executor, is_cuda_executor
 #endif
 use dtfft_errors
 use dtfft_pencil,                       only: pencil_ => pencil, pencil_init, get_local_sizes_private => get_local_sizes, dtfft_pencil_t
+use dtfft_pencil, only: mixed_pencil_formats, dtfft_format_t, DTFFT_FORMAT_COMPLEX_INTERLEAVED, DTFFT_FORMAT_COMPLEX_PLANAR, DTFFT_FORMAT_REAL, operator(==), operator(/=)
 use dtfft_parameters
 use dtfft_reshape_plan,                 only: reshape_plan
 use dtfft_transpose_plan,               only: transpose_plan
@@ -53,6 +59,7 @@ private
 public :: dtfft_plan_t
 public :: dtfft_plan_c2c_t
 public :: dtfft_plan_r2c_t
+public :: dtfft_plan_mixed_t
 public :: dtfft_plan_r2r_t
 public :: get_plan_kind_from_file
 
@@ -65,6 +72,8 @@ public :: get_plan_kind_from_file
         type(c_ptr)             :: aux                  !! Aux pointer
     end type async_request
 
+    integer(int32), parameter :: CHECK_AUX_CALLED_BY_TRANSPOSE = 1
+        !! Indicates that `check_aux` was called by transpose operation
     integer(int32), parameter :: CHECK_AUX_CALLED_BY_RESHAPE   = 2
         !! Indicates that `check_aux` was called by reshape operation
     integer(int32), parameter :: CHECK_AUX_CALLED_BY_EXECUTE   = 3
@@ -93,8 +102,8 @@ public :: get_plan_kind_from_file
         !! Plan is transpose only
         logical                                       :: is_aux_alloc = .false.
         !! Auxiliary buffer is allocated internally
-        logical                                       :: is_global_reshape_aux_required = .false.
-        !! At least one rank requires reshape/transpose workspace
+        logical                                       :: exchange_needs_aux(2) = .false.
+        !! Whether any rank needs workspace for standalone transpose and reshape, respectively
         logical                                       :: is_z_slab = .false.
         !! Using Z-slab optimization
         !!
@@ -251,6 +260,7 @@ public :: get_plan_kind_from_file
         procedure,  pass(self), non_overridable         :: get_stream_int64   !! Returns CUDA stream associated with plan
 #endif
         procedure,  pass(self), non_overridable         :: execute_private    !! Executes plan
+        procedure,  pass(self), non_overridable         :: execute_output_fft !! Executes a Fourier-space FFT stage
         procedure,  pass(self), non_overridable         :: execute_2d         !! Executes 2d plan
         procedure,  pass(self), non_overridable         :: execute_2d_reshape
         procedure,  pass(self), non_overridable         :: execute_z_slab     !! Executes Z slab plan
@@ -342,6 +352,32 @@ public :: get_plan_kind_from_file
         procedure, pass(self)         :: create_r2r_internal      !! Private method that combines common logic for R2R plan creation
     end type dtfft_plan_r2r_t
 
+    type, extends(dtfft_plan_t) :: dtfft_plan_mixed_t
+    !! A two- or three-dimensional plan with one transform per axis, in X, Y, Z order.
+    !! NONE preserves values and format along an axis. The first active axis sets the input type.
+    !! R2C shortens its axis to floor(N/2)+1 and requires real input on that axis.
+    !! C2C after real transforms uses the full axis and starts with zero imaginary parts.
+    !! Each R2R following a complex transform processes the two components independently.
+    !! If the last axis is such an R2R, each local output line stores N real components
+    !! followed by N imaginary components by default. Set interleaved_output for complex pairs.
+    !! Backward execution accepts the same layout.
+    private
+        class(dtfft_plan_t), allocatable :: internal_plan
+        type(dtfft_transform_t), allocatable :: transforms(:)
+        logical :: real_input !! Whether the first active axis takes real input.
+        logical :: interleaved_output = .false.
+        class(abstract_kernel), allocatable :: p2c, c2p
+        !! Local output conversions for the final R2R pencil.
+    contains
+    private
+        generic,              public  :: create => create_mixed,  &
+                                                   create_mixed_pencil
+        procedure, pass(self)         :: create_mixed               !! Creates mixed plan using global dimensions
+        procedure, pass(self)         :: create_mixed_pencil        !! Creates mixed plan using Pencil of local data
+        procedure, pass(self)         :: create_mixed_internal      !! Private method that combines common logic for mixed plan creation
+        procedure, pass(self), non_overridable :: execute_mixed_r2c !! Executes a mixed plan with R2C on Y or Z
+    end type dtfft_plan_mixed_t
+
 #ifdef ENABLE_INPUT_CHECK
 #define CHECK_REQUEST(request, handle, converter, check_func)         \
   if( is_null_ptr(request%val) ) ierr = DTFFT_ERROR_INVALID_REQUEST;  \
@@ -362,24 +398,31 @@ public :: get_plan_kind_from_file
     integer(int16),   parameter :: ENDIAN_MARKER = 258_int16
       !! `0x0102`. Reading back a different value means the file was written on a machine
       !! with different endianness and cannot be interpreted here.
-    integer(int8),    parameter :: FILE_FORMAT_VERSION = 1_int8
-      !! Version of the on-disk layout this library writes.
-      !!
-      !! This, and not the library version, is the compatibility contract: a plan file stays
-      !! readable by every later ``dtFFT`` that still understands its layout. Writing version
-      !! `N` therefore does not stop this library from reading versions below `N`.
-      !!
-      !! To keep that promise, the layout is append-only. New fields go into the reserved
-      !! bytes, or past the end of the section, and are read only when the file claims a
-      !! version that defines them; an older file simply leaves them at their defaults.
-      !! Section sizes travel with the file, so growing a section does not move anything an
-      !! older reader relies on. Bump this constant when fields are added or a stored field changes
-      !! meaning. Raise `MIN_READABLE_FORMAT_VERSION` only to deliberately drop support for
-      !! a layout that can no longer be parsed.
+    integer(int8),    parameter :: STANDARD_FORMAT_VERSION = 1_int8
+      !! Layout written for C2C, R2C and R2R plans.
+    integer(int8),    parameter :: MIXED_FORMAT_VERSION = 2_int8
+      !! First layout with MIX plans. The dimension count is followed by one transform
+      !! byte per axis and one logical byte for interleaved output.
+    integer(int8),    parameter :: FILE_FORMAT_VERSION = MIXED_FORMAT_VERSION
+      !! Newest on-disk layout this library supports. Keep the common header stable
+      !! so readers can check the version before reading the plan payload.
+      !! Use a new version when adding fields or changing their meaning. Retain the
+      !! readers for existing layouts back to MIN_READABLE_FORMAT_VERSION.
     integer(int8),    parameter :: MIN_READABLE_FORMAT_VERSION = 1_int8
       !! Oldest on-disk layout this library still knows how to parse
 
 contains
+
+    function effective_plan(self) result(plan)
+        class(dtfft_plan_t), target, intent(in) :: self
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => self
+        select type (self)
+        class is (dtfft_plan_mixed_t)
+            if (allocated(self%internal_plan)) plan => self%internal_plan
+        end select
+    end function effective_plan
 
     subroutine reshape(self, in, out, reshape_type, aux, error_code)
     !! Performs reshape from `bricks` to `pencils` layout or vice versa
@@ -413,7 +456,7 @@ contains
     !! @note
     !! Buffers `in` and `out` cannot be the same
     !! @endnote
-        class(dtfft_plan_t),        intent(inout) :: self
+        class(dtfft_plan_t), target,        intent(inout) :: self
         !! Abstract plan
         type(c_ptr),                intent(in)    :: in
         !! Incoming pointer. Note that values of this pointer
@@ -428,9 +471,11 @@ contains
         !! returned by `alloc_size` parameter of [[dtfft_plan_t(type):get_local_sizes]] subroutine
         integer(int32),   optional, intent(out)   :: error_code
         !! Optional error code returned to user
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         REGION_BEGIN("dtfft_reshape", COLOR_OLIVE)
-        call self%reshape_private(in, out, reshape_type, aux, EXEC_BLOCKING, error_code)
+        call plan%reshape_private(in, out, reshape_type, aux, EXEC_BLOCKING, error_code)
         REGION_END("dtfft_reshape")
     end subroutine reshape_ptr
 
@@ -467,7 +512,7 @@ contains
     !! @note
     !! Buffers `in` and `out` cannot be the same
     !! @endnote
-        class(dtfft_plan_t),        intent(inout) :: self
+        class(dtfft_plan_t), target,        intent(inout) :: self
         !! Abstract plan
         type(c_ptr),                intent(in)    :: in
         !! Incoming pointer. Note that values of this pointer
@@ -488,10 +533,12 @@ contains
         type(async_request),     pointer          :: internal_handle
         !! Handle to internal reshape structure
         type(c_ptr) :: true_aux
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         PHASE_BEGIN("dtfft_reshape_start", COLOR_TEAL)
         request = dtfft_request_t(c_null_ptr)
-        call self%reshape_private(in, out, reshape_type, aux, EXEC_NONBLOCKING, ierr, true_aux)
+        call plan%reshape_private(in, out, reshape_type, aux, EXEC_NONBLOCKING, ierr, true_aux)
         if( ierr == DTFFT_SUCCESS ) then
             allocate(internal_handle)
             internal_handle%request_type = reshape_type%val
@@ -507,7 +554,7 @@ contains
 
     subroutine reshape_end(self, request, error_code)
     !! Ends an asynchronous reshape operation
-        class(dtfft_plan_t),        intent(inout) :: self
+        class(dtfft_plan_t), target,        intent(inout) :: self
         !! Abstract plan
         type(dtfft_request_t),      intent(inout) :: request
         !! Asynchronous handle describing started reshape operation
@@ -517,10 +564,13 @@ contains
         !! Handle to internal reshape structure
         integer(int32)  :: ierr    !! Error code
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         CHECK_REQUEST(request, internal_handle, dtfft_reshape_t, is_valid_reshape_type)
         PHASE_BEGIN("dtfft_reshape_end", COLOR_SIENNA)
-        call self%rplan%execute_end(internal_handle%in, internal_handle%out, internal_handle%request_type, internal_handle%aux, ierr)
+        call plan%rplan%execute_end(internal_handle%in, internal_handle%out, internal_handle%request_type, internal_handle%aux, ierr)
         PHASE_END("dtfft_reshape_end")
         CHECK_ERROR_AND_RETURN
         deallocate(internal_handle)
@@ -618,7 +668,7 @@ contains
     !! @note
     !! Buffers `in` and `out` cannot be the same
     !! @endnote
-        class(dtfft_plan_t),        intent(inout) :: self
+        class(dtfft_plan_t), target,        intent(inout) :: self
         !! Abstract plan
         type(c_ptr),                intent(in)    :: in
         !! Incoming pointer. Note that values of this pointer
@@ -633,9 +683,11 @@ contains
         !! returned by `alloc_size` parameter of [[dtfft_plan_t(type):get_local_sizes]] subroutine
         integer(int32),   optional, intent(out)   :: error_code
         !! Optional error code returned to user
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         PHASE_BEGIN("dtfft_transpose", COLOR_TRANSPOSE)
-        call self%transpose_private(in, out, aux, transpose_type, EXEC_BLOCKING, error_code)
+        call plan%transpose_private(in, out, aux, transpose_type, EXEC_BLOCKING, error_code)
         PHASE_END("dtfft_transpose")
     end subroutine transpose_ptr
 
@@ -674,7 +726,7 @@ contains
     !! @note
     !! Buffers `in` and `out` cannot be the same
     !! @endnote
-        class(dtfft_plan_t),        intent(inout) :: self
+        class(dtfft_plan_t), target,        intent(inout) :: self
         !! Abstract plan
         type(c_ptr),                intent(in)    :: in
         !! Incoming pointer. Note that values of this pointer
@@ -695,9 +747,12 @@ contains
         type(async_request),     pointer      :: internal_handle
         !! Handle to internal transpose structure
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         PHASE_BEGIN("dtfft_transpose_start", COLOR_TRANSPOSE)
         request = dtfft_request_t(c_null_ptr)
-        call self%transpose_private(in, out, aux, transpose_type, EXEC_NONBLOCKING, ierr)
+        call plan%transpose_private(in, out, aux, transpose_type, EXEC_NONBLOCKING, ierr)
         if( ierr == DTFFT_SUCCESS ) then
             allocate(internal_handle)
             internal_handle%request_type = transpose_type%val
@@ -713,7 +768,7 @@ contains
 
     subroutine transpose_end(self, request, error_code)
     !! Ends previously started transposition
-        class(dtfft_plan_t),        intent(inout) :: self
+        class(dtfft_plan_t), target,        intent(inout) :: self
         !! Abstract plan
         type(dtfft_request_t),      intent(inout) :: request
         !! Handle obtained from [[dtfft_plan_t(type):transpose_start]] or [[dtfft_plan_t(type):transpose_start_ptr]]
@@ -723,11 +778,14 @@ contains
         !! Handle to internal transpose structure
         integer(int32)  :: ierr    !! Error code
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         CHECK_REQUEST(request, internal_handle, dtfft_transpose_t, is_valid_transpose_type)
 
         PHASE_BEGIN("dtfft_transpose_end", COLOR_TRANSPOSE)
-        call self%plan%execute_end(internal_handle%in, internal_handle%out, internal_handle%request_type, internal_handle%aux, ierr)
+        call plan%plan%execute_end(internal_handle%in, internal_handle%out, internal_handle%request_type, internal_handle%aux, ierr)
         PHASE_END("dtfft_transpose_end")
         CHECK_ERROR_AND_RETURN
         deallocate(internal_handle)
@@ -783,7 +841,7 @@ contains
         endif
 # endif
 #endif
-        call self%check_aux(aux, CHECK_AUX_CALLED_BY_RESHAPE, aux1, aux2)
+        call self%check_aux(aux, CHECK_AUX_CALLED_BY_TRANSPOSE, aux1, aux2)
         call self%plan%execute(in, out, transpose_type%val, exec_type, aux1, ierr)
         CHECK_ERROR_AND_RETURN
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
@@ -830,51 +888,58 @@ contains
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
         logical         :: inplace  !! Inplace execution flag
-        type(c_ptr)  :: aux1, aux2
+        type(c_ptr)                             :: aux1, aux2
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
 
         inplace = is_same_ptr(in, out)
         ierr = DTFFT_SUCCESS
 #ifdef ENABLE_INPUT_CHECK
-        if ( .not. self%is_created )                                                    &
+        if ( .not. plan%is_created )                                                    &
             ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
         if ( .not.is_valid_execute_type(execute_type) )                                 &
             ierr = DTFFT_ERROR_INVALID_EXECUTE_TYPE
         CHECK_ERROR_AND_RETURN
-        if ( self%is_transpose_plan .and. inplace .and.                                 &
-            (self%ndims == 2 .or. self%is_y_slab                                        &
-            .or. (self%is_reshape_enabled .and.  .not.self%is_final_reshape_enabled)))  &
+#endif
+        if ( plan%is_transpose_plan ) then
+            select type( plan )
+            class is ( dtfft_plan_r2c_t )
+                ierr = DTFFT_ERROR_R2C_EXECUTE_CALLED
+            class is (dtfft_plan_mixed_t)
+                if (any(plan%transforms == DTFFT_TRANSFORM_R2C)) ierr = DTFFT_ERROR_R2C_EXECUTE_CALLED
+            endselect
+            CHECK_ERROR_AND_RETURN
+        endif
+#ifdef ENABLE_INPUT_CHECK
+        if ( plan%is_transpose_plan .and. inplace .and.                                 &
+            (plan%ndims == 2 .or. plan%is_y_slab                                        &
+            .or. (plan%is_reshape_enabled .and.  .not.plan%is_final_reshape_enabled)))  &
         ierr = DTFFT_ERROR_INPLACE_TRANSPOSE
         CHECK_ERROR_AND_RETURN
         if ( is_same_ptr(in, aux) .or. is_same_ptr(out, aux) )                          &
             ierr = DTFFT_ERROR_INVALID_AUX
         CHECK_ERROR_AND_RETURN
-        if ( self%plan%get_async_active() )                                             &
+        if ( plan%plan%get_async_active() )                                             &
             ierr = DTFFT_ERROR_TRANSPOSE_ACTIVE
         CHECK_ERROR_AND_RETURN
-        if ( self%is_reshape_enabled ) then
-            if ( self%rplan%get_async_active() )                                        &
+        if ( plan%is_reshape_enabled ) then
+            if ( plan%rplan%get_async_active() )                                        &
                 ierr = DTFFT_ERROR_RESHAPE_ACTIVE
             CHECK_ERROR_AND_RETURN
         endif
-        if ( self%is_transpose_plan ) then
-            select type( self )
-            class is ( dtfft_plan_r2c_t )
-                ierr = DTFFT_ERROR_R2C_EXECUTE_CALLED
-            CHECK_ERROR_AND_RETURN
-            endselect
-        endif
 # ifdef DTFFT_WITH_CUDA
-        if ( self%platform == DTFFT_PLATFORM_CUDA  ) then
-            ierr = check_device_pointers(in, out, self%plan%get_backend(), aux)
+        if ( plan%platform == DTFFT_PLATFORM_CUDA  ) then
+            ierr = check_device_pointers(in, out, plan%plan%get_backend(), aux)
             CHECK_ERROR_AND_RETURN
         endif
 # endif
 #endif
 
         PHASE_BEGIN("dtfft_execute", COLOR_EXECUTE)
-        call self%check_aux(aux, CHECK_AUX_CALLED_BY_EXECUTE, aux1, aux2)
-        call self%execute_private(in, out, execute_type, aux1, inplace, aux2)
+        call plan%check_aux(aux, CHECK_AUX_CALLED_BY_EXECUTE, aux1, aux2)
+        call plan%execute_private(in, out, execute_type, aux1, inplace, aux2)
         PHASE_END("dtfft_execute")
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end subroutine execute_ptr
@@ -895,6 +960,13 @@ contains
         !! Inplace execution flag
         type(c_ptr),                intent(in)    :: aux2
         !! Second Auxiliary pointer.
+        select type ( self )
+        class is ( dtfft_plan_mixed_t )
+            if ( any(self%transforms(2:) == DTFFT_TRANSFORM_R2C) ) then
+                call self%execute_mixed_r2c(in, out, execute_type, aux, aux2)
+                return
+            endif
+        end select
         if ( self%ndims == 2 .or. self%is_y_slab ) then
             if ( self%is_reshape_enabled ) then
                 call self%execute_2d_reshape(in, out, execute_type, aux, aux2)
@@ -915,6 +987,102 @@ contains
             endif
         endif
     end subroutine execute_private
+
+    subroutine execute_output_fft(self, axis, in, out, sign, aux)
+    !! Use the existing FFT workspace for the planar side of the final mixed R2R.
+        class(dtfft_plan_t), intent(inout) :: self
+        integer,             intent(in)    :: axis
+        type(c_ptr),         intent(in)    :: in, out, aux
+        integer(int8),       intent(in)    :: sign
+        type(dtfft_stream_t) :: stream
+
+        select type ( self )
+        class is ( dtfft_plan_mixed_t )
+            if ( allocated(self%p2c) ) then
+#ifdef DTFFT_WITH_CUDA
+                stream = self%stream
+#else
+                stream = NULL_STREAM
+#endif
+                if ( sign == FFT_FORWARD ) then
+                    call self%fft(axis)%fft%execute(in, aux, sign)
+                    call self%p2c%execute(aux, out, stream)
+                else
+                    call self%c2p%execute(in, aux, stream)
+                    call self%fft(axis)%fft%execute(aux, out, sign)
+                endif
+                return
+            endif
+        end select
+        call self%fft(self%fft_mapping(axis))%fft%execute(in, out, sign)
+    end subroutine execute_output_fft
+
+    subroutine execute_mixed_r2c(self, in, out, execute_type, aux, aux2)
+    !! Executes R2C on Y or Z out of place. The preceding X transform is R2R and can run in place.
+        class(dtfft_plan_mixed_t),  intent(inout) :: self
+        type(c_ptr),                intent(in)    :: in, out
+        type(dtfft_execute_t),      intent(in)    :: execute_type
+        type(c_ptr),                intent(in)    :: aux, aux2
+        type(c_ptr) :: pencil_in, pencil_out, input
+
+        ! Forward FFTs write to pencil_out and transposes write to pencil_in.
+        ! A final pencil-to-bricks reshape needs the spectrum in aux.
+        pencil_in = aux
+        pencil_out = out
+        if ( self%is_final_reshape_enabled ) then
+            pencil_in = out
+            pencil_out = aux
+        endif
+
+        input = in
+        if ( execute_type == DTFFT_EXECUTE_FORWARD ) then
+            if ( self%is_reshape_enabled ) then
+                call self%rplan%execute(in, aux, DTFFT_RESHAPE_X_BRICKS_TO_PENCILS%val, EXEC_BLOCKING, aux2)
+                input = aux
+            endif
+            call self%fft(1)%fft%execute(input, pencil_out, FFT_FORWARD)
+            if ( self%is_z_slab ) then
+                call self%plan%execute(pencil_out, pencil_in, DTFFT_TRANSPOSE_X_TO_Z%val, EXEC_BLOCKING, aux2)
+                call self%execute_output_fft(3, pencil_in, pencil_out, FFT_FORWARD, aux)
+            else
+                call self%plan%execute(pencil_out, pencil_in, DTFFT_TRANSPOSE_X_TO_Y%val, EXEC_BLOCKING, aux2)
+                if ( self%ndims == 3 .and. .not. self%is_y_slab ) then
+                    call self%fft(2)%fft%execute(pencil_in, pencil_out, FFT_FORWARD)
+                    call self%plan%execute(pencil_out, pencil_in, DTFFT_TRANSPOSE_Y_TO_Z%val, EXEC_BLOCKING, aux2)
+                    call self%execute_output_fft(3, pencil_in, pencil_out, FFT_FORWARD, aux)
+                else
+                    call self%execute_output_fft(2, pencil_in, pencil_out, FFT_FORWARD, aux)
+                endif
+            endif
+            if ( self%is_final_reshape_enabled ) then
+                call self%rplan%execute(pencil_out, out, DTFFT_RESHAPE_Z_PENCILS_TO_BRICKS%val, EXEC_BLOCKING, aux2)
+            endif
+        else
+            if ( self%is_final_reshape_enabled ) then
+                call self%rplan%execute(in, aux, DTFFT_RESHAPE_Z_BRICKS_TO_PENCILS%val, EXEC_BLOCKING, aux2)
+                input = aux
+            endif
+            if ( self%is_z_slab ) then
+                call self%execute_output_fft(3, input, pencil_in, FFT_BACKWARD, aux)
+                call self%plan%execute(pencil_in, pencil_out, DTFFT_TRANSPOSE_Z_TO_X%val, EXEC_BLOCKING, aux2)
+            else
+                if ( self%ndims == 3 .and. .not. self%is_y_slab ) then
+                    call self%execute_output_fft(3, input, pencil_in, FFT_BACKWARD, aux)
+                    call self%plan%execute(pencil_in, pencil_out, DTFFT_TRANSPOSE_Z_TO_Y%val, EXEC_BLOCKING, aux2)
+                    call self%fft(2)%fft%execute(pencil_out, pencil_in, FFT_BACKWARD)
+                else
+                    call self%execute_output_fft(2, input, pencil_in, FFT_BACKWARD, aux)
+                endif
+                call self%plan%execute(pencil_in, pencil_out, DTFFT_TRANSPOSE_Y_TO_X%val, EXEC_BLOCKING, aux2)
+            endif
+            if ( self%is_reshape_enabled ) then
+                call self%fft(1)%fft%execute(pencil_out, aux, FFT_BACKWARD)
+                call self%rplan%execute(aux, out, DTFFT_RESHAPE_X_PENCILS_TO_BRICKS%val, EXEC_BLOCKING, aux2)
+            else
+                call self%fft(1)%fft%execute(pencil_out, out, FFT_BACKWARD)
+            endif
+        endif
+    end subroutine execute_mixed_r2c
 
     subroutine execute_2d(self, in, out, execute_type, aux, aux2)
     !! Executes plan with specified auxiliary buffer
@@ -946,9 +1114,9 @@ contains
         if ( execute_type == DTFFT_EXECUTE_FORWARD ) then
             call self%fft(1)%fft%execute(in, aux, FFT_FORWARD)
             call self%plan%execute(aux, out, DTFFT_TRANSPOSE_X_TO_Y%val, EXEC_BLOCKING, aux2)
-            call self%fft(self%fft_mapping(2))%fft%execute(out, out, FFT_FORWARD)
+            call self%execute_output_fft(2, out, out, FFT_FORWARD, aux)
         else
-            call self%fft(self%fft_mapping(2))%fft%execute(in, in, FFT_BACKWARD)
+            call self%execute_output_fft(2, in, in, FFT_BACKWARD, aux)
             call self%plan%execute(in, aux, DTFFT_TRANSPOSE_Y_TO_X%val, EXEC_BLOCKING, aux2)
             call self%fft(1)%fft%execute(aux, out, FFT_BACKWARD)
         endif
@@ -998,14 +1166,14 @@ contains
                 call self%fft(self%fft_mapping(2))%fft%execute(aux, aux, FFT_FORWARD)
                 call self%rplan%execute(aux, out, DTFFT_RESHAPE_Z_PENCILS_TO_BRICKS%val, EXEC_BLOCKING, aux2)
             else
-                call self%fft(self%fft_mapping(2))%fft%execute(aux, out, FFT_FORWARD)
+                call self%execute_output_fft(2, aux, out, FFT_FORWARD, aux)
             endif
         else
             if ( self%is_final_reshape_enabled ) then
                 call self%rplan%execute(in, aux, DTFFT_RESHAPE_Z_BRICKS_TO_PENCILS%val, EXEC_BLOCKING, aux2)
                 call self%fft(self%fft_mapping(2))%fft%execute(aux, aux, FFT_BACKWARD)
             else
-                call self%fft(self%fft_mapping(2))%fft%execute(in, aux, FFT_BACKWARD)
+                call self%execute_output_fft(2, in, aux, FFT_BACKWARD, aux)
             endif
             call self% plan%execute(aux, in, DTFFT_TRANSPOSE_Y_TO_X%val, EXEC_BLOCKING, aux2)
             call self%fft(1)%fft%execute(in, aux, FFT_BACKWARD)
@@ -1049,9 +1217,9 @@ contains
         if ( execute_type == DTFFT_EXECUTE_FORWARD ) then
             call self%fft(1)%fft%execute(in, aux, FFT_FORWARD)
             call self%plan%execute(aux, out, DTFFT_TRANSPOSE_X_TO_Z%val, EXEC_BLOCKING, aux2)
-            call self%fft(3)%fft%execute(out, out, FFT_FORWARD)
+            call self%execute_output_fft(3, out, out, FFT_FORWARD, aux)
         else
-            call self%fft(3)%fft%execute(in, in, FFT_BACKWARD)
+            call self%execute_output_fft(3, in, in, FFT_BACKWARD, aux)
             call self%plan%execute(in, aux, DTFFT_TRANSPOSE_Z_TO_X%val, EXEC_BLOCKING, aux2)
             call self%fft(1)%fft%execute(aux, out, FFT_BACKWARD)
         endif
@@ -1087,9 +1255,9 @@ contains
             call self%rplan%execute(in, aux, DTFFT_RESHAPE_X_BRICKS_TO_PENCILS%val, EXEC_BLOCKING, aux2)
             call self%fft(1)%fft%execute(aux, in, FFT_FORWARD)
             call self%plan%execute(in, aux, DTFFT_TRANSPOSE_X_TO_Z%val, EXEC_BLOCKING, aux2)
-            call self%fft(3)%fft%execute(aux, out, FFT_FORWARD)
+            call self%execute_output_fft(3, aux, out, FFT_FORWARD, aux)
         else
-            call self%fft(3)%fft%execute(in, aux, FFT_BACKWARD)
+            call self%execute_output_fft(3, in, aux, FFT_BACKWARD, aux)
             call self%plan%execute(aux, in, DTFFT_TRANSPOSE_Z_TO_X%val, EXEC_BLOCKING, aux2)
             call self%fft(1)%fft%execute(in, aux, FFT_BACKWARD)
             call self%rplan%execute(aux, out, DTFFT_RESHAPE_X_PENCILS_TO_BRICKS%val, EXEC_BLOCKING, aux2)
@@ -1132,9 +1300,9 @@ contains
             call self%plan%execute(aux, out, DTFFT_TRANSPOSE_X_TO_Y%val, EXEC_BLOCKING, aux2)
             call self%fft(self%fft_mapping(2))%fft%execute(out, out, FFT_FORWARD)
             call self%plan%execute(out, aux, DTFFT_TRANSPOSE_Y_TO_Z%val, EXEC_BLOCKING, aux2)
-            call self%fft(self%fft_mapping(3))%fft%execute(aux, out, FFT_FORWARD)
+            call self%execute_output_fft(3, aux, out, FFT_FORWARD, aux)
         else
-            call self%fft(self%fft_mapping(3))%fft%execute(in, aux, FFT_BACKWARD)
+            call self%execute_output_fft(3, in, aux, FFT_BACKWARD, aux)
             call self%plan%execute(aux, in, DTFFT_TRANSPOSE_Z_TO_Y%val, EXEC_BLOCKING, aux2)
             call self%fft(self%fft_mapping(2))%fft%execute(in, in, FFT_BACKWARD)
             call self%plan%execute(in, aux, DTFFT_TRANSPOSE_Y_TO_X%val, EXEC_BLOCKING, aux2)
@@ -1191,14 +1359,14 @@ contains
                 call self%fft(self%fft_mapping(3))%fft%execute(out, aux, FFT_FORWARD)
                 call self%rplan%execute(aux, out, DTFFT_RESHAPE_Z_PENCILS_TO_BRICKS%val, EXEC_BLOCKING, aux2)
             else
-                call self%fft(self%fft_mapping(3))%fft%execute(out, out, FFT_FORWARD)
+                call self%execute_output_fft(3, out, out, FFT_FORWARD, aux)
             endif
         else
             if ( self%is_final_reshape_enabled ) then
                 call self%rplan%execute(in, aux, DTFFT_RESHAPE_Z_BRICKS_TO_PENCILS%val, EXEC_BLOCKING, aux2)
                 call self%fft(self%fft_mapping(3))%fft%execute(aux, in, FFT_BACKWARD)
             else
-                call self%fft(self%fft_mapping(3))%fft%execute(in, in, FFT_BACKWARD)
+                call self%execute_output_fft(3, in, in, FFT_BACKWARD, aux)
             endif
             call self%plan%execute(in, aux, DTFFT_TRANSPOSE_Z_TO_Y%val, EXEC_BLOCKING, aux2)
             call self%fft(self%fft_mapping(2))%fft%execute(aux, aux, FFT_BACKWARD)
@@ -1214,6 +1382,24 @@ contains
         !! Abstract plan
         integer(int32), optional,   intent(out)   :: error_code
         !! Optional Error Code returned to user
+        select type (self)
+        class is (dtfft_plan_mixed_t)
+            if (allocated(self%internal_plan)) then
+                call destroy_internal(self%internal_plan, error_code)
+                deallocate(self%internal_plan)
+                self%is_created = .false.
+                return
+            endif
+        end select
+        call destroy_internal(self, error_code)
+    end subroutine destroy
+
+    subroutine destroy_internal(self, error_code)
+    !! Destroys plan, frees all memory
+        class(dtfft_plan_t),        intent(inout) :: self
+        !! Abstract plan
+        integer(int32), optional,   intent(out)   :: error_code
+        !! Optional Error Code returned to user
         integer(int32)  :: d        !! Counter
         integer(int32)  :: ierr     !! Error code
 
@@ -1223,6 +1409,17 @@ contains
 
         PHASE_BEGIN("dtfft_destroy", COLOR_DESTROY)
 
+        call self%user_pencil%destroy()
+        if (allocated(self%r2r_kinds)) deallocate(self%r2r_kinds)
+        select type(self)
+        class is (dtfft_plan_mixed_t)
+            if (allocated(self%transforms)) deallocate(self%transforms)
+            if ( allocated(self%p2c) ) then
+                call self%p2c%destroy()
+                call self%c2p%destroy()
+                deallocate(self%p2c, self%c2p)
+            endif
+        end select
         if ( allocated(self%dims) ) deallocate(self%dims)
         if ( allocated(self%grid_dims) ) deallocate( self%grid_dims )
         if ( allocated(self%hybrid_platforms) ) deallocate(self%hybrid_platforms)
@@ -1256,6 +1453,7 @@ contains
                 if ( allocated(self%fft(d)%fft) ) deallocate(self%fft(d)%fft)
             enddo
             deallocate(self%fft)
+            deallocate(self%fft_mapping)
         endif
 
         self%is_created = .false.
@@ -1291,45 +1489,51 @@ contains
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
         PHASE_END("dtfft_destroy")
         ! call cali_flush(0)
-    end subroutine destroy
+    end subroutine destroy_internal
 
     logical function get_z_slab_enabled(self, error_code)
     !! Returns logical value is Z-slab optimization enabled internally
-        class(dtfft_plan_t),        intent(in)    :: self
+        class(dtfft_plan_t), target,        intent(in)    :: self
         !! Abstract plan
         integer(int32), optional,   intent(out)   :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_z_slab_enabled = .false.
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        get_z_slab_enabled = self%is_z_slab
+        get_z_slab_enabled = plan%is_z_slab
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end function get_z_slab_enabled
 
     logical function get_y_slab_enabled(self, error_code)
     !! Returns logical value is Y-slab optimization enabled internally
-        class(dtfft_plan_t),        intent(in)    :: self
+        class(dtfft_plan_t), target,        intent(in)    :: self
         !! Abstract plan
         integer(int32), optional,   intent(out)   :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_y_slab_enabled = .false.
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        get_y_slab_enabled = self%is_y_slab
+        get_y_slab_enabled = plan%is_y_slab
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end function get_y_slab_enabled
 
     type(dtfft_pencil_t) function get_pencil(self, layout, error_code)
     !! Returns pencil decomposition
-        class(dtfft_plan_t),        intent(in)    :: self
+        class(dtfft_plan_t), target,        intent(in)    :: self
         !! Abstract plan
         type(dtfft_layout_t),       intent(in)    :: layout
         !! Required layout
@@ -1338,18 +1542,23 @@ contains
         integer(int32)  :: ierr     !! Error code
         logical         :: is_valid
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
         if ( .not.is_valid_layout(layout) ) ierr = DTFFT_ERROR_INVALID_LAYOUT
         CHECK_ERROR_AND_RETURN
 
         is_valid = .true.
-        if ( .not. self%is_reshape_enabled .and. (layout == DTFFT_LAYOUT_X_BRICKS .or. layout == DTFFT_LAYOUT_Z_BRICKS) ) is_valid = .false.
-        if ( self%ndims == 2 .and. layout == DTFFT_LAYOUT_Z_PENCILS ) is_valid = .false.
+        if ( .not. plan%is_reshape_enabled .and. (layout == DTFFT_LAYOUT_X_BRICKS .or. layout == DTFFT_LAYOUT_Z_BRICKS) ) is_valid = .false.
+        if ( plan%ndims == 2 .and. layout == DTFFT_LAYOUT_Z_PENCILS ) is_valid = .false.
         if ( layout == DTFFT_LAYOUT_X_PENCILS_FOURIER ) then
-            select type (self)
+            select type (plan)
             class is ( dtfft_plan_r2c_t )
+            class is ( dtfft_plan_mixed_t )
+                is_valid = plan%transforms(1) == DTFFT_TRANSFORM_R2C
             class default
                 is_valid = .false.
             endselect
@@ -1359,64 +1568,92 @@ contains
 
         select case ( layout%val )
         case ( CONF_DTFFT_LAYOUT_X_BRICKS )
-            get_pencil = self%bricks(1)%make_public()
+            get_pencil = plan%bricks(1)%make_public()
         case ( CONF_DTFFT_LAYOUT_X_PENCILS )
-            select type ( self )
+            select type ( plan )
             class is ( dtfft_plan_r2c_t )
-                get_pencil = self%real_pencil%make_public()
+                get_pencil = plan%real_pencil%make_public()
             class default
-                get_pencil = self%pencils(1)%make_public()
+                get_pencil = plan%pencils(1)%make_public()
             end select
         case ( CONF_DTFFT_LAYOUT_Y_PENCILS )
-            get_pencil = self%pencils(2)%make_public()
+            get_pencil = plan%pencils(2)%make_public()
         case ( CONF_DTFFT_LAYOUT_Z_PENCILS )
-            get_pencil = self%pencils(3)%make_public()
+            get_pencil = plan%pencils(3)%make_public()
         case ( CONF_DTFFT_LAYOUT_X_PENCILS_FOURIER )
-            get_pencil = self%pencils(1)%make_public()
+            get_pencil = plan%pencils(1)%make_public()
         case ( CONF_DTFFT_LAYOUT_Z_BRICKS )
-            get_pencil = self%bricks(2)%make_public()
+            get_pencil = plan%bricks(2)%make_public()
         endselect
+        select type(plan)
+        class is (dtfft_plan_r2r_t)
+            get_pencil%format = DTFFT_FORMAT_REAL
+        class is (dtfft_plan_c2c_t)
+            get_pencil%format = DTFFT_FORMAT_COMPLEX_INTERLEAVED
+        class is (dtfft_plan_r2c_t)
+            get_pencil%format = DTFFT_FORMAT_COMPLEX_INTERLEAVED
+            if (layout == DTFFT_LAYOUT_X_PENCILS .or. layout == DTFFT_LAYOUT_X_BRICKS) get_pencil%format = DTFFT_FORMAT_REAL
+        class is (dtfft_plan_mixed_t)
+            if (layout == DTFFT_LAYOUT_X_PENCILS .and. plan%transforms(1) == DTFFT_TRANSFORM_R2C) then
+                get_pencil%counts(1) = plan%dims(1)
+                get_pencil%size = product(int(get_pencil%counts,int64))
+                get_pencil%format = DTFFT_FORMAT_REAL
+            endif
+            if (allocated(plan%p2c)) then
+                ! The final copy changes the user-visible output of the last FFT pencil.
+                if (layout == merge(DTFFT_LAYOUT_Y_PENCILS, DTFFT_LAYOUT_Z_PENCILS, plan%ndims == 2 .or. plan%is_y_slab)) &
+                    get_pencil%format = DTFFT_FORMAT_COMPLEX_INTERLEAVED
+            endif
+        end select
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end function get_pencil
 
     integer(int64) function get_element_size(self, error_code)
     !! Returns number of bytes required to store single element.
-        class(dtfft_plan_t),        intent(in)    :: self
+        class(dtfft_plan_t), target,        intent(in)    :: self
         !! Abstract plan
         integer(int32), optional,   intent(out)   :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_element_size = 0
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
-        select type (self)
+        select type (plan)
         class is ( dtfft_plan_r2c_t )
-            get_element_size = self%storage_size / 2
+            get_element_size = plan%storage_size / 2
+        class is (dtfft_plan_mixed_t)
+            get_element_size = plan%storage_size
+            if (plan%real_input) get_element_size = get_element_size/2
         class default
-            get_element_size = self%storage_size
+            get_element_size = plan%storage_size
         endselect
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end function get_element_size
 
     integer(int64) function get_alloc_bytes(self, error_code)
     !! Returns minimum number of bytes required to execute plan
-        class(dtfft_plan_t),        intent(in)    :: self
+        class(dtfft_plan_t), target,        intent(in)    :: self
         !! Abstract plan
         integer(int32), optional,   intent(out)   :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr         !! Error code
         integer(int64)  :: alloc_size   !! Number of elements required
         integer(int64)  :: element_size !! Size of each element
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_alloc_bytes = 0
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        alloc_size = self%get_alloc_size()
-        element_size = self%get_element_size()
+        alloc_size = plan%get_alloc_size()
+        element_size = plan%get_element_size()
         get_alloc_bytes = alloc_size * element_size
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end function get_alloc_bytes
@@ -1442,26 +1679,43 @@ contains
     integer(int64) function get_aux_bytes(self, error_code)
     !! Returns minimum number of bytes required for auxiliary buffer
     !! which may be different from `alloc_bytes` when backend is pipelined
-        class(dtfft_plan_t),        intent(in)    :: self
+        class(dtfft_plan_t), target,        intent(in)    :: self
         !! Abstract plan
         integer(int32), optional,   intent(out)   :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr         !! Error code
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_aux_bytes = 0
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
-        if ( self%is_reshape_enabled ) then
-            get_aux_bytes = self%rplan%get_aux_bytes()
+        if ( plan%is_reshape_enabled ) then
+            get_aux_bytes = plan%rplan%get_aux_bytes()
         endif
 
-        get_aux_bytes = max( get_aux_bytes, self%plan%get_aux_bytes() )
+        get_aux_bytes = max( get_aux_bytes, plan%plan%get_aux_bytes() )
         ! Pipelined backend returns non-zero value when workspace is needed.
         ! `dtfft_plan_t` always needs aux buffer in order to support inplace execution
-        get_aux_bytes = get_aux_bytes + self%get_alloc_bytes()
+        get_aux_bytes = get_aux_bytes + fft_workspace_bytes(plan)
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end function get_aux_bytes
+
+    integer(int64) function fft_workspace_bytes(plan)
+        class(dtfft_plan_t), intent(in) :: plan
+
+        fft_workspace_bytes = plan%get_alloc_bytes()
+        if (.not. any(plan%exchange_needs_aux)) return
+        select type (plan)
+        class is (dtfft_plan_mixed_t)
+            ! The exchange workspace follows the FFT buffer. Keep its complex elements aligned
+            ! when the largest pencil holds an odd number of real scalars.
+            if (plan%pencils(plan%ndims)%format /= DTFFT_FORMAT_REAL) then
+                fft_workspace_bytes = fft_workspace_bytes + modulo(-fft_workspace_bytes, plan%storage_size)
+            endif
+        end select
+    end function fft_workspace_bytes
 
     integer(int64) function get_aux_size_reshape(self, error_code)
     !! Returns minimum number of elements required for `reshape` auxiliary buffer
@@ -1479,21 +1733,23 @@ contains
 
     integer(int64) function get_aux_bytes_reshape(self, error_code)
     !! Returns minimum number of bytes required for `reshape` auxiliary buffer
-        class(dtfft_plan_t),        intent(in)    :: self
+        class(dtfft_plan_t), target,        intent(in)    :: self
         !! Abstract plan
         integer(int32), optional,   intent(out)   :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr         !! Error code
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_aux_bytes_reshape = 0
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
-        if ( .not. self%is_reshape_enabled )                                                        &
+        if ( .not. plan%is_reshape_enabled )                                                        &
         ierr = DTFFT_ERROR_RESHAPE_NOT_SUPPORTED
         CHECK_ERROR_AND_RETURN
 
-        get_aux_bytes_reshape = self%rplan%get_aux_bytes()
+        get_aux_bytes_reshape = plan%rplan%get_aux_bytes()
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end function get_aux_bytes_reshape
 
@@ -1513,35 +1769,39 @@ contains
 
     integer(int64) function get_aux_bytes_transpose(self, error_code)
     !! Returns minimum number of bytes required for `transpose` auxiliary buffer
-        class(dtfft_plan_t),        intent(in)    :: self
+        class(dtfft_plan_t), target,        intent(in)    :: self
         !! Abstract plan
         integer(int32), optional,   intent(out)   :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr         !! Error code
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_aux_bytes_transpose = 0
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        get_aux_bytes_transpose = self%plan%get_aux_bytes()
+        get_aux_bytes_transpose = plan%plan%get_aux_bytes()
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end function get_aux_bytes_transpose
 
     type(dtfft_executor_t) function get_executor(self, error_code)
     !! Returns FFT Executor associated with plan
-        class(dtfft_plan_t),        intent(in)    :: self
+        class(dtfft_plan_t), target,        intent(in)    :: self
         !! Abstract plan
         integer(int32), optional,   intent(out)   :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_executor = dtfft_executor_t(VARIABLE_NOT_SET)
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        get_executor = self%executor
+        get_executor = plan%executor
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end function get_executor
 
@@ -1554,12 +1814,14 @@ contains
         integer(int32),    optional,  intent(out) :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        dims => self%dims
+        dims => plan%dims
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end subroutine get_dims
 
@@ -1572,35 +1834,39 @@ contains
         integer(int32),    optional,  intent(out) :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        grid_dims => self%grid_dims
+        grid_dims => plan%grid_dims
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end subroutine get_grid_dims
 
     type(dtfft_precision_t) function get_precision(self, error_code)
     !! Returns precision of the plan
-        class(dtfft_plan_t),        intent(in)    :: self
+        class(dtfft_plan_t), target,        intent(in)    :: self
         !! Abstract plan
         integer(int32), optional,   intent(out)   :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_precision = dtfft_precision_t(VARIABLE_NOT_SET)
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        get_precision = self%precision
+        get_precision = plan%precision
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end function get_precision
 
     subroutine report(self, error_code)
     !! Prints plan-related information to stdout
-        class(dtfft_plan_t),        intent(in)  :: self
+        class(dtfft_plan_t), target,        intent(in)  :: self
         !! Abstract plan
         integer(int32), optional,   intent(out) :: error_code
         !! Optional error code returned to user
@@ -1608,24 +1874,26 @@ contains
         integer(int32)  :: i
         character(len=:), allocatable :: names
         type(string), allocatable :: strs(:)
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
         WRITE_REPORT("**Plan report**")
         WRITE_REPORT("  dtFFT Version        :  "//to_str(DTFFT_VERSION_MAJOR)//"."//to_str(DTFFT_VERSION_MINOR)//"."//to_str(DTFFT_VERSION_PATCH))
-        WRITE_REPORT("  Number of dimensions :  "//to_str(self%ndims))
-        WRITE_REPORT("  Global dimensions    :  "//get_grid_str(self%dims))
-        WRITE_REPORT("  Grid decomposition   :  "//get_grid_str(self%grid_dims))
-        if ( self%is_reshape_enabled ) then
+        WRITE_REPORT("  Number of dimensions :  "//to_str(plan%ndims))
+        WRITE_REPORT("  Global dimensions    :  "//get_grid_str(plan%dims))
+        WRITE_REPORT("  Grid decomposition   :  "//get_grid_str(plan%grid_dims))
+        if ( plan%is_reshape_enabled ) then
         block
             integer(int32), pointer :: comm_dims(:)
 
-            call self%rplan%get_grid(1_int8, comm_dims)
+            call plan%rplan%get_grid(1_int8, comm_dims)
         WRITE_REPORT("  Initial grid         :  "//get_grid_str(comm_dims))
-            call self%rplan%get_grid(2_int8, comm_dims)
+            call plan%rplan%get_grid(2_int8, comm_dims)
         WRITE_REPORT("  Final grid           :  "//get_grid_str(comm_dims))
-            if ( self%is_final_reshape_enabled ) then
+            if ( plan%is_final_reshape_enabled ) then
         WRITE_REPORT("  Final reshape enabled:  True")
             else
         WRITE_REPORT("  Final reshape enabled:  False")
@@ -1634,62 +1902,81 @@ contains
         endblock
         endif
 #ifdef DTFFT_WITH_CUDA
-        if ( self%is_hybrid ) then
-            allocate(strs(size(self%hybrid_platforms)))
-            do i = 1, size(self%hybrid_platforms)
-                strs(i) = string(get_platform_string(self%hybrid_platforms(i)))
+        if ( plan%is_hybrid ) then
+            allocate(strs(size(plan%hybrid_platforms)))
+            do i = 1, size(plan%hybrid_platforms)
+                strs(i) = string(get_platform_string(plan%hybrid_platforms(i)))
             enddo
             names = join(strs, ", ")
-            WRITE_REPORT("  Execution platform   :  Hybrid ("//names//")")
+        WRITE_REPORT("  Execution platform   :  Hybrid ("//names//")")
             call destroy_strings(strs)
             deallocate(names)
         else
-            WRITE_REPORT("  Execution platform   :  "//get_platform_string(self%platform))
+        WRITE_REPORT("  Execution platform   :  "//get_platform_string(plan%platform))
         endif
 #endif
 #ifdef DTFFT_WITH_OPENMP
-        if ( self%platform == DTFFT_PLATFORM_HOST ) then
+        if ( plan%platform == DTFFT_PLATFORM_HOST ) then
         WRITE_REPORT("  Number of OMP threads:  "//to_str(omp_get_max_threads()))
         endif
 #endif
-        select type( self )
+        select type( plan )
         class is ( dtfft_plan_c2c_t )
         WRITE_REPORT("  Plan type            :  Complex-to-Complex")
         class is ( dtfft_plan_r2r_t )
         WRITE_REPORT("  Plan type            :  Real-to-Real")
         class is ( dtfft_plan_r2c_t )
         WRITE_REPORT("  Plan type            :  Real-to-Complex")
+        class is ( dtfft_plan_mixed_t )
+            allocate(strs(plan%ndims))
+            do i = 1, plan%ndims
+                select case (plan%transforms(i)%val)
+                case (DTFFT_TRANSFORM_NONE%val)
+                    strs(i) = string("NONE")
+                case (DTFFT_TRANSFORM_C2C%val)
+                    strs(i) = string(PLAN_C2C%val)
+                case (DTFFT_TRANSFORM_R2C%val)
+                    strs(i) = string(PLAN_R2C%val)
+                case (DTFFT_TRANSFORM_R2R%val)
+                    strs(i) = string(PLAN_R2R%val)
+                end select
+            enddo
+        WRITE_REPORT("  Plan type            :  Mixed: "//join(strs, "/"))
+            if (plan%interleaved_output) then
+        WRITE_REPORT("  Complex output layout:  Interleaved")
+            endif
+            call destroy_strings(strs)
         endselect
-        WRITE_REPORT("  Plan precision       :  "//dtfft_get_precision_string(self%precision))
-        if ( self%is_hybrid ) then
-            allocate(strs(size(self%hybrid_ffts)))
-            do i = 1, size(self%hybrid_ffts)
-                strs(i) = string(dtfft_get_executor_string(self%hybrid_ffts(i)))
+        WRITE_REPORT("  Plan precision       :  "//dtfft_get_precision_string(plan%precision))
+        if ( plan%is_hybrid ) then
+            allocate(strs(size(plan%hybrid_ffts)))
+            do i = 1, size(plan%hybrid_ffts)
+                strs(i) = string(dtfft_get_executor_string(plan%hybrid_ffts(i)))
             enddo
             names = join(strs, ", ")
             WRITE_REPORT("  FFT Executor type    :  Hybrid ("//names//")")
             call destroy_strings(strs)
             deallocate(names)
         else
-            WRITE_REPORT("  FFT Executor type    :  "//dtfft_get_executor_string(self%executor))
+            WRITE_REPORT("  FFT Executor type    :  "//dtfft_get_executor_string(plan%executor))
         endif
-        if ( self%ndims == 3 ) then
-            if ( self%is_z_slab ) then
+        if ( plan%ndims == 3 ) then
+            if ( plan%is_z_slab ) then
         WRITE_REPORT("  Z-slab enabled       :  True")
             else
         WRITE_REPORT("  Z-slab enabled       :  False")
             endif
-            if ( self%is_y_slab ) then
+            if ( plan%is_y_slab ) then
         WRITE_REPORT("  Y-slab enabled       :  True")
             else
         WRITE_REPORT("  Y-slab enabled       :  False")
             endif
         endif
-        WRITE_REPORT("  Backend              :  "//dtfft_get_backend_string(self%plan%get_backend()))
-        if ( self%plan%get_backend() == DTFFT_BACKEND_ADAPTIVE ) call self%plan%report_backends()
-        if ( self%is_reshape_enabled ) then
-        WRITE_REPORT("  Reshape Backend      :  "//dtfft_get_backend_string(self%rplan%get_backend()))
-            if ( self%rplan%get_backend() == DTFFT_BACKEND_ADAPTIVE ) call self%rplan%report_backends()
+        WRITE_REPORT("  Backend              :  "//dtfft_get_backend_string(plan%plan%get_backend()))
+        if ( plan%plan%get_backend() == DTFFT_BACKEND_ADAPTIVE ) call plan%plan%report_backends()
+        if ( plan%is_reshape_enabled ) then
+        WRITE_REPORT("  Reshape Backend      :  "//dtfft_get_backend_string(plan%rplan%get_backend()))
+            if ( plan%rplan%get_backend() == DTFFT_BACKEND_ADAPTIVE ) call plan%rplan%report_backends()
         endif
         WRITE_REPORT("**End of report**")
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
@@ -1710,7 +1997,7 @@ contains
 
     subroutine save(self, filename, error_code)
     !! Saves plan to file
-        class(dtfft_plan_t),        intent(in)  :: self
+        class(dtfft_plan_t), target,        intent(in)  :: self
         !! Abstract plan
         character(len=*),           intent(in)  :: filename
         !! Name of file
@@ -1722,39 +2009,58 @@ contains
         integer(int8) :: d
         integer(int32) :: comm_size
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        ierr = fh%create(self%comm, filename, MPI_MODE_WRONLY + MPI_MODE_CREATE)
+        ierr = fh%create(plan%comm, filename, MPI_MODE_WRONLY + MPI_MODE_CREATE)
         CHECK_ERROR_AND_RETURN
 
         call fh%save(FILE_MAGIC)
-        plan_kind = get_plan_kind(self)
+        plan_kind = get_plan_kind(plan)
         call fh%save(plan_kind%val)
         call fh%save(ENDIAN_MARKER)
-        call fh%save(FILE_FORMAT_VERSION)
-        call MPI_Comm_size(self%comm, comm_size, ierr)
+        call fh%save(merge(MIXED_FORMAT_VERSION, STANDARD_FORMAT_VERSION, plan_kind == PLAN_MIXED))
+        call MPI_Comm_size(plan%comm, comm_size, ierr)
         call fh%save(comm_size)
-        call fh%save(self%ndims)
-        call fh%save(self%dims)
-        call fh%save(int(self%precision%val, int8))
-
-        call fh%save(self%is_custom_pencil)
-        if ( self%is_custom_pencil ) then
-            call self%user_pencil%save(fh)
-        endif
-        call fh%save(int(self%executor%val, int8), .true.)
-        call fh%save(int(self%platform%val, int8), .true.)
-        if ( plan_kind == PLAN_R2R .and. .not. self%is_transpose_plan ) then
-            do d = 1, self%ndims
-                call fh%save(int(self%r2r_kinds(d)%val, int8))
+        call fh%save(plan%ndims)
+        select type (plan)
+        class is (dtfft_plan_mixed_t)
+            do d = 1, plan%ndims
+                call fh%save(int(plan%transforms(d)%val, int8))
             enddo
+            call fh%save(plan%interleaved_output)
+        end select
+        call fh%save(plan%dims)
+        call fh%save(int(plan%precision%val, int8))
+
+        call fh%save(plan%is_custom_pencil)
+        if ( plan%is_custom_pencil ) then
+            call plan%user_pencil%save(fh)
         endif
-        call self%plan%save(fh)
-        call fh%save(self%is_reshape_enabled)
-        if ( self%is_reshape_enabled ) then
-            call self%rplan%save(fh)
+        call fh%save(int(plan%executor%val, int8), .true.)
+        call fh%save(int(plan%platform%val, int8), .true.)
+        if ( .not. plan%is_transpose_plan ) then
+            if ( plan_kind == PLAN_R2R ) then
+                do d = 1, plan%ndims
+                    call fh%save(int(plan%r2r_kinds(d)%val, int8))
+                enddo
+            endif
+            select type (plan)
+            class is (dtfft_plan_mixed_t)
+                do d = 1, plan%ndims
+                    if ( plan%transforms(d) == DTFFT_TRANSFORM_R2R ) &
+                        call fh%save(int(plan%r2r_kinds(d)%val, int8))
+                enddo
+            end select
+        endif
+        call plan%plan%save(fh)
+        call fh%save(plan%is_reshape_enabled)
+        if ( plan%is_reshape_enabled ) then
+            call plan%rplan%save(fh)
         endif
 
         call fh%destroy()
@@ -1774,12 +2080,49 @@ contains
         !! Optional error code returned to user
         integer(int32) :: ierr
         type(plan_kind_t) :: plan_kind
+        TYPE_MPI_COMM :: comm_
+
+        select type(self)
+        class is (dtfft_plan_mixed_t)
+            ierr = DTFFT_SUCCESS
+            if (self%is_created .or. allocated(self%internal_plan)) ierr = DTFFT_ERROR_PLAN_IS_CREATED
+            CHECK_ERROR_AND_RETURN
+            OPTVAL(comm_, MPI_COMM_WORLD, comm)
+            ierr = get_plan_kind_from_file(filename,comm_,plan_kind)
+            CHECK_ERROR_AND_RETURN
+            if (plan_kind == PLAN_C2C) allocate(dtfft_plan_c2c_t :: self%internal_plan)
+            if (plan_kind == PLAN_R2C) allocate(dtfft_plan_r2c_t :: self%internal_plan)
+            if (plan_kind == PLAN_R2R) allocate(dtfft_plan_r2r_t :: self%internal_plan)
+            if (allocated(self%internal_plan)) then
+                call load_internal(self%internal_plan, filename, comm, ierr)
+                self%is_created = ierr == DTFFT_SUCCESS
+                if (ierr /= DTFFT_SUCCESS) deallocate(self%internal_plan)
+                if (present(error_code)) error_code = ierr
+                return
+            endif
+        end select
+        call load_internal(self,filename,comm,error_code)
+    end subroutine load
+
+    subroutine load_internal(self, filename, comm, error_code)
+    !! Loads plan from file
+        class(dtfft_plan_t),        intent(inout)   :: self
+        !! Abstract plan
+        character(len=*),           intent(in)      :: filename
+        !! Name of file
+        TYPE_MPI_COMM,  optional,   intent(in)      :: comm
+        !! Communicator
+        integer(int32), optional,   intent(out)     :: error_code
+        !! Optional error code returned to user
+        integer(int32) :: ierr
+        type(plan_kind_t) :: plan_kind
         type(serializer) :: fh
         integer(int16) :: marker
         integer(int8) :: d, file_version, ndims, temp
         type(dtfft_precision_t) :: precision
         type(dtfft_executor_t) :: executor
         type(dtfft_r2r_kind_t), allocatable :: kinds(:)
+        type(dtfft_transform_t), allocatable :: transforms(:)
         type(dtfft_pencil_t) :: p
         integer(int32), allocatable :: dims(:)
         TYPE_MPI_COMM :: comm_
@@ -1812,7 +2155,8 @@ contains
         CHECK_ERROR_AND_RETURN
 
         call fh%load(file_version)
-        if ( file_version > FILE_FORMAT_VERSION .or. file_version < MIN_READABLE_FORMAT_VERSION ) then
+        if ( file_version > FILE_FORMAT_VERSION .or. file_version < MIN_READABLE_FORMAT_VERSION .or. &
+             (plan_kind == PLAN_MIXED .and. file_version < MIXED_FORMAT_VERSION) ) then
             ierr = DTFFT_ERROR_FILE_VERSION_MISMATCH
         endif
         if ( ierr /= DTFFT_SUCCESS .and. fh%get_open() ) call fh%destroy()
@@ -1826,6 +2170,20 @@ contains
         if ( ierr /= DTFFT_SUCCESS .and. fh%get_open() ) call fh%destroy()
         CHECK_ERROR_AND_RETURN
         call fh%load(ndims)
+        if ( .not. is_valid_dimension(ndims) ) then
+            ierr = DTFFT_ERROR_FILE_INVALID
+            call fh%destroy()
+        endif
+        CHECK_ERROR_AND_RETURN
+        select type (self)
+        class is (dtfft_plan_mixed_t)
+            allocate(transforms(ndims))
+            do d = 1, ndims
+                call fh%load(temp)
+                transforms(d)%val = int(temp, int32)
+            enddo
+            call fh%load(self%interleaved_output)
+        end select
         allocate(dims(ndims))
         call fh%load(dims)
         call fh%load(temp); precision%val = int(temp, int32)
@@ -1842,6 +2200,16 @@ contains
                 call fh%load(temp); kinds(d)%val = int(temp, int32)
             enddo
         endif
+        if (plan_kind == PLAN_MIXED) then
+            kinds = DTFFT_DCT_2
+            if ( executor /= DTFFT_EXECUTOR_NONE ) then
+                do d = 1, ndims
+                    if ( transforms(d) /= DTFFT_TRANSFORM_R2R ) cycle
+                    call fh%load(temp)
+                    kinds(d)%val = int(temp, int32)
+                enddo
+            endif
+        endif
         ierr = self%plan%load(fh)
         if ( ierr /= DTFFT_SUCCESS .and. fh%get_open() ) call fh%destroy()
         CHECK_ERROR_AND_RETURN
@@ -1857,6 +2225,8 @@ contains
         if ( self%is_custom_pencil ) then
             p = self%user_pencil%make_public()
             select type (self)
+            class is (dtfft_plan_mixed_t)
+                call self%create(p,transforms,kinds,comm,precision,DTFFT_ESTIMATE,executor,ierr)
             class is ( dtfft_plan_c2c_t )
                 call self%create(p, comm, precision, DTFFT_ESTIMATE, executor, ierr)
             class is ( dtfft_plan_r2c_t )
@@ -1866,6 +2236,8 @@ contains
             end select
         else
             select type (self)
+            class is (dtfft_plan_mixed_t)
+                call self%create(dims,transforms,kinds,comm,precision,DTFFT_ESTIMATE,executor,ierr)
             class is ( dtfft_plan_c2c_t )
                 call self%create(dims, comm, precision, DTFFT_ESTIMATE, executor, ierr)
             class is ( dtfft_plan_r2c_t )
@@ -1884,7 +2256,7 @@ contains
             call self%rplan%destroy(discard_loaded=.true.)
         endif
         if ( present(error_code) ) error_code = ierr
-    end subroutine load
+    end subroutine load_internal
 
     integer(int32) function get_plan_kind_from_file(filename, comm, plan_kind) result(ierr)
     !! Reads only the plan kind out of a plan file.
@@ -1938,6 +2310,8 @@ contains
 
         get_plan_kind = PLAN_KIND_NOT_SET
         select type ( plan )
+        type is (dtfft_plan_mixed_t)
+            get_plan_kind = PLAN_MIXED
         type is ( dtfft_plan_c2c_t )
             get_plan_kind = PLAN_C2C
         type is ( dtfft_plan_r2c_t )
@@ -1952,27 +2326,30 @@ contains
     !! Report compression ratios for all operations where compression was performed
     !! This function can be repeatedly called after plan creation and after execution
     !! to see how compression ratios evolve.
-        class(dtfft_plan_t),        intent(in)  :: self
+        class(dtfft_plan_t), target,        intent(in)  :: self
         !! Abstract plan
         integer(int32), optional,   intent(out) :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
         logical :: transpose_compressed, reshape_compressed
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
-        transpose_compressed = is_backend_compressed(self%plan%get_backend())
-        reshape_compressed = is_backend_compressed(self%rplan%get_backend())
+        transpose_compressed = is_backend_compressed(plan%plan%get_backend())
+        reshape_compressed = is_backend_compressed(plan%rplan%get_backend())
         if ( .not.transpose_compressed  .and. .not.reshape_compressed ) ierr = DTFFT_ERROR_COMPRESSION_NOT_USED
         CHECK_ERROR_AND_RETURN
 
         WRITE_REPORT("**Compression report**")
-        if ( self%is_reshape_enabled .and. reshape_compressed) then
-            call self%rplan%report_compression()
+        if ( plan%is_reshape_enabled .and. reshape_compressed) then
+            call plan%rplan%report_compression()
         endif
         if ( transpose_compressed ) then
-            call self%plan%report_compression()
+            call plan%plan%report_compression()
         endif
         WRITE_REPORT("**End of report**")
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
@@ -1981,61 +2358,69 @@ contains
 
     type(dtfft_backend_t) function get_backend(self, error_code)
     !! Returns selected backend during autotuning
-        class(dtfft_plan_t),        intent(in)  :: self
+        class(dtfft_plan_t), target,        intent(in)  :: self
         !! Abstract plan
         integer(int32), optional,   intent(out) :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_backend = DTFFT_BACKEND_NONE
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        get_backend = self%plan%get_backend()
+        get_backend = plan%plan%get_backend()
         if ( present( error_code ) ) error_code = ierr
     end function get_backend
 
     type(dtfft_backend_t) function get_reshape_backend(self, error_code)
     !! Returns selected reshape backend during autotuning
-        class(dtfft_plan_t),        intent(in)  :: self
+        class(dtfft_plan_t), target,        intent(in)  :: self
         !! Abstract plan
         integer(int32), optional,   intent(out) :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_reshape_backend = DTFFT_BACKEND_NONE
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
-        if ( .not. self%is_reshape_enabled ) ierr = DTFFT_ERROR_RESHAPE_NOT_SUPPORTED
+        if ( .not. plan%is_reshape_enabled ) ierr = DTFFT_ERROR_RESHAPE_NOT_SUPPORTED
         CHECK_ERROR_AND_RETURN
 
-        get_reshape_backend = self%rplan%get_backend()
+        get_reshape_backend = plan%rplan%get_backend()
         if ( present( error_code ) ) error_code = ierr
     end function get_reshape_backend
 
 #ifdef DTFFT_WITH_CUDA
     type(dtfft_platform_t) function get_platform(self, error_code)
         !! Returns execution platform of the plan (HOST or CUDA)
-        class(dtfft_plan_t),        intent(in)  :: self
+        class(dtfft_plan_t), target,        intent(in)  :: self
         !! Abstract plan
         integer(int32), optional,   intent(out) :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
+        class(dtfft_plan_t), pointer :: plan
 
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         get_platform = PLATFORM_NOT_SET
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        get_platform = self%platform
+        get_platform = plan%platform
         if ( present( error_code ) ) error_code = ierr
     end function get_platform
 
     subroutine get_stream_ptr(self, stream, error_code)
     !! Returns CUDA stream associated with plan
-        class(dtfft_plan_t),        intent(in)  :: self
+        class(dtfft_plan_t), target,        intent(in)  :: self
         !! Abstract plan
         type(dtfft_stream_t),       intent(out) :: stream
         !! dtFFT Stream
@@ -2043,14 +2428,17 @@ contains
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         stream = NULL_STREAM
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
-        if ( self%platform == DTFFT_PLATFORM_HOST ) ierr = DTFFT_ERROR_INVALID_USAGE
+        if ( plan%platform == DTFFT_PLATFORM_HOST ) ierr = DTFFT_ERROR_INVALID_USAGE
         CHECK_ERROR_AND_RETURN
 
-        stream = self%stream
+        stream = plan%stream
         if ( present( error_code ) ) error_code = ierr
     end subroutine get_stream_ptr
 
@@ -2100,7 +2488,7 @@ contains
 
     subroutine get_local_sizes(self, in_starts, in_counts, out_starts, out_counts, alloc_size, error_code)
     !! Obtain local starts and counts in ``real`` and ``fourier`` spaces
-        class(dtfft_plan_t),        intent(in)  :: self
+        class(dtfft_plan_t), target,        intent(in)  :: self
         !! Abstract plan
         integer(int32), optional,   intent(out) :: in_starts(:)
         !! Starts of local portion of data in ``real`` space (0-based)
@@ -2115,10 +2503,13 @@ contains
         integer(int32), optional,   intent(out) :: error_code
         !! Optional error code returned to user
         integer(int32)  :: ierr                 !! Error code
-        integer(int64) :: alloc_size_, alloc_size2, alloc_size3
+        integer(int64) :: brick_size, input_storage, element_size
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
         if ( .not. present(in_starts)       &
         .and..not. present(in_counts)       &
@@ -2127,30 +2518,30 @@ contains
         .and..not. present(alloc_size)) ierr = DTFFT_ERROR_INVALID_USAGE
         CHECK_ERROR_AND_RETURN
 
-        alloc_size_ = 0
-        alloc_size2 = 0
-        if ( self%is_reshape_enabled ) then
-            call get_local_sizes_private([self%bricks(1)], in_starts, in_counts, alloc_size=alloc_size_)
-            call get_local_sizes_private([self%bricks(2)], alloc_size=alloc_size3)
-            select type ( self )
-            class is (dtfft_plan_r2c_t)
-                alloc_size3 = alloc_size3 * 2
-            endselect
-            alloc_size_ = max(alloc_size_, alloc_size3)
-            if ( self%is_final_reshape_enabled ) then
-                call get_local_sizes_private([self%bricks(2)], out_starts=out_starts, out_counts=out_counts, alloc_size=alloc_size2)
-                select type ( self )
+        brick_size = 0
+        if ( plan%is_reshape_enabled ) then
+            call get_local_sizes_private([plan%bricks(1)], in_starts, in_counts)
+            if (present(alloc_size)) then
+                element_size = plan%get_element_size()
+                input_storage = plan%storage_size
+                select type (plan)
                 class is (dtfft_plan_r2c_t)
-                    alloc_size2 = alloc_size2 * 2
-                endselect
-            else
-                call self%get_local_sizes_internal(out_starts=out_starts, out_counts=out_counts, alloc_size=alloc_size2)
+                    input_storage = element_size
+                end select
+                brick_size = max(plan%bricks(1)%buffer_bytes(input_storage), &
+                                 plan%bricks(2)%buffer_bytes(plan%storage_size)) / element_size
             endif
-            call self%get_local_sizes_internal(alloc_size=alloc_size)
+            if ( plan%is_final_reshape_enabled ) then
+                call get_local_sizes_private([plan%bricks(2)], out_starts=out_starts, out_counts=out_counts)
+                call plan%get_local_sizes_internal(alloc_size=alloc_size)
+            else
+                call plan%get_local_sizes_internal(out_starts=out_starts, out_counts=out_counts, alloc_size=alloc_size)
+            endif
         else
-            call self%get_local_sizes_internal(in_starts, in_counts, out_starts, out_counts, alloc_size)
+            call plan%get_local_sizes_internal(in_starts, in_counts, out_starts, out_counts, alloc_size)
         endif
-        if ( present( alloc_size ) ) alloc_size = max( max(alloc_size_, alloc_size2), alloc_size )
+        ! Empty ranks still need valid buffer addresses for collective calls.
+        if ( present( alloc_size ) ) alloc_size = max(1_int64, brick_size, alloc_size)
         if ( present( error_code ) ) error_code = DTFFT_SUCCESS
     end subroutine get_local_sizes
 
@@ -2174,7 +2565,21 @@ contains
             if (present( in_starts ) )    in_starts(1:self%ndims)   = self%real_pencil%starts(1:self%ndims)
             if (present( in_counts ) )    in_counts(1:self%ndims)   = self%real_pencil%counts(1:self%ndims)
             call get_local_sizes_private(self%pencils, out_starts=out_starts, out_counts=out_counts, alloc_size=alloc_size, is_y_slab=self%is_y_slab)
-            if ( present( alloc_size ) )  alloc_size = max(int(product(self%real_pencil%counts), int64), 2 * alloc_size)
+            if ( present( alloc_size ) )  alloc_size = max(product(int(self%real_pencil%counts, int64)), 2 * alloc_size)
+        class is (dtfft_plan_mixed_t)
+            call get_local_sizes_private(self%pencils,in_starts,in_counts,out_starts,out_counts,is_y_slab=self%is_y_slab)
+            if (self%transforms(1) == DTFFT_TRANSFORM_R2C .and. present(in_counts)) in_counts(1) = self%dims(1)
+            if (present(alloc_size)) then
+                block
+                    integer :: axis
+                    alloc_size = maxval(self%pencils%buffer_bytes(self%storage_size)) / self%get_element_size()
+                    ! An R2C axis also needs space for its unreduced real input.
+                    do axis = 1,self%ndims
+                        if (self%transforms(axis) == DTFFT_TRANSFORM_R2C) alloc_size = max(alloc_size, &
+                            int(self%dims(axis),int64)*product(int(self%pencils(axis)%counts(2:),int64)))
+                    enddo
+                end block
+            endif
         class default
             call get_local_sizes_private(self%pencils, in_starts, in_counts, out_starts, out_counts, alloc_size, is_y_slab=self%is_y_slab)
         endselect
@@ -2193,7 +2598,7 @@ contains
     end function get_alloc_size
 
     integer(int32) function create_private(self, sngl_type, sngl_storage_size, dbl_type, dbl_storage_size, dims, pencil, &
-        comm, precision, effort, executor, kinds, sngl_type_init, sngl_storage_size_init, dbl_type_init, dbl_storage_size_init)
+        comm, kinds, sngl_type_init, sngl_storage_size_init, dbl_type_init, dbl_storage_size_init, transforms)
     !! Creates core
         class(dtfft_plan_t),              intent(inout) :: self
         !! Abstract plan
@@ -2211,12 +2616,6 @@ contains
         !! Pencil of local portion of data
         TYPE_MPI_COMM,          optional, intent(in)    :: comm
         !! User-defined communicator
-        type(dtfft_precision_t),optional, intent(in)    :: precision
-        !! Precision of transform: `DTFFT_SINGLE` or `DTFFT_DOUBLE`
-        type(dtfft_effort_t),   optional, intent(in)    :: effort
-        !! Effort level for the plan creation
-        type(dtfft_executor_t), optional, intent(in)    :: executor
-        !! Type of External FFT Executor
         type(dtfft_r2r_kind_t), optional, intent(in)    :: kinds(:)
         !! Kinds of R2R transform
         TYPE_MPI_DATATYPE,      optional, intent(in)    :: sngl_type_init
@@ -2227,6 +2626,7 @@ contains
         !! MPI_Datatype for double precision plan (should be passed only for R2C plans)
         integer(int64),         optional, intent(in)    :: dbl_storage_size_init
         !! Number of bytes needed to store single element (double precision) (should be passed only for R2C plans)
+        type(dtfft_transform_t), optional, intent(in) :: transforms(:)
 #define __FUNC__ create_private
         TYPE_MPI_DATATYPE       :: base_dtype           !! MPI_Datatype for current precision
         integer(int64)          :: base_storage         !! Number of bytes needed to store single element
@@ -2237,17 +2637,7 @@ contains
         integer(int64)          :: base_storage_init    !! Number of bytes needed to store single element for R2C initial precision
 
         create_private = DTFFT_SUCCESS
-        CHECK_INTERNAL_CALL( init_internal() )
         OPTVAL(comm_, MPI_COMM_WORLD, comm)
-        if ( GET_MPI_VALUE(comm_) == GET_MPI_VALUE(MPI_COMM_NULL) ) then
-            create_private = DTFFT_ERROR_INVALID_COMM_TYPE
-            return
-        endif
-        create_private = self%check_create_args(dims, pencil, comm, precision, effort, executor, kinds)
-        ALL_REDUCE(create_private, MPI_INTEGER, MPI_MAX, comm_, ierr)
-        if ( create_private /= DTFFT_SUCCESS ) return
-
-        CHECK_INTERNAL_CALL( check_collective_plan_args(self, comm_, present(pencil), kinds) )
         self%is_hybrid = .false.
 #ifdef DTFFT_WITH_CUDA
         self%is_hybrid = .not. is_same_value(int(self%platform%val, int32), comm_)
@@ -2314,7 +2704,7 @@ contains
 
         self%is_reshape_enabled = .false.
         self%is_final_reshape_enabled = .false.
-        self%is_global_reshape_aux_required = .false.
+        self%exchange_needs_aux = .false.
         self%is_custom_pencil = present(pencil)
         call self%user_pencil%destroy()
         if ( present(pencil) ) then
@@ -2335,6 +2725,7 @@ contains
             integer(int32) :: fsize
             type(pencil_) :: temp_pencil
             type(dtfft_backend_t) :: backend
+            logical :: interleaved_output
 
             CHECK_INTERNAL_CALL( ipencil%create(pencil, comm_) )
             call MPI_Comm_size(ipencil%comms(1), fsize, ierr)
@@ -2385,24 +2776,33 @@ contains
                 endselect
 
                 create_private = self%plan%create(self%platform, fixed_dims, comm_, self%effort, base_dtype, &
-                    base_storage, self%is_hybrid, self%comm, self%comms, self%pencils, opencil)
+                    base_storage, self%is_hybrid, self%comm, self%comms, self%pencils, opencil, transforms)
                 if ( create_private /= DTFFT_SUCCESS ) then
                     call opencil%destroy()
                     call ipencil%destroy()
                     return
                 endif
 
+                interleaved_output = .false.
                 select type( self )
                 class is ( dtfft_plan_r2c_t )
                     opencil%counts(1) = self%dims(1)
-                    self%real_pencil = pencil_(self%ndims, 1_int8, self%dims, self%comms, lstarts=opencil%starts, lcounts=opencil%counts)
+                    call self%real_pencil%create(self%ndims, 1_int8, self%dims, self%comms, lstarts=opencil%starts, lcounts=opencil%counts)
                     temp_pencil = self%pencils(1)
                     self%pencils(1) = self%real_pencil
+                class is (dtfft_plan_mixed_t)
+                    interleaved_output = self%interleaved_output
+                    temp_pencil = self%pencils(1)
+                    if (transforms(1) == DTFFT_TRANSFORM_R2C) then
+                        self%pencils(1)%counts(1) = self%dims(1)
+                        self%pencils(1)%format = DTFFT_FORMAT_REAL
+                    endif
                 endselect
                 call opencil%destroy()
 
                 create_private = self%rplan%create(self%platform, ipencil, self%pencils, comm_, self%comms, base_dtype, base_storage, &
-                    self%effort, self%plan%get_backend(), base_dtype_init, base_storage_init, self%is_hybrid, self%bricks, self%is_final_reshape_enabled)
+                    self%effort, self%plan%get_backend(), base_dtype_init, base_storage_init, self%is_hybrid, self%bricks, &
+                    self%is_final_reshape_enabled, interleaved_output=interleaved_output)
                 if ( create_private /= DTFFT_SUCCESS ) then
                     call self%plan%destroy()
                     do d = 1, self%ndims
@@ -2415,6 +2815,8 @@ contains
 
                 select type( self )
                 class is ( dtfft_plan_r2c_t )
+                    self%pencils(1) = temp_pencil
+                class is (dtfft_plan_mixed_t)
                     self%pencils(1) = temp_pencil
                 endselect
 
@@ -2435,7 +2837,7 @@ contains
                 endselect
 
                 create_private = self%plan%create(self%platform, fixed_dims, comm_, self%effort, base_dtype, base_storage, self%is_hybrid, &
-                    self%comm, self%comms, self%pencils, ipencil)
+                    self%comm, self%comms, self%pencils, ipencil, transforms)
                 if ( create_private /= DTFFT_SUCCESS ) then
                     call ipencil%destroy()
                     return
@@ -2445,7 +2847,7 @@ contains
                     select type( self )
                     class is ( dtfft_plan_r2c_t )
                         ipencil%counts(1) = self%dims(1)
-                        self%real_pencil = pencil_(self%ndims, 1_int8, self%dims, self%comms, lstarts=ipencil%starts, lcounts=ipencil%counts)
+                        call self%real_pencil%create(self%ndims, 1_int8, self%dims, self%comms, lstarts=ipencil%starts, lcounts=ipencil%counts)
                     endselect
                 endblock
             endif
@@ -2454,16 +2856,16 @@ contains
         endblock
         else
             CHECK_INTERNAL_CALL( self%plan%create(self%platform, dims, comm_, self%effort, base_dtype, base_storage, self%is_hybrid, \
-                self%comm, self%comms, self%pencils) )
+                self%comm, self%comms, self%pencils, transforms=transforms) )
         endif
 
         block
-            integer(int32) :: local_aux_required, global_aux_required
+            integer(int32) :: local_aux_required(2), global_aux_required(2)
 
-            local_aux_required = merge(1_int32, 0_int32, &
-                self%plan%is_aux_needed() .or. self%rplan%is_aux_needed())
-            call MPI_Allreduce(local_aux_required, global_aux_required, 1, MPI_INTEGER4, MPI_MAX, self%comm, ierr)
-            self%is_global_reshape_aux_required = global_aux_required /= 0
+            local_aux_required(CHECK_AUX_CALLED_BY_TRANSPOSE) = merge(1, 0, self%plan%is_aux_needed())
+            local_aux_required(CHECK_AUX_CALLED_BY_RESHAPE) = merge(1, 0, self%rplan%is_aux_needed())
+            call MPI_Allreduce(local_aux_required, global_aux_required, 2, MPI_INTEGER4, MPI_MAX, self%comm, ierr)
+            self%exchange_needs_aux = global_aux_required /= 0
         endblock
 
         self%is_z_slab = self%plan%get_z_slab()
@@ -2502,18 +2904,46 @@ contains
 #undef __FUNC__
     end function create_private
 
-    integer(int32) function check_collective_plan_args(self, comm, with_pencil, kinds) result(error_code)
+    integer(int32) function check_plan_args(self, dims, pencil, comm, precision, effort, executor, kinds, transforms) result(error_code)
+    !! Validates constructor arguments on all ranks before creating the plan.
+        class(dtfft_plan_t),               intent(inout) :: self
+        integer(int32),          optional, intent(in)    :: dims(:)
+        type(dtfft_pencil_t),    optional, intent(in)    :: pencil
+        TYPE_MPI_COMM,           optional, intent(in)    :: comm
+        type(dtfft_precision_t), optional, intent(in)    :: precision
+        type(dtfft_effort_t),    optional, intent(in)    :: effort
+        type(dtfft_executor_t),  optional, intent(in)    :: executor
+        type(dtfft_r2r_kind_t),  optional, intent(in)    :: kinds(:)
+        type(dtfft_transform_t), optional, intent(in)    :: transforms(:)
+        TYPE_MPI_COMM :: comm_
+
+        CHECK_CALL( init_internal(), error_code )
+        OPTVAL(comm_, MPI_COMM_WORLD, comm)
+        if ( GET_MPI_VALUE(comm_) == GET_MPI_VALUE(MPI_COMM_NULL) ) then
+            error_code = DTFFT_ERROR_INVALID_COMM_TYPE
+            return
+        endif
+        CHECK_CALL( self%check_create_args(dims, pencil, comm, precision, effort, executor, kinds, transforms), error_code )
+        CHECK_CALL( check_collective_plan_args(self, comm_, present(pencil), kinds, transforms), error_code )
+    end function check_plan_args
+
+    integer(int32) function check_collective_plan_args(self, comm, with_pencil, kinds, transforms) result(error_code)
         class(dtfft_plan_t), intent(in) :: self
         TYPE_MPI_COMM,       intent(in) :: comm
         logical,             intent(in) :: with_pencil
         type(dtfft_r2r_kind_t), optional, intent(in) :: kinds(:)
+        type(dtfft_transform_t), optional, intent(in) :: transforms(:)
         type(plan_kind_t) :: plan_kind
-        type(dtfft_transpose_mode_t) :: transpose_mode
+        type(dtfft_transpose_mode_t)                  :: transpose_mode
+        integer(int32), allocatable                   :: temp(:)
+        type(dtfft_format_t) :: formats(0:self%ndims) !! Input and per-axis formats used to validate collective settings.
+        integer(int32) :: i
 
         error_code = DTFFT_SUCCESS
         plan_kind = get_plan_kind(self)
         if ( .not. is_same_value([merge(1_int32, 0_int32, plan_kind == PLAN_R2C), &
                                   merge(1_int32, 0_int32, plan_kind == PLAN_R2R), int(self%ndims, int32), &
+                                  merge(1_int32, 0_int32, present(transforms)), &
                                   merge(1_int32, 0_int32, with_pencil), &
                                   merge(1_int32, 0_int32, self%is_transpose_plan)], comm) ) then
             WRITE_ERROR("Ranks must agree on the plan type, dimension count and input layout")
@@ -2534,11 +2964,46 @@ contains
                 return
             endif
         endif
-        if ( plan_kind == PLAN_R2R .and. .not. self%is_transpose_plan ) then
-            if ( .not. is_same_value(kinds(:self%ndims)%val, comm) ) then
+        if ( present(transforms) ) then
+            allocate(temp(size(transforms)))
+            do i = 1, size(temp)
+                temp(i) = transforms(i)%val
+            enddo
+            if ( .not. is_same_value(temp, comm) ) then
+                error_code = DTFFT_ERROR_INVALID_USAGE
+                return
+            endif
+            deallocate(temp)
+            formats = mixed_pencil_formats(transforms)
+            if ( .not. self%is_loading .and. .not. self%is_transpose_plan .and. &
+                formats(self%ndims) == DTFFT_FORMAT_COMPLEX_PLANAR ) then
+                if ( .not. is_same_value(merge(1_int32, 0_int32, get_conf_interleaved_output()), comm) ) then
+                    WRITE_ERROR("Ranks must agree on interleaved_output")
+                    error_code = DTFFT_ERROR_INVALID_USAGE
+                    return
+                endif
+            endif
+            if ( .not. self%is_transpose_plan .and. any(transforms == DTFFT_TRANSFORM_R2R) ) then
+                allocate(temp(size(transforms)))
+                do i = 1, size(temp)
+                    temp(i) = kinds(i)%val
+                enddo
+                if ( .not. is_same_value(pack(temp, transforms == DTFFT_TRANSFORM_R2R), comm) ) then
+                    error_code = DTFFT_ERROR_INVALID_USAGE
+                    return
+                endif
+                deallocate(temp)
+            endif
+        else if ( plan_kind == PLAN_R2R .and. .not. self%is_transpose_plan ) then
+            allocate(temp(size(kinds)))
+            do i = 1, size(temp)
+                temp(i) = kinds(i)%val
+            enddo
+            if ( .not. is_same_value(temp, comm) ) then
                 error_code = DTFFT_ERROR_INVALID_R2R_KINDS
                 return
             endif
+            deallocate(temp)
         endif
         transpose_mode = get_conf_transpose_mode()
         if ( .not. is_same_value([int(transpose_mode%val, int32), &
@@ -2598,11 +3063,11 @@ contains
             endif
             call MPI_Comm_free(gpu_comm, ierr)
         endif
-        ALL_REDUCE(error_code, MPI_INTEGER, MPI_MAX, comm, ierr)
+        ALL_REDUCE_INPLACE(error_code, MPI_INTEGER, MPI_MAX, comm, ierr)
     end function check_plan_devices
 #endif
 
-    integer(int32) function check_create_args(self, dims, pencil, comm, precision, effort, executor, kinds)
+    integer(int32) function check_create_args(self, dims, pencil, comm, precision, effort, executor, kinds, transforms)
     !! Check arguments provided by user and sets private variables
         class(dtfft_plan_t),                intent(inout) :: self
         !! Abstract plan
@@ -2620,11 +3085,23 @@ contains
         !! Type of External FFT Executor
         type(dtfft_r2r_kind_t), optional,   intent(in)    :: kinds(:)
         !! Kinds of R2R transform
+        type(dtfft_transform_t), optional,   intent(in)    :: transforms(:)
+        !! Transform for each axis of a mixed plan
 #define __FUNC__ check_create_args
         integer(int32)          :: ierr             !! Error code
         integer(int32)          :: top_type         !! MPI Comm topology type
         integer(int32)          :: dim              !! Counter
+        logical :: needs_r2r_kinds
 
+        check_create_args = DTFFT_ERROR_PLAN_IS_CREATED
+        if ( self%is_created ) return
+        needs_r2r_kinds = .false.
+        select type ( self )
+        class is ( dtfft_plan_mixed_t )
+            if ( allocated(self%internal_plan) ) return
+        class is ( dtfft_plan_r2r_t )
+            needs_r2r_kinds = .true.
+        end select
         check_create_args = DTFFT_SUCCESS
         if ( .not. self%is_loading ) then
             self%platform = get_conf_platform()
@@ -2639,6 +3116,10 @@ contains
 #endif
         if ( allocated(self%dims) ) deallocate(self%dims)
         if ( present(dims) ) then
+            if ( size(dims) > huge(self%ndims) ) then
+                check_create_args = DTFFT_ERROR_INVALID_N_DIMENSIONS
+                return
+            endif
             self%ndims = size(dims, kind=int8)
             CHECK_INPUT_PARAMETER(self%ndims, is_valid_dimension, DTFFT_ERROR_INVALID_N_DIMENSIONS)
             if ( any(dims <= 0) ) then
@@ -2647,11 +3128,8 @@ contains
             endif
             allocate( self%dims, source=dims )
         else
-            self%ndims = pencil%ndims
-            if ( self%ndims == 0 ) then
-                check_create_args = DTFFT_ERROR_PENCIL_NOT_INITIALIZED
-                return
-            endif
+            CHECK_INTERNAL_CALL( pencil%check_shape() )
+            self%ndims = size(pencil%starts, kind=int8)
         endif
 
         if ( present(comm) ) then
@@ -2690,21 +3168,40 @@ contains
         endif
         if ( self%executor == DTFFT_EXECUTOR_NONE ) self%is_transpose_plan = .true.
 
-        if ( .not. self%is_transpose_plan ) then
-            select type (self)
-            class is (dtfft_plan_r2r_t)
-                if ( .not. present(kinds) ) then
-                    check_create_args = DTFFT_ERROR_MISSING_R2R_KINDS
+        if ( present(transforms) ) then
+            if ( size(transforms) /= self%ndims ) then
+                check_create_args = DTFFT_ERROR_INVALID_N_DIMENSIONS
+                return
+            endif
+            if (all(transforms == DTFFT_TRANSFORM_NONE)) then
+                check_create_args = DTFFT_ERROR_INVALID_USAGE
+                return
+            endif
+            do dim = 1, self%ndims
+                CHECK_INPUT_PARAMETER(transforms(dim), is_valid_transform_type, DTFFT_ERROR_INVALID_USAGE)
+                if ( transforms(dim) == DTFFT_TRANSFORM_R2C .and. &
+                     any(transforms(:dim-1) == DTFFT_TRANSFORM_C2C .or. transforms(:dim-1) == DTFFT_TRANSFORM_R2C) ) then
+                    check_create_args = DTFFT_ERROR_INVALID_USAGE
                     return
                 endif
-                if ( size(kinds) < self%ndims ) then
-                    check_create_args = DTFFT_ERROR_INVALID_R2R_KINDS
-                    return
+            enddo
+            needs_r2r_kinds = any(transforms == DTFFT_TRANSFORM_R2R)
+        endif
+        if ( needs_r2r_kinds .and. .not. self%is_transpose_plan ) then
+            if ( .not. present(kinds) ) then
+                check_create_args = DTFFT_ERROR_MISSING_R2R_KINDS
+                return
+            endif
+            if ( size(kinds) < self%ndims .or. (present(transforms) .and. size(kinds) /= self%ndims) ) then
+                check_create_args = DTFFT_ERROR_INVALID_R2R_KINDS
+                return
+            endif
+            do dim = 1, self%ndims
+                if ( present(transforms) ) then
+                    if ( transforms(dim) /= DTFFT_TRANSFORM_R2R ) cycle
                 endif
-                do dim = 1, self%ndims
-                    CHECK_INPUT_PARAMETER(kinds(dim), is_valid_r2r_kind, DTFFT_ERROR_INVALID_R2R_KINDS)
-                enddo
-            end select
+                CHECK_INPUT_PARAMETER(kinds(dim), is_valid_r2r_kind, DTFFT_ERROR_INVALID_R2R_KINDS)
+            enddo
         endif
 #undef __FUNC__
     end function check_create_args
@@ -2734,6 +3231,10 @@ contains
                 INTERNAL_ERROR("Executor type unrecognized")
             endif
         enddo
+        select type (self)
+        class is (dtfft_plan_mixed_t)
+            return
+        end select
         if( self%is_z_slab .or. self%is_y_slab ) return
 
         allocate(kinds_(self%ndims))
@@ -2746,7 +3247,7 @@ contains
                 if ( dim == dim2 ) cycle
                 select type ( self )
                 class is ( dtfft_plan_r2c_t )
-                    if ( dim == 1 ) cycle
+                    if ( dim2 == 1 ) cycle
                 endselect
                 if ( self%pencils(dim)%counts(1) == self%pencils(dim2)%counts(1)                    &
                     .and. product(self%pencils(dim)%counts) == product(self%pencils(dim2)%counts)  &
@@ -2770,38 +3271,29 @@ contains
         !! Auxiliary buffer pointer
         type(c_ptr),                    intent(out)   :: aux2_ptr
         !! Second Auxiliary buffer pointer (used transpose/reshape operations)
-        integer(int64)                                :: alloc_size, shift_size
-        !! Number of elements to be allocated
+        integer(int64)                                :: alloc_size
+        !! Number of bytes to allocate
         integer(int32) :: ierr
-        logical :: is_reshape_aux_required
 
-        shift_size = max(self%get_alloc_bytes(), FLOAT_STORAGE_SIZE)
-        if ( called_by == CHECK_AUX_CALLED_BY_EXECUTE ) then
-            is_reshape_aux_required = self%is_global_reshape_aux_required
-        else
-            is_reshape_aux_required = self%plan%is_aux_needed() .or. self%rplan%is_aux_needed()
-        endif
+        aux_ptr = aux
         aux2_ptr = c_null_ptr
-        if ( self%is_aux_alloc .or. .not.is_null_ptr(aux) ) then
-            if ( self%is_aux_alloc ) then
-                aux_ptr = self%aux_ptr
-            else
-                aux_ptr = aux
-            endif
-            if ( called_by == CHECK_AUX_CALLED_BY_EXECUTE .and. is_reshape_aux_required ) then
-                aux2_ptr = ptr_offset(aux_ptr, shift_size)
-            endif
-            return
+        if (called_by /= CHECK_AUX_CALLED_BY_EXECUTE) then
+            ! All ranks must agree before skipping a potentially collective allocation.
+            if (.not. self%exchange_needs_aux(called_by)) return
         endif
 
-        alloc_size = self%get_aux_bytes()
-        WRITE_DEBUG("Allocating auxiliary buffer of "//to_str(alloc_size)//" bytes")
-        self%aux_ptr = self%mem_alloc_ptr(alloc_size, ierr);  DTFFT_CHECK(ierr)
-        aux_ptr = self%aux_ptr
-        if ( called_by == CHECK_AUX_CALLED_BY_EXECUTE .and. is_reshape_aux_required) then
-            aux2_ptr = ptr_offset(self%aux_ptr, shift_size)
+        if (self%is_aux_alloc) then
+            aux_ptr = self%aux_ptr
+        else if (is_null_ptr(aux)) then
+            alloc_size = self%get_aux_bytes()
+            WRITE_DEBUG("Allocating auxiliary buffer of "//to_str(alloc_size)//" bytes")
+            self%aux_ptr = self%mem_alloc_ptr(alloc_size, ierr);  DTFFT_CHECK(ierr)
+            self%is_aux_alloc = .true.
+            aux_ptr = self%aux_ptr
         endif
-        self%is_aux_alloc = .true.
+        if (called_by == CHECK_AUX_CALLED_BY_EXECUTE .and. any(self%exchange_needs_aux)) then
+            aux2_ptr = ptr_offset(aux_ptr, fft_workspace_bytes(self))
+        endif
     end subroutine check_aux
 
     subroutine create_r2r(self, dims, kinds, comm, precision, effort, executor, error_code)
@@ -2875,15 +3367,11 @@ contains
         integer(int32)          :: dim                !! Counter
         type(dtfft_r2r_kind_t)  :: r2r_kinds(2)       !! Transposed Kinds of R2R transform
 
-        create_r2r_internal = DTFFT_SUCCESS
-        if ( self%is_created ) then
-            create_r2r_internal = DTFFT_ERROR_PLAN_IS_CREATED
-            return
-        endif
+        CHECK_INTERNAL_CALL( check_plan_args(self, dims, pencil, comm, precision, effort, executor, kinds) )
 
         PHASE_BEGIN("dtfft_create_r2r", COLOR_CREATE)
         CHECK_INTERNAL_CALL( self%create_private(MPI_REAL, FLOAT_STORAGE_SIZE, MPI_REAL8, DOUBLE_STORAGE_SIZE, \
-            dims=dims, pencil=pencil, comm=comm, precision=precision, effort=effort, executor=executor, kinds=kinds) )
+            dims=dims, pencil=pencil, comm=comm, kinds=kinds) )
 
         if ( .not. self%is_transpose_plan ) then
             do dim = 1, self%ndims
@@ -2971,20 +3459,16 @@ contains
         !! Type of External FFT Executor
 #define __FUNC__ create_c2c_internal
 
-    create_c2c_internal = DTFFT_SUCCESS
-    if ( self%is_created ) then
-      create_c2c_internal = DTFFT_ERROR_PLAN_IS_CREATED
-      return
-    endif
+    CHECK_INTERNAL_CALL( check_plan_args(self, dims, pencil, comm, precision, effort, executor) )
 
     PHASE_BEGIN("dtfft_create_c2c", COLOR_CREATE)
-    CHECK_INTERNAL_CALL( self%create_c2c_core(dims, pencil, comm, precision, effort, executor) )
+    CHECK_INTERNAL_CALL( self%create_c2c_core(dims, pencil, comm) )
     self%is_created = .true.
     PHASE_END("dtfft_create_c2c")
 #undef __FUNC__
     end function create_c2c_internal
 
-    integer(int32) function create_c2c_core(self, dims, pencil, comm, precision, effort, executor, sngl_type_init, sngl_storage_size_init, dbl_type_init, dbl_storage_size_init)
+    integer(int32) function create_c2c_core(self, dims, pencil, comm, sngl_type_init, sngl_storage_size_init, dbl_type_init, dbl_storage_size_init)
     !! Creates plan for both C2C and R2C
         class(dtfft_core_c2c),            intent(inout) :: self
         !! C2C Plan
@@ -2994,12 +3478,6 @@ contains
         !! Pencil of data to be transformed
         TYPE_MPI_COMM,          optional, intent(in)    :: comm
         !! Communicator
-        type(dtfft_precision_t),optional, intent(in)    :: precision
-        !! Presicion of Transform
-        type(dtfft_effort_t),   optional, intent(in)    :: effort
-        !! Effort level for the plan creation
-        type(dtfft_executor_t), optional, intent(in)    :: executor
-        !! Type of External FFT Executor
         TYPE_MPI_DATATYPE,      optional, intent(in)    :: sngl_type_init
         !! MPI_Datatype for single precision plan (should be passed only for R2C plans)
         integer(int64),         optional, intent(in)    :: sngl_storage_size_init
@@ -3014,7 +3492,7 @@ contains
         type(fft_rank_t)        :: fft_rank             !! Rank of FFT transform
 
         CHECK_INTERNAL_CALL( self%create_private(MPI_COMPLEX, COMPLEX_STORAGE_SIZE, MPI_DOUBLE_COMPLEX, DOUBLE_COMPLEX_STORAGE_SIZE, \
-            dims=dims, pencil=pencil, comm=comm, precision=precision, effort=effort, executor=executor, sngl_type_init=sngl_type_init, \
+            dims=dims, pencil=pencil, comm=comm, sngl_type_init=sngl_type_init, \
             sngl_storage_size_init=sngl_storage_size_init, dbl_type_init=dbl_type_init, dbl_storage_size_init=dbl_storage_size_init) )
 
         if ( self%is_transpose_plan ) return
@@ -3096,29 +3574,23 @@ contains
         integer(int32),   allocatable     :: fixed_dims(:)      !! Fixed dimensions for R2C
         type(fft_rank_t)                  :: fft_rank           !! Rank of FFT transform
 
-        create_r2c_internal = DTFFT_SUCCESS
-        if ( self%is_created ) then
-            create_r2c_internal = DTFFT_ERROR_PLAN_IS_CREATED
-            return
-        endif
+        CHECK_INTERNAL_CALL( check_plan_args(self, dims, pencil, comm, precision, effort, executor) )
 
         PHASE_BEGIN("dtfft_create_r2c", COLOR_CREATE)
         if ( present(dims) ) then
             allocate(fixed_dims, source=dims)
             fixed_dims(1) = int(dims(1) / 2, int32) + 1
-            CHECK_INTERNAL_CALL( self%create_c2c_core(dims=fixed_dims, comm=comm, precision=precision, effort=effort, \
-                executor=executor, sngl_type_init=MPI_REAL, sngl_storage_size_init=FLOAT_STORAGE_SIZE, dbl_type_init=MPI_REAL8, \
+            CHECK_INTERNAL_CALL( self%create_c2c_core(dims=fixed_dims, comm=comm, \
+                sngl_type_init=MPI_REAL, sngl_storage_size_init=FLOAT_STORAGE_SIZE, dbl_type_init=MPI_REAL8, \
                 dbl_storage_size_init=DOUBLE_STORAGE_SIZE) )
             deallocate( fixed_dims )
 
-            self%real_pencil = pencil_(self%ndims, 1_int8, dims, self%comms)
-            deallocate( self%dims )
-            allocate( self%dims, source=dims )
+            call self%real_pencil%create(self%ndims, 1_int8, dims, self%comms)
         else
             ! Do not know global dimensions
             ! They are computed when private pencil is created
-            CHECK_INTERNAL_CALL( self%create_c2c_core(pencil=pencil, comm=comm, precision=precision, effort=effort, \
-                executor=executor, sngl_type_init=MPI_REAL, sngl_storage_size_init=FLOAT_STORAGE_SIZE, dbl_type_init=MPI_REAL8, \
+            CHECK_INTERNAL_CALL( self%create_c2c_core(pencil=pencil, comm=comm, \
+                sngl_type_init=MPI_REAL, sngl_storage_size_init=FLOAT_STORAGE_SIZE, dbl_type_init=MPI_REAL8, \
                 dbl_storage_size_init=DOUBLE_STORAGE_SIZE) )
         endif
 
@@ -3131,9 +3603,167 @@ contains
 #undef __FUNC__
     end function create_r2c_internal
 
+    subroutine create_mixed(self, dims, transforms, kinds, comm, precision, effort, executor, error_code)
+    !! Mixed Generic Plan Constructor
+        class(dtfft_plan_mixed_t),        intent(inout) :: self
+        !! Mixed Plan
+        integer(int32),                   intent(in)    :: dims(:)
+        !! Global dimensions of transform
+        type(dtfft_transform_t),          intent(in)    :: transforms(:)
+        !! Type of transforms to create
+        type(dtfft_r2r_kind_t), optional, intent(in)    :: kinds(:)
+        !! Kinds of R2R transform
+        TYPE_MPI_COMM,          optional, intent(in)    :: comm
+        !! Communicator
+        type(dtfft_precision_t),optional, intent(in)    :: precision
+        !! Presicion of Transform
+        type(dtfft_effort_t),   optional, intent(in)    :: effort
+        !! Effort level for the plan creation
+        type(dtfft_executor_t), optional, intent(in)    :: executor
+        !! Type of External FFT Executor
+        integer(int32),         optional, intent(out)   :: error_code
+        !! Optional Error Code returned to user
+        integer(int32)                    :: ierr               !! Error code
+
+        CHECK_OPTIONAL_CALL( self%create_mixed_internal(transforms, kinds=kinds, dims=dims, comm=comm, precision=precision, effort=effort, executor=executor) )
+        if ( present( error_code ) ) error_code = DTFFT_SUCCESS
+    end subroutine create_mixed
+
+    subroutine create_mixed_pencil(self, pencil, transforms, kinds, comm, precision, effort, executor, error_code)
+    !! Mixed Generic Plan Constructor
+        class(dtfft_plan_mixed_t),        intent(inout) :: self
+        !! Mixed Plan
+        type(dtfft_pencil_t),             intent(in)    :: pencil
+        !! Global dimensions of transform
+        type(dtfft_transform_t),          intent(in)    :: transforms(:)
+        !! Type of transforms to create
+        type(dtfft_r2r_kind_t), optional, intent(in)    :: kinds(:)
+        !! Kinds of R2R transform
+        TYPE_MPI_COMM,          optional, intent(in)    :: comm
+        !! Communicator
+        type(dtfft_precision_t),optional, intent(in)    :: precision
+        !! Presicion of Transform
+        type(dtfft_effort_t),   optional, intent(in)    :: effort
+        !! Effort level for the plan creation
+        type(dtfft_executor_t), optional, intent(in)    :: executor
+        !! Type of External FFT Executor
+        integer(int32),         optional, intent(out)   :: error_code
+        !! Optional Error Code returned to user
+        integer(int32)                    :: ierr               !! Error code
+
+        CHECK_OPTIONAL_CALL( self%create_mixed_internal(transforms, kinds=kinds, pencil=pencil, comm=comm, precision=precision, effort=effort, executor=executor) )
+        if ( present( error_code ) ) error_code = DTFFT_SUCCESS
+    end subroutine create_mixed_pencil
+
+    integer(int32) function create_mixed_internal(self, transforms, kinds, dims, pencil, comm, precision, effort, executor)
+    !! Selects a standard plan or creates the per-axis mixed transforms.
+        class(dtfft_plan_mixed_t),        intent(inout) :: self
+        !! Mixed Plan
+        type(dtfft_transform_t),          intent(in)    :: transforms(:)
+        !! Type of transforms to create
+        type(dtfft_r2r_kind_t), optional, intent(in)    :: kinds(:)
+        !! Kinds of R2R transform
+        integer(int32),         optional, intent(in)    :: dims(:)
+        !! Global dimensions of transform
+        type(dtfft_pencil_t),   optional, intent(in)    :: pencil
+        !! Local pencil of data to be transformed
+        TYPE_MPI_COMM,          optional, intent(in)    :: comm
+        !! Communicator
+        type(dtfft_precision_t),optional, intent(in)    :: precision
+        !! Presicion of Transform
+        type(dtfft_effort_t),   optional, intent(in)    :: effort
+        !! Effort level for the plan creation
+        type(dtfft_executor_t), optional, intent(in)    :: executor
+        !! Type of External FFT Executor
+#define __FUNC__ create_mixed_internal
+        integer :: d, ierr
+        class(dtfft_plan_t), allocatable :: internal_plan
+        type(fft_rank_t) :: fft_rank
+        type(pencil_) :: layout
+        type(dtfft_format_t) :: formats(0:size(transforms)) !! Input and per-axis formats for this plan.
+
+        __FUNC__ = DTFFT_SUCCESS
+        if ( size(transforms) > 0 .and. .not. self%is_created .and. .not. allocated(self%internal_plan) ) then
+            if ( all(transforms == DTFFT_TRANSFORM_C2C) ) then
+                allocate( dtfft_plan_c2c_t :: internal_plan )
+            else if ( transforms(1) == DTFFT_TRANSFORM_R2C .and. all(transforms(2:) == DTFFT_TRANSFORM_C2C) ) then
+                allocate( dtfft_plan_r2c_t :: internal_plan )
+            else if ( all(transforms == DTFFT_TRANSFORM_R2R) ) then
+                allocate( dtfft_plan_r2r_t :: internal_plan )
+            endif
+        endif
+
+        if ( allocated(internal_plan) ) then
+            select type ( plan => internal_plan )
+            type is ( dtfft_plan_c2c_t )
+                CHECK_INTERNAL_CALL( plan%create_c2c_internal(dims, pencil, comm, precision, effort, executor) )
+            type is ( dtfft_plan_r2c_t )
+                CHECK_INTERNAL_CALL( plan%create_r2c_internal(dims, pencil, comm, precision, effort, executor) )
+            type is ( dtfft_plan_r2r_t )
+                CHECK_INTERNAL_CALL( plan%create_r2r_internal(dims, pencil, kinds, comm, precision, effort, executor) )
+            end select
+            call move_alloc(internal_plan, self%internal_plan)
+            self%is_created = .true.
+            return
+        endif
+
+        CHECK_INTERNAL_CALL( check_plan_args(self, dims, pencil, comm, precision, effort, executor, kinds, transforms) )
+        self%transforms = transforms
+        formats = mixed_pencil_formats(transforms)
+        self%real_input = formats(0) == DTFFT_FORMAT_REAL
+        if ( .not. self%is_loading ) then
+            self%interleaved_output = .not. self%is_transpose_plan .and. get_conf_interleaved_output() .and. &
+                formats(self%ndims) == DTFFT_FORMAT_COMPLEX_PLANAR
+        endif
+        create_mixed_internal = self%create_private(MPI_COMPLEX, COMPLEX_STORAGE_SIZE, MPI_DOUBLE_COMPLEX, DOUBLE_COMPLEX_STORAGE_SIZE, &
+            dims=dims, pencil=pencil, kinds=kinds, comm=comm, transforms=transforms)
+        if (create_mixed_internal /= DTFFT_SUCCESS) return
+        self%is_created = .true.
+        if (self%is_transpose_plan) return
+        if ( self%interleaved_output .and. .not. self%is_final_reshape_enabled ) then
+            d = self%ndims
+            if (self%is_y_slab) d = 2
+            if (self%platform == DTFFT_PLATFORM_HOST) then
+                allocate(kernel_host :: self%p2c, self%c2p)
+#ifdef DTFFT_WITH_CUDA
+            else
+                allocate(kernel_device :: self%p2c, self%c2p)
+#endif
+            endif
+            call self%p2c%create(self%pencils(d)%counts, self%effort, self%storage_size, KERNEL_COPY, &
+                input_format=DTFFT_FORMAT_COMPLEX_PLANAR, output_format=DTFFT_FORMAT_COMPLEX_INTERLEAVED)
+            call self%c2p%create(self%pencils(d)%counts, self%effort, self%storage_size, KERNEL_COPY, &
+                input_format=DTFFT_FORMAT_COMPLEX_INTERLEAVED, output_format=DTFFT_FORMAT_COMPLEX_PLANAR)
+        endif
+        do d = 1, self%ndims
+            if ((self%is_z_slab .and. d == 2) .or. (self%is_y_slab .and. d == 3)) cycle
+            fft_rank = FFT_1D
+            if ((self%is_z_slab .and. d == 1) .or. (self%is_y_slab .and. d == 2)) fft_rank = FFT_2D
+            layout = self%pencils(d)
+            select case (transforms(d)%val)
+            case (DTFFT_TRANSFORM_NONE%val)
+                create_mixed_internal = self%fft(d)%fft%create(fft_rank, FFT_NONE, self%precision, real_pencil=layout, platform=self%platform)
+            case (DTFFT_TRANSFORM_R2R%val)
+                create_mixed_internal = self%fft(d)%fft%create(fft_rank, FFT_R2R, self%precision, real_pencil=layout, &
+                    r2r_kinds=kinds(d+fft_rank%val-1:d:-1))
+            case (DTFFT_TRANSFORM_C2C%val)
+                create_mixed_internal = self%fft(d)%fft%create(fft_rank, FFT_C2C, self%precision, complex_pencil=layout)
+            case (DTFFT_TRANSFORM_R2C%val)
+                ! fixing `real` input layout
+                layout%counts(1) = self%dims(d)
+                create_mixed_internal = self%fft(d)%fft%create(fft_rank, FFT_R2C, self%precision, real_pencil=layout, complex_pencil=self%pencils(d))
+            end select
+            ALL_REDUCE_INPLACE(create_mixed_internal, MPI_INTEGER, MPI_MAX, self%comm, ierr)
+            if (create_mixed_internal /= DTFFT_SUCCESS) then
+                call self%destroy()
+                return
+            endif
+        enddo
+    end function create_mixed_internal
+
     function mem_alloc_ptr(self, alloc_bytes, error_code) result(ptr)
     !! Allocates memory specific for this plan
-        class(dtfft_plan_t),        intent(inout) :: self
+        class(dtfft_plan_t), target,        intent(inout) :: self
         !! Abstract plan
         integer(int64),             intent(in)    :: alloc_bytes
         !! Number of bytes to allocate
@@ -3143,23 +3773,26 @@ contains
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
         ptr = c_null_ptr
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
         if ( alloc_bytes < FLOAT_STORAGE_SIZE ) ierr = DTFFT_ERROR_INVALID_ALLOC_BYTES
         CHECK_ERROR_AND_RETURN
 
-        if ( self%platform == DTFFT_PLATFORM_HOST ) then
-            if( self%is_transpose_plan ) then
+        if ( plan%platform == DTFFT_PLATFORM_HOST ) then
+            if( plan%is_transpose_plan ) then
                 ptr = mem_alloc_host(alloc_bytes)
             else
-                call self%fft(1)%fft%mem_alloc(alloc_bytes, ptr)
+                call plan%fft(1)%fft%mem_alloc(alloc_bytes, ptr)
             endif
             if ( is_null_ptr(ptr) ) ierr = DTFFT_ERROR_ALLOC_FAILED
 #ifdef DTFFT_WITH_CUDA
         else
-            call self%plan%mem_alloc(self%comm, alloc_bytes, self%is_hybrid, ptr, ierr)
+            call plan%plan%mem_alloc(plan%comm, alloc_bytes, plan%is_hybrid, ptr, ierr)
 #endif
         endif
         CHECK_ERROR_AND_RETURN
@@ -3168,7 +3801,7 @@ contains
 
     subroutine mem_free_ptr(self, ptr, error_code)
     !! Frees previously allocated memory specific for this plan
-        class(dtfft_plan_t),        intent(inout) :: self
+        class(dtfft_plan_t), target,        intent(inout) :: self
         !! Abstract plan
         type(c_ptr),                intent(in)    :: ptr
         !! Pointer allocated with [[dtfft_plan_t(type):mem_alloc]]
@@ -3176,19 +3809,22 @@ contains
         !! Optional error code returned to user
         integer(int32)  :: ierr     !! Error code
 
+        class(dtfft_plan_t), pointer :: plan
+
+        plan => effective_plan(self)
         ierr = DTFFT_SUCCESS
-        if ( .not. self%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
+        if ( .not. plan%is_created ) ierr = DTFFT_ERROR_PLAN_NOT_CREATED
         CHECK_ERROR_AND_RETURN
 
-        if ( self%platform == DTFFT_PLATFORM_HOST ) then
-            if( self%is_transpose_plan ) then
+        if ( plan%platform == DTFFT_PLATFORM_HOST ) then
+            if( plan%is_transpose_plan ) then
                 call mem_free_host(ptr)
             else
-                call self%fft(1)%fft%mem_free(ptr)
+                call plan%fft(1)%fft%mem_free(ptr)
             endif
 #ifdef DTFFT_WITH_CUDA
         else
-            call self%plan%mem_free(ptr, ierr)
+            call plan%plan%mem_free(ptr, ierr)
 #endif
         endif
         CHECK_ERROR_AND_RETURN

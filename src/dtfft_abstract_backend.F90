@@ -162,6 +162,7 @@ contains
         integer(int64) :: recv_size      !! Total number of floats to recv
         integer(int32) :: ierr           !! MPI Error code
         integer(int64) :: scaler         !! Scaling data amount to float size
+        logical :: local_use_alltoall
 
         scaler = base_storage / FLOAT_STORAGE_SIZE
 
@@ -195,14 +196,16 @@ contains
         self%is_fused = is_backend_fused(backend) .or. is_backend_compressed(backend)
         self%is_pipelined = is_backend_pipelined(backend) .or. self%is_fused
         self%is_selfcopy = (self%is_pipelined .or. is_backend_mpi(backend)) .and. backend /= DTFFT_BACKEND_CUFFTMP_PIPELINED .and. backend /= DTFFT_BACKEND_NCCL_COMPRESSED .and. .not.self%is_fused
-        self%use_alltoall = backend == DTFFT_BACKEND_MPI_A2A .and. &
-                            all(send_counts(1) == send_counts(:)) .and. all(recv_counts(1) == recv_counts(:))
+        local_use_alltoall = backend == DTFFT_BACKEND_MPI_A2A           &
+                            .and. all(send_counts(1) == send_counts(:)) &
+                            .and. all(recv_counts(1) == recv_counts(:))
 #if defined(DTFFT_WITH_CUDA) && !defined(WITHOUT_DEVICE_AWARE)
         ! Device-aware CUDA exchanges copy the local block separately.
-        self%use_alltoall = self%use_alltoall .and. platform /= DTFFT_PLATFORM_CUDA
+        local_use_alltoall = local_use_alltoall .and. platform /= DTFFT_PLATFORM_CUDA
 #endif
         ! All ranks in the exchange must select the same MPI collective.
-        call MPI_Allreduce(MPI_IN_PLACE, self%use_alltoall, 1, MPI_LOGICAL, MPI_LAND, self%comm, ierr)
+        ! MPICH's Fortran bindings can miss MPI_IN_PLACE in a shared library on macOS.
+        call MPI_Allreduce(local_use_alltoall, self%use_alltoall, 1, MPI_LOGICAL, MPI_LAND, self%comm, ierr)
         if (self%use_alltoall) self%is_selfcopy = .false.
 
         self%aux_bytes = 0_int64

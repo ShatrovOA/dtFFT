@@ -26,6 +26,7 @@ use, intrinsic :: iso_fortran_env
 use dtfft_parameters
 use dtfft_abstract_kernel
 use dtfft_config
+use dtfft_pencil
 use dtfft_utils
 #include "_dtfft_mpi.h"
 #include "_dtfft_private.h"
@@ -62,22 +63,21 @@ public :: kernel_host, host_kernel_t, execute_host_interface
     end interface
 
     type, extends(abstract_kernel) :: kernel_host
-    !! Host kernel implementation
-    private
-        type(dtfft_access_mode_t) :: access_mode = ACCESS_MODE_NOT_SET
+        !! Host kernel implementation
+        private
+        type(dtfft_access_mode_t)                  :: access_mode = ACCESS_MODE_NOT_SET
         !! Access mode for kernel execution
         procedure(execute_host_interface), pointer :: execute_impl => null()
         !! Pointer to the execute implementation
-        integer(int32)  :: co_threshold = 0
+        integer(int32)                             :: co_threshold = 0
         !! Cache oblivious threshold for kernel selection
-        type(host_kernel_t) :: selected_kernel = HOST_KERNEL_BASE
+        type(host_kernel_t)                        :: selected_kernel = HOST_KERNEL_BASE
         !! Kernel variant `execute_impl` points at.
         !!
         !! `execute_impl` itself cannot be saved to a plan file, so the choice behind it
         !! is kept as a plain value that `get_decision` can hand back.
     contains
         procedure :: create_private => create_host      !! Creates kernel
-        ! procedure :: get_decision                       !! Returns tuning results of this kernel
         procedure :: execute_private => execute_host    !! Executes kernel
         procedure :: destroy_private => destroy_host    !! Destroys kernel
         procedure :: execute_benchmark                  !! Executes benchmark for the given kernel
@@ -89,63 +89,63 @@ public :: kernel_host, host_kernel_t, execute_host_interface
 
     abstract interface
         subroutine execute_host_interface(self, in, out, neighbor)
-        !! Executes the given kernel on host
-        import
-            class(kernel_host),         intent(in)      :: self     !! Host kernel class
-            type(c_ptr),                intent(in)      :: in       !! Source host-allocated buffer
-            type(c_ptr),                intent(in)      :: out      !! Target host-allocated buffer
-            integer(int32), optional,   intent(in)      :: neighbor !! Source rank for pipelined unpacking
+            !! Executes the given kernel on host
+            import
+            class(kernel_host),       intent(in) :: self     !! Host kernel class
+            type(c_ptr),              intent(in) :: in       !! Source host-allocated buffer
+            type(c_ptr),              intent(in) :: out      !! Target host-allocated buffer
+            integer(int32), optional, intent(in) :: neighbor !! Source rank for pipelined unpacking
         end subroutine execute_host_interface
     end interface
 
-interface
-    module subroutine select_kernel(kernel, base_storage, fun)
-    !! Selects the kernel implementation based on the given id and base storage size
-        type(host_kernel_t), intent(in) :: kernel           !! Kernel id
-        integer(int64),      intent(in) :: base_storage     !! Size of single element in bytes
-        procedure(execute_host_interface), pointer, intent(out) :: fun   !! Selected kernel implementation
-    end subroutine select_kernel
+    interface
+        module subroutine select_kernel(kernel, base_storage, input_format, output_format, fun)
+            type(host_kernel_t), intent(in) :: kernel
+            integer(int64), intent(in) :: base_storage
+            type(dtfft_format_t), intent(in) :: input_format, output_format
+            procedure(execute_host_interface), pointer, intent(out) :: fun
+        end subroutine select_kernel
 
-    module subroutine select_access_mode_f32(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
-    !! Selects the best access mode for host kernels, real32 version
-        class(kernel_host), intent(inout)   :: self             !! Host kernel class
-        type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
-        type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
-        integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
-        integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
-        integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
-        real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
-    end subroutine select_access_mode_f32
+        module subroutine select_access_mode_f32(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
+        !! Selects the best access mode for host kernels, real32 version
+            class(kernel_host), intent(inout)   :: self             !! Host kernel class
+            type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
+            type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
+            integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
+            integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
+            integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
+            real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
+        end subroutine select_access_mode_f32
 
-    module subroutine select_access_mode_f64(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
-    !! Selects the best access mode for host kernels, real64 version
-        class(kernel_host), intent(inout)   :: self             !! Host kernel class
-        type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
-        type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
-        integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
-        integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
-        integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
-        real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
-    end subroutine select_access_mode_f64
+        module subroutine select_access_mode_f64(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
+        !! Selects the best access mode for host kernels, real64 version
+            class(kernel_host), intent(inout)   :: self             !! Host kernel class
+            type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
+            type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
+            integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
+            integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
+            integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
+            real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
+        end subroutine select_access_mode_f64
 
-    module subroutine select_access_mode_f128(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
-    !! Selects the best access mode for host kernels, complex64 version
-        class(kernel_host), intent(inout)   :: self             !! Host kernel class
-        type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
-        type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
-        integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
-        integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
-        integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
-        real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
-    end subroutine select_access_mode_f128
-end interface
+        module subroutine select_access_mode_f128(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
+        !! Selects the best access mode for host kernels, complex64 version
+            class(kernel_host), intent(inout)   :: self             !! Host kernel class
+            type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
+            type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
+            integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
+            integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
+            integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
+            real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
+        end subroutine select_access_mode_f128
+    end interface
 
 contains
 
     function get_host_kernel_string(kernel) result(kernel_string)
-    !! Returns string representation of the given host kernel type
+        !! Returns string representation of the given host kernel type
         type(host_kernel_t), intent(in) :: kernel               !! Host kernel type
-        character(len=:),   allocatable :: kernel_string        !! String representation of the kernel
+        character(len=:), allocatable   :: kernel_string        !! String representation of the kernel
 
         select case (kernel%val)
         case (HOST_KERNEL_BASE%val)
@@ -167,33 +167,39 @@ contains
         end select
     end function get_host_kernel_string
 
-    subroutine create_host(self, effort, base_storage, options, force_effort)
-    !! Creates host kernel
-        class(kernel_host),                 intent(inout)   :: self         !! Host kernel class
-        type(dtfft_effort_t),               intent(in)      :: effort       !! Effort level for generating transpose kernels
-        integer(int64),                     intent(in)      :: base_storage !! Number of bytes needed to store single element
-        type(kernel_options),   optional,   intent(in)      :: options      !! Kernel options struct
-        logical,                optional,   intent(in)      :: force_effort !! Should effort be forced or not
-        logical                         :: force_effort_    !! Local copy of force_effort
-        integer(int32)                  :: n_iters          !! Number of iterations to perform when testing kernel
-        integer(int32)                  :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
-        real(real32)                    :: best_time        !! Best execution time
-        real(real64)                    :: execution_time   !! Execution time
-        integer(int8)                   :: test_id          !! Current test configuration id
-        type(host_kernel_t)             :: current_kernel   !! Current test configuration
-        type(host_kernel_t)             :: best_kernel      !! Best kernel type
-        character(len=:),   allocatable :: global_phase     !! Global phase name for profiling
-        character(len=:),   allocatable :: local_phase      !! Local phase name for profiling
-        integer(int32)                  :: ndims, neighbor
-        integer(int32),     allocatable :: fixed_dims(:)    !! Fixed dimensions for bandwidth calculation
-        type(c_ptr) :: in, out                              !! Host buffers for benchmarking
-        type(kernel_type_t)             :: temp_kernel_type !! Temporary storage for kernel type
-        logical :: has_options, uses_neighbor, autotune
-        type(host_kernel_t) :: kernel_type
-        integer(int32), allocatable :: co_thrshlds(:)
-        type(dtfft_access_mode_t) :: temp_access_mode
-        integer(int32) :: best_co_threshold
-        integer(int32) :: block_size
+    subroutine create_host(self, effort, options, force_effort)
+        !! Creates host kernel
+        class(kernel_host),             intent(inout) :: self         !! Host kernel class
+        type(dtfft_effort_t),           intent(in)    :: effort       !! Effort level for generating transpose kernels
+        type(kernel_options), optional, intent(in)    :: options      !! Kernel options struct
+        logical, optional,              intent(in)    :: force_effort !! Should effort be forced or not
+        logical                                       :: force_effort_    !! Local copy of force_effort
+        integer(int32)                                :: n_iters          !! Number of iterations to perform when testing kernel
+        integer(int32)                                :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
+        real(real32)                                  :: best_time        !! Best execution time
+        real(real64)                                  :: execution_time   !! Execution time
+        integer(int8)                                 :: test_id          !! Current test configuration id
+        type(host_kernel_t)                           :: current_kernel   !! Current test configuration
+        type(host_kernel_t)                           :: best_kernel      !! Best kernel type
+        character(len=:), allocatable                 :: global_phase     !! Global phase name for profiling
+        character(len=:), allocatable                 :: local_phase      !! Local phase name for profiling
+        integer(int32)                                :: ndims, neighbor
+        integer(int32), allocatable                   :: fixed_dims(:)    !! Fixed dimensions for bandwidth calculation
+        type(c_ptr)                                   :: in, out                              !! Host buffers for benchmarking
+        type(kernel_type_t)                           :: temp_kernel_type !! Temporary storage for kernel type
+        logical                                       :: has_options, uses_neighbor, autotune
+        type(host_kernel_t)                           :: kernel_type
+        integer(int32), allocatable                   :: co_thrshlds(:)
+        type(dtfft_access_mode_t)                     :: temp_access_mode
+        integer(int32)                                :: best_co_threshold
+        integer(int32)                                :: block_size
+
+        ! Planar buffers use two real indices per logical element.
+        if (self%input_format == DTFFT_FORMAT_COMPLEX_PLANAR .or. self%output_format == DTFFT_FORMAT_COMPLEX_PLANAR) then
+            if (2_int64 * product(int(self%dims,int64)) > MAX_INT32) then
+                INTERNAL_ERROR("Planar host buffer exceeds the int32 index range")
+            endif
+        endif
 
         self%access_mode = get_conf_access_mode()
         block_size = get_conf_block_size()
@@ -213,8 +219,8 @@ contains
         endselect
         self%co_threshold = get_conf_co_threshold()
 
-        ! if ( self%access_mode == DTFFT_ACCESS_MODE_CACHE_OBLIVIOUS ) then
-        !     kernel_type = HOST_KERNEL_BASE
+        ! if (self%input_format /= DTFFT_FORMAT_DEFAULT .or. self%output_format /= DTFFT_FORMAT_DEFAULT) then
+        !     if (self%access_mode == DTFFT_ACCESS_MODE_CACHE_OBLIVIOUS) kernel_type = HOST_KERNEL_CACHE_OBLIVIOUS
         ! endif
 
         OPTVAL(force_effort_, .false., force_effort)
@@ -241,8 +247,14 @@ contains
         neighbor = 0
         if ( autotune .and. uses_neighbor ) neighbor = self%get_largest_neighbor()
         if ( .not. autotune .or. (uses_neighbor .and. neighbor == 0) ) then
+            if (any(self%kernel_type == [KERNEL_COPY, KERNEL_COPY_PIPELINED])) kernel_type = HOST_KERNEL_BASE
+            if (self%input_format /= DTFFT_FORMAT_DEFAULT) then
+                if (kernel_type%val /= HOST_KERNEL_CACHE_OBLIVIOUS%val .and. self%access_mode /= DTFFT_ACCESS_MODE_READ) then
+                    self%access_mode = DTFFT_ACCESS_MODE_WRITE
+                endif
+            endif
             self%selected_kernel = kernel_type
-            call select_kernel(kernel_type, base_storage, self%execute_impl)
+            call select_kernel(kernel_type, self%base_storage, self%input_format, self%output_format, self%execute_impl)
             return
         end if
 
@@ -255,8 +267,8 @@ contains
         fixed_dims(1:ndims) = self%dims(1:ndims)
         if ( uses_neighbor ) fixed_dims(1:ndims) = self%neighbor_data(1:ndims, neighbor)
 
-        in = mem_alloc_host(base_storage * product(self%dims))
-        out = mem_alloc_host(base_storage * product(self%dims))
+        in = mem_alloc_host(self%base_storage * product(self%dims))
+        out = mem_alloc_host(self%base_storage * product(self%dims))
 
         temp_kernel_type = self%kernel_type
         select case ( self%kernel_type%val )
@@ -279,14 +291,14 @@ contains
         do test_id = HOST_KERNEL_BASE%val, HOST_KERNEL_BLOCK_64%val
             current_kernel = host_kernel_t(test_id)
 
-            call select_kernel(current_kernel, base_storage, self%execute_impl)
+            call select_kernel(current_kernel, self%base_storage, self%input_format, self%output_format, self%execute_impl)
 
             if (current_kernel == HOST_KERNEL_BASE .and. .not. (any(self%kernel_type == [KERNEL_PACK_PIPELINED, KERNEL_UNPACK_PIPELINED]))) then
                 allocate( local_phase, source="Selecting access mode" )
                 REGION_BEGIN(local_phase, COLOR_ORCHID)
                 WRITE_INFO("    "//local_phase)
 
-                select case (base_storage)
+                select case (self%base_storage)
                 case (FLOAT_STORAGE_SIZE)
                     call self%select_access_mode_f32(in, out, neighbor, n_warmup_iters, n_iters, execution_time)
                 case (DOUBLE_STORAGE_SIZE)
@@ -302,7 +314,7 @@ contains
                 call self%execute_benchmark(in, out, neighbor, n_warmup_iters, n_iters, execution_time)
             end if
 
-            call report_timings(execution_time, fixed_dims, base_storage)
+            call report_timings(execution_time, fixed_dims, self%base_storage)
 
             if (execution_time < best_time) then
                 best_time = real(execution_time, real32)
@@ -323,7 +335,7 @@ contains
             endif
 
             self%access_mode = DTFFT_ACCESS_MODE_CACHE_OBLIVIOUS
-            call select_kernel(HOST_KERNEL_CACHE_OBLIVIOUS, base_storage, self%execute_impl)
+            call select_kernel(HOST_KERNEL_CACHE_OBLIVIOUS, self%base_storage, self%input_format, self%output_format, self%execute_impl)
             do test_id = 1_int8, size(co_thrshlds, kind=int8)
                 self%co_threshold = co_thrshlds(test_id)
 
@@ -333,7 +345,7 @@ contains
 
                 call self%execute_benchmark(in, out, neighbor, n_warmup_iters, n_iters, execution_time)
 
-                call report_timings(execution_time, fixed_dims, base_storage)
+                call report_timings(execution_time, fixed_dims, self%base_storage)
 
                 if (execution_time < best_time) then
                     best_time = real(execution_time, real32)
@@ -362,7 +374,7 @@ contains
 
         self%kernel_type = temp_kernel_type
         self%selected_kernel = best_kernel
-        call select_kernel(best_kernel, base_storage, self%execute_impl)
+        call select_kernel(best_kernel, self%base_storage, self%input_format, self%output_format, self%execute_impl)
 
         PHASE_END(global_phase)
         deallocate (fixed_dims)
@@ -372,10 +384,11 @@ contains
     end subroutine create_host
 
     subroutine report_timings(time, dims, base_storage)
-        real(real64),   intent(in)  :: time         !! Kernel execution time
-        integer(int32), intent(in)  :: dims(:)      !! Local dimensions to process
-        integer(int64), intent(in)  :: base_storage !! Number of bytes needed to store single element
-        real(real32) :: bandwidth   !! Bandwidth for kernel execution
+        !!
+        real(real64),   intent(in) :: time         !! Kernel execution time
+        integer(int32), intent(in) :: dims(:)      !! Local dimensions to process
+        integer(int64), intent(in) :: base_storage !! Number of bytes needed to store single element
+        real(real32)               :: bandwidth   !! Bandwidth for kernel execution
 
         WRITE_INFO("        Average execution time = "//to_str(time)//" [ms]")
         if (time > 0._real64) then
@@ -385,16 +398,16 @@ contains
     end subroutine report_timings
 
     subroutine execute_benchmark(self, in, out, neighbor, n_warmup_iters, n_iters, execution_time)
-    !! Executes benchmark for the given kernel
-        class(kernel_host), intent(inout)   :: self             !! Host kernel class
-        type(c_ptr),        intent(in)      :: in               !! Source host-allocated buffer
-        type(c_ptr),        intent(in)      :: out              !! Target host-allocated buffer
-        integer(int32),     intent(in)      :: neighbor         !! Neighbor selected for benchmarking
-        integer(int32),     intent(in)      :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
-        integer(int32),     intent(in)      :: n_iters          !! Number of iterations to perform when testing kernel
-        real(real64),       intent(out)     :: execution_time   !! Execution time of the selected access
-        integer(int32) :: iter
-        real(real64) :: start_time, end_time
+        !! Executes benchmark for the given kernel
+        class(kernel_host), intent(inout) :: self             !! Host kernel class
+        type(c_ptr),        intent(in)    :: in               !! Source host-allocated buffer
+        type(c_ptr),        intent(in)    :: out              !! Target host-allocated buffer
+        integer(int32),     intent(in)    :: neighbor         !! Neighbor selected for benchmarking
+        integer(int32),     intent(in)    :: n_warmup_iters   !! Number of warmup iterations to perform before testing kernel
+        integer(int32),     intent(in)    :: n_iters          !! Number of iterations to perform when testing kernel
+        real(real64),       intent(out)   :: execution_time   !! Execution time of the selected access
+        integer(int32)                    :: iter
+        real(real64)                      :: start_time, end_time
 
 #ifdef DTFFT_DEBUG
         if (.not. associated(self%execute_impl)) then
@@ -419,13 +432,13 @@ contains
     end subroutine execute_benchmark
 
     subroutine execute_host(self, in, out, stream, sync, neighbor)
-    !! Executes host kernel
-        class(kernel_host),         intent(inout)   :: self         !! Host kernel class
-        type(c_ptr),                intent(in)      :: in           !! Source host-allocated buffer
-        type(c_ptr),                intent(in)      :: out          !! Target host-allocated buffer
-        type(dtfft_stream_t),       intent(in)      :: stream       !! Stream to execute on, unused here
-        logical,                    intent(in)      :: sync         !! Sync stream after kernel execution, unused here
-        integer(int32), optional,   intent(in)      :: neighbor     !! Source rank for pipelined unpacking
+        !! Executes host kernel
+        class(kernel_host),       intent(inout) :: self         !! Host kernel class
+        type(c_ptr),              intent(in)    :: in           !! Source host-allocated buffer
+        type(c_ptr),              intent(in)    :: out          !! Target host-allocated buffer
+        type(dtfft_stream_t),     intent(in)    :: stream       !! Stream to execute on, unused here
+        logical,                  intent(in)    :: sync         !! Sync stream after kernel execution, unused here
+        integer(int32), optional, intent(in)    :: neighbor     !! Source rank for pipelined unpacking
 #ifdef DTFFT_DEBUG
         if (.not. associated(self%execute_impl)) then
             INTERNAL_ERROR("kernel_host%execute_host: Kernel execute implementation is not associated!")
@@ -435,9 +448,9 @@ contains
     end subroutine execute_host
 
     subroutine destroy_host(self)
-    !! Destroys host kernel
+        !! Destroys host kernel
         class(kernel_host), intent(inout) :: self !! Host kernel class
-        nullify (self%execute_impl)
+        nullify(self%execute_impl)
     end subroutine destroy_host
 
     type(kernel_options) function get_kernel_options(self)
@@ -449,5 +462,5 @@ contains
         get_kernel_options%host_kernel = self%selected_kernel%val
     end function get_kernel_options
 
-MAKE_EQ_FUN(host_kernel_t, host_kernel_eq)
+    MAKE_EQ_FUN(host_kernel_t, host_kernel_eq)
 end module dtfft_kernel_host

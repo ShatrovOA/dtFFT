@@ -17,6 +17,7 @@
     <link href="../css/pygments.css" rel="stylesheet">
     <link href="../css/font-awesome.min.css" rel="stylesheet">
     <link href="../css/local.css" rel="stylesheet">
+      <link  href="../tipuesearch/tipuesearch.css" rel="stylesheet">
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
     <script src="../js/svg-pan-zoom.min.js"></script>
@@ -55,6 +56,11 @@
                   <a class="nav-link" href="../lists/programs.html">Programs</a>
                 </li>
             </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
           </div><!--/.nav-collapse -->
         </div>
       </nav>
@@ -73,7 +79,7 @@
 
             <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
               <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
-                 title=" 0.1% of total for procedures.">44 statements</a>
+                 title=" 0.0% of total for procedures.">30 statements</a>
             </li>
 
             <li class="list-inline-item" id="source-file">
@@ -132,11 +138,11 @@
     </div>
     
     <div class="col-md-9" id='text'>
-    <h2> function block_error(ptr, displ, n_elements, src_rank, src_displ, is_float, is_complex)  
+    <h2> function block_error(ptr, displ, n_elements, src_rank, src_displ, is_float, layout, real_input)  
 </h2>
     
 
-    <p>Returns maximum absolute difference between received block and data owned by sender</p>
+    <p>Compare received elements to the reference values on the sending rank.</p>
 
 
     <h3>Arguments</h3>
@@ -152,7 +158,7 @@
     <tbody>
         <tr>
             <td>
-              <span class="anchor" id="variable-ptr~51"></span>
+              <span class="anchor" id="variable-ptr~11"></span>
               type(c_ptr),
             </td>
 <td>intent(in)</td>
@@ -162,7 +168,7 @@
             <td>::</td>
             <td><strong>ptr</strong></td>
             <td>
-                <p>Host buffer with received data</p>
+                
             </td>
         </tr>
         <tr>
@@ -177,12 +183,12 @@
             <td>::</td>
             <td><strong>displ</strong></td>
             <td>
-                <p>Displacement of a block, 0-based</p>
+                
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-n_elements~7"></span>
+              <span class="anchor" id="variable-n_elements~3"></span>
               integer(kind=int32),
             </td>
 <td>intent(in)</td>
@@ -192,7 +198,7 @@
             <td>::</td>
             <td><strong>n_elements</strong></td>
             <td>
-                <p>Number of elements in a block</p>
+                
             </td>
         </tr>
         <tr>
@@ -207,7 +213,7 @@
             <td>::</td>
             <td><strong>src_rank</strong></td>
             <td>
-                <p>Rank that sent the block</p>
+                
             </td>
         </tr>
         <tr>
@@ -222,12 +228,12 @@
             <td>::</td>
             <td><strong>src_displ</strong></td>
             <td>
-                <p>Displacement of a block inside sender slab</p>
+                
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-is_float~11"></span>
+              <span class="anchor" id="variable-is_float~5"></span>
               logical,
             </td>
 <td>intent(in)</td>
@@ -237,12 +243,27 @@
             <td>::</td>
             <td><strong>is_float</strong></td>
             <td>
-                <p>Single precision data flag</p>
+                
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-is_complex~5"></span>
+              <span class="anchor" id="variable-layout~9"></span>
+              type(<a href='../type/dtfft_format_t.html'>dtfft_format_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>layout</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-real_input"></span>
               logical,
             </td>
 <td>intent(in)</td>
@@ -250,9 +271,9 @@
               
             </td>
             <td>::</td>
-            <td><strong>is_complex</strong></td>
+            <td><strong>real_input</strong></td>
             <td>
-                <p>Complex data flag</p>
+                
             </td>
         </tr>
     </tbody>
@@ -277,31 +298,46 @@
 <!-- Generated by graphviz version 14.1.2 (0)
  -->
 <!-- Title: proc~~block_error~~CallsGraph Pages: 1 -->
-<svg id="procblock_errorCallsGraph" width="178pt" height="32pt"
- viewBox="0.00 0.00 178.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<g id="proc~~block_error~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<svg id="procblock_errorCallsGraph" width="231pt" height="74pt"
+ viewBox="0.00 0.00 231.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~block_error~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 70.27)">
 <title>proc~~block_error~~CallsGraph</title>
-<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 174.04,-28.27 174.04,4 -4,4"/>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 226.54,-70.27 226.54,4 -4,4"/>
 <!-- proc~block_error -->
 <g id="proc~~block_error~~CallsGraph_node1" class="node">
 <title>proc~block_error</title>
-<polygon fill="none" stroke="black" points="71.52,-24.27 0,-24.27 0,0 71.52,0 71.52,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="35.76" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">block_error</text>
+<polygon fill="none" stroke="black" points="71.52,-45.27 0,-45.27 0,-21 71.52,-21 71.52,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="35.76" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">block_error</text>
 </g>
-<!-- proc~reference~2 -->
+<!-- proc~component_indices -->
 <g id="proc~~block_error~~CallsGraph_node2" class="node">
-<title>proc~reference~2</title>
-<g id="a_proc~~block_error~~CallsGraph_node2"><a xlink:href="../proc/reference~2.html" xlink:title="reference">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="170.04,-24.27 107.52,-24.27 107.52,0 170.04,0 170.04,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="138.78" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reference</text>
+<title>proc~component_indices</title>
+<g id="a_proc~~block_error~~CallsGraph_node2"><a xlink:href="../proc/component_indices.html" xlink:title="component_indices">
+<polygon fill="#d9534f" stroke="#d9534f" points="222.54,-66.27 107.52,-66.27 107.52,-42 222.54,-42 222.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="165.03" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">component_indices</text>
 </a>
 </g>
 </g>
-<!-- proc~block_error&#45;&gt;proc~reference~2 -->
+<!-- proc~block_error&#45;&gt;proc~component_indices -->
 <g id="proc~~block_error~~CallsGraph_edge1" class="edge">
-<title>proc~block_error&#45;&gt;proc~reference~2</title>
-<path fill="none" stroke="#ff0000" d="M71.81,-12.13C79.54,-12.13 87.81,-12.13 95.79,-12.13"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="95.66,-15.64 105.66,-12.14 95.66,-8.64 95.66,-15.64"/>
+<title>proc~block_error&#45;&gt;proc~component_indices</title>
+<path fill="none" stroke="#ff0000" d="M71.87,-38.93C79.36,-40.16 87.51,-41.51 95.77,-42.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="95.1,-46.31 105.54,-44.48 96.24,-39.4 95.1,-46.31"/>
+</g>
+<!-- proc~reference -->
+<g id="proc~~block_error~~CallsGraph_node3" class="node">
+<title>proc~reference</title>
+<g id="a_proc~~block_error~~CallsGraph_node3"><a xlink:href="../proc/reference.html" xlink:title="reference">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="196.29,-24.27 133.77,-24.27 133.77,0 196.29,0 196.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="165.03" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reference</text>
+</a>
+</g>
+</g>
+<!-- proc~block_error&#45;&gt;proc~reference -->
+<g id="proc~~block_error~~CallsGraph_edge2" class="edge">
+<title>proc~block_error&#45;&gt;proc~reference</title>
+<path fill="none" stroke="#ff0000" d="M71.87,-27.34C87.54,-24.76 106.11,-21.69 122.46,-18.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="122.57,-22.52 131.87,-17.44 121.43,-15.62 122.57,-22.52"/>
 </g>
 </g>
 </svg>
@@ -408,18 +444,18 @@ large graphs.</div>
 <polygon fill="none" stroke="black" points="354.81,-24.27 283.29,-24.27 283.29,0 354.81,0 354.81,-24.27"/>
 <text xml:space="preserve" text-anchor="middle" x="319.05" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">block_error</text>
 </g>
-<!-- proc~run_case~2 -->
+<!-- proc~run_case -->
 <g id="proc~~block_error~~CalledByGraph_node2" class="node">
-<title>proc~run_case~2</title>
-<g id="a_proc~~block_error~~CalledByGraph_node2"><a xlink:href="../proc/run_case~2.html" xlink:title="run_case">
+<title>proc~run_case</title>
+<g id="a_proc~~block_error~~CalledByGraph_node2"><a xlink:href="../proc/run_case.html" xlink:title="run_case">
 <polygon fill="#d9534f" stroke="#d9534f" points="247.29,-24.27 187.77,-24.27 187.77,0 247.29,0 247.29,-24.27"/>
 <text xml:space="preserve" text-anchor="middle" x="217.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_case</text>
 </a>
 </g>
 </g>
-<!-- proc~run_case~2&#45;&gt;proc~block_error -->
+<!-- proc~run_case&#45;&gt;proc~block_error -->
 <g id="proc~~block_error~~CalledByGraph_edge1" class="edge">
-<title>proc~run_case~2&#45;&gt;proc~block_error</title>
+<title>proc~run_case&#45;&gt;proc~block_error</title>
 <path fill="none" stroke="#ff0000" d="M247.58,-12.13C255.15,-12.13 263.49,-12.13 271.71,-12.13"/>
 <polygon fill="#ff0000" stroke="#ff0000" points="271.63,-15.64 281.63,-12.14 271.63,-8.64 271.63,-15.64"/>
 </g>
@@ -432,9 +468,9 @@ large graphs.</div>
 </a>
 </g>
 </g>
-<!-- program~test_backend_compressed&#45;&gt;proc~run_case~2 -->
+<!-- program~test_backend_compressed&#45;&gt;proc~run_case -->
 <g id="proc~~block_error~~CalledByGraph_edge2" class="edge">
-<title>program~test_backend_compressed&#45;&gt;proc~run_case~2</title>
+<title>program~test_backend_compressed&#45;&gt;proc~run_case</title>
 <path fill="none" stroke="#ff0000" d="M152.02,-12.13C160.24,-12.13 168.36,-12.13 175.92,-12.13"/>
 <polygon fill="#ff0000" stroke="#ff0000" points="175.77,-15.64 185.77,-12.14 175.77,-8.64 175.77,-15.64"/>
 </g>
@@ -576,6 +612,9 @@ large graphs.</div>
         </script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
 
+          <script src="../tipuesearch/tipuesearch_content.js"></script>
+          <script src="../tipuesearch/tipuesearch_set.js"></script>
+          <script src="../tipuesearch/tipuesearch.js"></script>
 
   </body>
 </html>

@@ -1,0 +1,23 @@
+#include "dtfft_config.h"
+submodule (dtfft_kernel_host:dtfft_kernel_host_sm) dtfft_kernel_host_co_c2p_sm
+!! Implements the `co` host kernels for the `c2p` layout pair in single and double precision.
+!! The layout code gives the input and output formats: `r` is real, `c` is interleaved complex, and `p` is planar complex.
+#include "_dtfft_private.h"
+#include "_dtfft_kernel_defines.inc"
+contains
+
+#define MIXED_FORMAT
+#define C2P
+
+
+#define BUFFER_TYPE real32
+#define PREC _c2p_f32
+#include "_dtfft_kernel_host_co_routines.inc"
+#undef PREC
+#undef BUFFER_TYPE
+
+#define BUFFER_TYPE real64
+#define PREC _c2p_f64
+#include "_dtfft_kernel_host_co_routines.inc"
+
+end submodule dtfft_kernel_host_co_c2p_sm

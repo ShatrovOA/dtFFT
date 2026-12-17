@@ -21,6 +21,7 @@ module dtfft_interface_fftw
 use, intrinsic :: iso_c_binding
 use dtfft_interface_fftw_native,   only: C_FFTW_R2R_KIND, FFTW_MEASURE, FFTW_DESTROY_INPUT
 use dtfft_interface_fftw_native,   only: fftw_destroy_plan, fftwf_destroy_plan
+use dtfft_interface_fftw_native,   only: fftw_iodim
 use dtfft_interface_fftw_native,   only: fftw_malloc, fftw_free
 #ifdef DTFFT_WITH_OPENMP
 use dtfft_interface_fftw_native,   only: fftw_init_threads, fftw_plan_with_nthreads
@@ -40,6 +41,7 @@ public :: fftw_plan_many_dft, fftwf_plan_many_dft
 public :: fftw_plan_many_dft_r2c, fftwf_plan_many_dft_r2c
 public :: fftw_plan_many_dft_c2r, fftwf_plan_many_dft_c2r
 public :: fftw_plan_many_r2r, fftwf_plan_many_r2r
+public :: fftw_iodim, fftw_plan_guru_r2r, fftwf_plan_guru_r2r
 public :: fftw_malloc, fftw_free
 #ifdef DTFFT_WITH_OPENMP
 public :: fftw_init_threads, fftw_plan_with_nthreads
@@ -92,13 +94,13 @@ public :: fftw_planner_nthreads
     type(c_ptr) function fftw_plan_many_dft(rank,n,howmany,in,inembed,istride,idist,out,onembed,ostride,odist,sign,flags) bind(C)
     !! Creates C2C plan, double precision.
 #include "fftw_args_create.i90"
-      integer(C_INT), value :: sign
+      integer(C_INT), value :: sign !! Transform direction (FFTW_FORWARD or FFTW_BACKWARD)
     end function fftw_plan_many_dft
 
     type(c_ptr) function fftwf_plan_many_dft(rank,n,howmany,in,inembed,istride,idist,out,onembed,ostride,odist,sign,flags) bind(C)
     !! Creates C2C plan, single precision.
 #include "fftw_args_create.i90"
-      integer(C_INT), value :: sign
+      integer(C_INT), value :: sign !! Transform direction (FFTW_FORWARD or FFTW_BACKWARD)
     end function fftwf_plan_many_dft
 
     type(c_ptr) function fftw_plan_many_dft_r2c(rank,n,howmany,in,inembed,istride,idist,out,onembed,ostride,odist,flags) bind(C)
@@ -124,13 +126,23 @@ public :: fftw_planner_nthreads
     type(c_ptr) function fftw_plan_many_r2r(rank,n,howmany,in,inembed,istride,idist,out,onembed,ostride,odist,kind,flags) bind(C)
     !! Creates R2R plan, double precision.
 #include "fftw_args_create.i90"
-      integer(C_FFTW_R2R_KIND), intent(in) :: kind(*)
+      integer(C_FFTW_R2R_KIND), intent(in) :: kind(*) !! R2R transform kind for each dimension in n
     end function fftw_plan_many_r2r
 
     type(c_ptr) function fftwf_plan_many_r2r(rank,n,howmany,in,inembed,istride,idist,out,onembed,ostride,odist,kind,flags) bind(C)
     !! Creates R2R plan, single precision.
 #include "fftw_args_create.i90"
-      integer(C_FFTW_R2R_KIND), intent(in) :: kind(*)
+      integer(C_FFTW_R2R_KIND), intent(in) :: kind(*) !! R2R transform kind for each dimension in n
     end function fftwf_plan_many_r2r
+
+    type(c_ptr) function fftw_plan_guru_r2r(rank,dims,batch_rank,batches,in,out,kind,flags) bind(C)
+    !! Creates R2R guru plan, double precision.
+#include "fftw_args_guru_r2r.i90"
+    end function fftw_plan_guru_r2r
+
+    type(c_ptr) function fftwf_plan_guru_r2r(rank,dims,batch_rank,batches,in,out,kind,flags) bind(C)
+    !! Creates R2R guru plan, single precision.
+#include "fftw_args_guru_r2r.i90"
+    end function fftwf_plan_guru_r2r
   end interface
 end module dtfft_interface_fftw

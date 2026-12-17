@@ -16,7 +16,7 @@ private
 
 public :: test_suite_t, check_r2r_transpose_roundtrip
 public :: alloc_buffer, free_buffer, copy_to_platform, copy_from_platform
-public :: plan_uses_device_memory, copy_test_buffer, coordinate_values
+public :: plan_platform, plan_uses_device_memory, copy_test_buffer, coordinate_values
 
     type :: test_suite_t
     private
@@ -222,13 +222,20 @@ contains
         endif
     end subroutine copy_from_platform
 
+    type(dtfft_platform_t) function plan_platform(plan)
+        class(dtfft_plan_t), intent(in) :: plan
+
+#ifdef DTFFT_WITH_CUDA
+        plan_platform = plan%get_platform()
+#else
+        plan_platform = DTFFT_PLATFORM_HOST
+#endif
+    end function plan_platform
+
     logical function plan_uses_device_memory(plan)
         class(dtfft_plan_t), intent(in) :: plan
 
-        plan_uses_device_memory = .false.
-#ifdef DTFFT_WITH_CUDA
-        plan_uses_device_memory = plan%get_platform() == DTFFT_PLATFORM_CUDA
-#endif
+        plan_uses_device_memory = plan_platform(plan) == DTFFT_PLATFORM_CUDA
     end function plan_uses_device_memory
 
     integer(int32) function copy_test_buffer(plan_buffer, host_buffer, n_bytes, on_device, to_plan) result(ierr)

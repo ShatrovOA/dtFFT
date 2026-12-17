@@ -24,6 +24,7 @@ program test_backend_compressed
 !! Pack kernel compresses each block before it is sent, unpack kernel decompresses received
 !! blocks, so the whole `pack -> compress -> exchange -> decompress -> unpack` chain is covered
 !! for every backend, compressor and compression mode available in current build.
+!! Mixed cases exchange the same blocks with real, interleaved and row-planar endpoints.
 !!
 !! On `DTFFT_PLATFORM_CUDA` buffers live in device memory: reference data is staged through
 !! a host buffer and copied to and from the device, exactly as a user of the library would do.
@@ -47,13 +48,16 @@ use dtfft_backend_nccl_m,   only: backend_nccl
 #endif
 use dtfft_errors
 #ifdef DTFFT_WITH_CUDA
+use dtfft_interface_cuda, only: load_cuda
 use dtfft_interface_cuda_runtime
+use dtfft_interface_nvrtc, only: load_nvrtc
 use dtfft_kernel_device,    only: kernel_device
 #endif
 use test_suite, only: test_suite_t, alloc_buffer, free_buffer, copy_to_platform, copy_from_platform
 use dtfft_kernel_host,      only: kernel_host
 use dtfft_parameters
-use dtfft_pencil,           only: pencil
+use dtfft_pencil,           only: pencil, dtfft_format_t, DTFFT_FORMAT_DEFAULT, DTFFT_FORMAT_REAL, DTFFT_FORMAT_COMPLEX_INTERLEAVED, &
+                                  DTFFT_FORMAT_COMPLEX_PLANAR, operator(==), operator(/=)
 use dtfft_utils
 #include "_dtfft_cuda.h"
 #include "_dtfft_mpi.h"
@@ -63,7 +67,7 @@ implicit none
     integer(int32),  parameter :: NX = 128
     !! Number of scalars in contiguous dimension of a slab
 
-    integer(int32),  parameter :: MIN_COLUMNS = 32
+    integer(int32),  parameter :: MIN_COLUMNS = 16
     !! Minimum number of columns in a single exchanged block.
     !! Blocks must be large enough for a lossless compressor to win over its own
     !! overhead: general purpose entropy coders expand a block of a few kilobytes
@@ -114,7 +118,10 @@ implicit none
 #if defined(DTFFT_WITH_CUDA) && !defined(DTFFT_RUNNING_CICD)
     n_platforms = 2
     platforms(2) = DTFFT_PLATFORM_CUDA
-    ierr = cudaSetDevice(0)
+    CUDA_CALL( cudaSetDevice(0) )
+    call test%check("load_cuda", load_cuda(), DTFFT_SUCCESS)
+    call test%check("load_nvrtc", load_nvrtc(), DTFFT_SUCCESS)
+    if (test%failure_count() > 0) call test%finalize()
 #endif
 
     n_compressors = 0
@@ -122,7 +129,11 @@ implicit none
     ! ZFP supports every mode dtFFT defines on host, but its CUDA execution policy
     ! is limited to fixed rate mode, both for compression and decompression
     call add_compressor(DTFFT_COMPRESSION_LIB_ZFP, [.true.,  .true., .true., .true.],   &
+#if defined(ZFP_WITH_CUDA) || defined(DTFFT_WITH_MOCK_ENABLED)
                                                    [.false., .true., .false., .false.])
+#else
+                                                   [.false., .false., .false., .false.])
+#endif
 #endif
 #ifdef DTFFT_WITH_SZ3
     ! SZ3 has no fixed rate mode and no device implementation
@@ -162,7 +173,11 @@ implicit none
     n_passed = 0
     n_skipped = 0
     block
-        integer(int32) :: ip, ib, ic, imode, isize, itype
+        integer(int32) :: ip, ib, ic, imode, isize, itype, i
+        type(dtfft_format_t), parameter :: src(*) = [DTFFT_FORMAT_COMPLEX_INTERLEAVED, DTFFT_FORMAT_REAL, DTFFT_FORMAT_COMPLEX_INTERLEAVED, &
+            DTFFT_FORMAT_COMPLEX_INTERLEAVED, DTFFT_FORMAT_COMPLEX_PLANAR, DTFFT_FORMAT_COMPLEX_PLANAR]
+        type(dtfft_format_t), parameter :: dst(*) = [DTFFT_FORMAT_COMPLEX_INTERLEAVED, DTFFT_FORMAT_COMPLEX_INTERLEAVED, DTFFT_FORMAT_REAL, &
+            DTFFT_FORMAT_COMPLEX_PLANAR, DTFFT_FORMAT_COMPLEX_INTERLEAVED, DTFFT_FORMAT_COMPLEX_PLANAR]
 
         do ip = 1, n_platforms
             ! NCCL backends are only available on device, so backend list is per platform
@@ -182,12 +197,21 @@ implicit none
             do ib = 1, n_backends
                 do ic = 1, n_compressors
                     do imode = 1, N_MODES
+                        if (is_mode_supported(compressors(ic), imode, platforms(ip))) then
+                            do itype = 3, 4
+                                do i = 1, size(src)
+                                    call run_case(backends(ib), platforms(ip), compressors(ic), VALID_COMPRESSION_MODES(imode), &
+                                        ny_globals(2), data_types(itype), storages(itype), .true., src(i), dst(i))
+                                enddo
+                            enddo
+                        endif
                         do isize = 1, size(ny_globals)
                             do itype = 1, size(storages)
                                 call run_case(backends(ib), platforms(ip), compressors(ic),                      &
                                               VALID_COMPRESSION_MODES(imode), ny_globals(isize),                &
                                               data_types(itype), storages(itype),                                &
-                                              is_mode_supported(compressors(ic), imode, platforms(ip)))
+                                              is_mode_supported(compressors(ic), imode, platforms(ip)),         &
+                                              DTFFT_FORMAT_DEFAULT, DTFFT_FORMAT_DEFAULT)
                             enddo
                         enddo
                     enddo
@@ -199,6 +223,24 @@ implicit none
     call test%finalize()
 
 contains
+
+
+    function format_name(format) result(name)
+        type(dtfft_format_t), intent(in) :: format
+        character(len=19) :: name
+
+        select case (format%val)
+        case (DTFFT_FORMAT_REAL%val)
+            name = 'REAL'
+        case (DTFFT_FORMAT_COMPLEX_INTERLEAVED%val)
+            name = 'COMPLEX_INTERLEAVED'
+        case (DTFFT_FORMAT_COMPLEX_PLANAR%val)
+            name = 'COMPLEX_PLANAR'
+        case default
+            name = 'UNKNOWN'
+        end select
+    end function format_name
+
 
     subroutine add_backend(b)
     !! Registers backend to test
@@ -248,7 +290,7 @@ contains
         end do
     end subroutine local_size
 
-    subroutine run_case(b, platform, info, mode, ny_global, base_type, base_storage, is_supported)
+    subroutine run_case(b, platform, info, mode, ny_global, base_type, base_storage, is_supported, src_format, dst_format)
     !! Runs single exchange and checks obtained data
         type(dtfft_backend_t),          intent(in)  :: b            !! Backend to test
         type(dtfft_platform_t),         intent(in)  :: platform     !! Platform to run on
@@ -258,18 +300,23 @@ contains
         TYPE_MPI_DATATYPE,              intent(in)  :: base_type    !! MPI data type
         integer(int64),                 intent(in)  :: base_storage !! Size of a single element in bytes
         logical,                        intent(in)  :: is_supported !! Whether combination is expected to work
+        type(dtfft_format_t),          intent(in)  :: src_format, dst_format
 
         integer(int32), allocatable :: send_counts(:), recv_counts(:)
         integer(int32), allocatable :: send_displs(:), recv_displs(:)
         integer(int32), allocatable :: pack_locals(:,:), unpack_locals(:,:)
         class(abstract_backend),    allocatable :: backend
-        class(abstract_kernel),     allocatable :: pack, unpack
-        class(abstract_compressor), allocatable :: compressor
+        class(abstract_kernel),     allocatable, target :: pack, unpack
+        class(abstract_compressor), allocatable, target :: compressor
         type(backend_helper)    :: helper
-        type(kernel_type_t)     :: pack_kernel_type
+        type(kernel_type_t)     :: pack_kernel_type, unpack_kernel_type
+        type(dtfft_format_t)   :: wire_format, input_layout, output_layout
+        TYPE_MPI_DATATYPE       :: wire_type
+        integer(int64)          :: wire_storage
+        character(len=64)       :: case_label
         type(dtfft_stream_t)    :: stream
         type(c_ptr)     :: in, out, aux, host
-        integer(int32)  :: r, mpi_ierr, err_local
+        integer(int32)  :: r, mpi_ierr, err_local, failures_before
         integer(int32)  :: ny_local, ny_start, cy_start, cy_count
         integer(int32)  :: src_ny_local, total_send, total_recv, buffer_elems
         integer(int64)  :: aux_bytes, buffer_bytes
@@ -278,9 +325,31 @@ contains
 
         is_float = any(GET_MPI_VALUE(base_type) == [GET_MPI_VALUE(MPI_REAL), GET_MPI_VALUE(MPI_COMPLEX)])
         is_complex = any(GET_MPI_VALUE(base_type) == [GET_MPI_VALUE(MPI_COMPLEX), GET_MPI_VALUE(MPI_DOUBLE_COMPLEX)])
-        ! ---- compressor is shared by pack and unpack kernels, exactly as reshape handle does ----
+        wire_format = DTFFT_FORMAT_DEFAULT
+        wire_type = base_type
+        wire_storage = base_storage
+        input_layout = merge(DTFFT_FORMAT_COMPLEX_INTERLEAVED, DTFFT_FORMAT_REAL, is_complex)
+        output_layout = input_layout
+        case_label = ''
+        if (src_format /= DTFFT_FORMAT_DEFAULT) then
+            input_layout = src_format
+            output_layout = dst_format
+            case_label = trim(format_name(src_format))//' -> '//trim(format_name(dst_format))
+            wire_format = DTFFT_FORMAT_COMPLEX_PLANAR
+            if (src_format == dst_format .and. src_format == DTFFT_FORMAT_COMPLEX_INTERLEAVED) then
+                wire_format = DTFFT_FORMAT_COMPLEX_INTERLEAVED
+                wire_type = MPI_DOUBLE_COMPLEX
+                if (is_float) wire_type = MPI_COMPLEX
+            else if (src_format == DTFFT_FORMAT_REAL .or. dst_format == DTFFT_FORMAT_REAL) then
+                wire_format = DTFFT_FORMAT_REAL
+                wire_type = MPI_REAL8
+                if (is_float) wire_type = MPI_REAL
+                wire_storage = base_storage / 2
+            endif
+        endif
         err_local = create_compressor(config_for_mode(info%lib, mode, is_float), 2_int8, platform, &
-                                      base_type, DIMS_PERMUTE_NONE, MPI_COMM_WORLD, .false., compressor)
+                                      wire_type, DIMS_PERMUTE_NONE, MPI_COMM_WORLD, .false., compressor, &
+                                      planar=(wire_format == DTFFT_FORMAT_COMPLEX_PLANAR))
         if ( .not. is_supported ) then
             ! Unsupported combination must be rejected right here instead of failing
             ! somewhere inside compression of the very first block
@@ -295,6 +364,7 @@ contains
         endif
         call test%check("Failed to create compressor: "//dtfft_get_error_string(err_local), &
                         err_local, DTFFT_SUCCESS)
+        if (err_local /= DTFFT_SUCCESS) return
 
         ! ---- data distribution: `ny_local` columns of `NX` scalars each ----
         call local_size(ny_global, comm_size, comm_rank, ny_start, ny_local)
@@ -337,19 +407,24 @@ contains
 
         call allocate_backend(b, backend)
         call backend%create(b, helper, platform, 1_int8, &
-                            send_displs, send_counts, recv_displs, recv_counts, base_storage)
+                            send_displs, send_counts, recv_displs, recv_counts, wire_storage)
 
         ! NCCL backend compresses all blocks in a single call, so its pack kernel
         ! has to process the whole local slab at once
         pack_kernel_type = KERNEL_COPY_PIPELINED
-        if ( is_backend_nccl(b) ) pack_kernel_type = KERNEL_COPY
+        unpack_kernel_type = KERNEL_COPY_PIPELINED
+        if (src_format /= DTFFT_FORMAT_DEFAULT .or. is_backend_nccl(b)) then
+            pack_kernel_type = KERNEL_PACK_PIPELINED
+            if (is_backend_nccl(b)) pack_kernel_type = KERNEL_PACK
+            unpack_kernel_type = KERNEL_UNPACK_PIPELINED
+        endif
 
         call allocate_kernel(platform, pack)
         call allocate_kernel(platform, unpack)
         call pack%create([NX, max(ny_local, 1)], DTFFT_ESTIMATE, base_storage, pack_kernel_type,  &
-                         pack_locals, with_compression=.true.)
-        call unpack%create([NX, max(total_recv / NX, 1)], DTFFT_ESTIMATE, base_storage, KERNEL_COPY_PIPELINED, &
-                           unpack_locals, with_decompression=.true.)
+                         pack_locals, with_compression=.true., input_format=src_format, output_format=wire_format)
+        call unpack%create([NX, max(total_recv / NX, 1)], DTFFT_ESTIMATE, base_storage, unpack_kernel_type, &
+                           unpack_locals, with_decompression=.true., input_format=wire_format, output_format=dst_format)
         call pack%set_compressor(compressor)
         call unpack%set_compressor(compressor)
         call backend%set_pack_kernel(pack)
@@ -366,7 +441,7 @@ contains
         ! Reference data is always built on host and staged to the platform buffers
         host = mem_alloc_host(buffer_bytes)
 
-        call fill(host, buffer_elems, comm_rank, is_float, is_complex)
+        call fill(host, buffer_elems, comm_rank, is_float, input_layout)
         call copy_to_platform(platform, in, host, buffer_bytes)
         call wipe(host, buffer_elems, is_float, is_complex)
         call copy_to_platform(platform, out, host, buffer_bytes)
@@ -378,8 +453,9 @@ contains
         endif
 #endif
 
+        failures_before = test%failure_count()
         call backend%execute(in, out, stream, aux, EXEC_BLOCKING, err_local)
-        call test%check("backend execute", err_local, DTFFT_SUCCESS)
+        call test%check(trim("backend execute "//case_label), err_local, DTFFT_SUCCESS)
 
         call copy_from_platform(platform, host, out, buffer_bytes)
 
@@ -392,7 +468,7 @@ contains
             call test%check("Expected block size differs from received one", &
                             NX * cy_count == recv_counts(r + 1))
             error = block_error(host, recv_displs(r + 1), recv_counts(r + 1), r, &
-                                NX * cy_start, is_float, is_complex)
+                                NX * cy_start, is_float, output_layout, input_layout == DTFFT_FORMAT_REAL)
             max_error = max(max_error, error)
         enddo
         call MPI_Allreduce(max_error, max_error_global, 1, MPI_REAL8, MPI_MAX, MPI_COMM_WORLD, mpi_ierr)
@@ -400,16 +476,16 @@ contains
         block
             type(string) :: rep_string
             rep_string = get_report_string(b, platform, info, mode, ny_global, base_type, &
-                                           "FAILED", max_error_global, 0.0_real64)
+                                           "FAILED", case_label, max_error_global, 0.0_real64)
             call test%check(rep_string%raw, max_error_global <= threshold)
             call rep_string%destroy()
         end block
         rate = compressor%get_average_rate()
 
-        if ( max_error_global <= threshold ) then
+        if ( test%failure_count() == failures_before ) then
             n_passed = n_passed + 1
             if ( comm_rank == 0 ) call report(b, platform, info, mode, ny_global, base_type, &
-                                              "PASSED", max_error, rate)
+                                              "PASSED", case_label, max_error_global, rate)
         endif
 
 #ifdef DTFFT_WITH_CUDA
@@ -433,7 +509,7 @@ contains
         deallocate( pack_locals, unpack_locals )
     end subroutine run_case
 
-    function get_report_string(b, platform, info, mode, ny_global, base_type, status, error, rate) &
+    function get_report_string(b, platform, info, mode, ny_global, base_type, status, case_label, error, rate) &
         result(report_string)
         type(dtfft_backend_t),          intent(in)  :: b            !! Tested backend
         type(dtfft_platform_t),         intent(in)  :: platform     !! Tested platform
@@ -442,6 +518,7 @@ contains
         integer(int32),                 intent(in)  :: ny_global    !! Global number of columns
         TYPE_MPI_DATATYPE,              intent(in)  :: base_type    !! MPI data type
         character(len=*),               intent(in)  :: status       !! Case status
+        character(len=*),               intent(in)  :: case_label   !! Format transition for mixed cases
         real(real64),                   intent(in)  :: error        !! Obtained error
         real(real64),                   intent(in)  :: rate         !! Obtained compression rate
         type(string)                                :: report_string
@@ -450,11 +527,12 @@ contains
         name = get_compressor_string(info%lib)
         report_string = string("  "//status//" ["//get_platform_string(platform)//"/"//dtfft_get_backend_string(b)//"] "// &
             name%raw//": type = "//trim(data_type_name(base_type))//", mode = "//to_str(mode%val)//                 &
-            ", n = "//to_str(ny_global)//", error = "//to_str(error, .true.)//", rate = "//to_str(rate, .true.))
+            ", n = "//to_str(ny_global)//merge(",", " ", case_label == "")//trim(case_label)// &
+            " error = "//to_str(error, .true.)//", rate = "//to_str(rate, .true.))
         call name%destroy()
     end function get_report_string
 
-    subroutine report(b, platform, info, mode, ny_global, base_type, status, error, rate)
+    subroutine report(b, platform, info, mode, ny_global, base_type, status, case_label, error, rate)
     !! Reports result of a single case
         type(dtfft_backend_t),          intent(in)  :: b            !! Tested backend
         type(dtfft_platform_t),         intent(in)  :: platform     !! Tested platform
@@ -463,12 +541,13 @@ contains
         integer(int32),                 intent(in)  :: ny_global    !! Global number of columns
         TYPE_MPI_DATATYPE,              intent(in)  :: base_type    !! MPI data type
         character(len=*),               intent(in)  :: status       !! Case status
+        character(len=*),               intent(in)  :: case_label   !! Format transition for mixed cases
         real(real64),                   intent(in)  :: error        !! Obtained error
         real(real64),                   intent(in)  :: rate         !! Obtained compression rate
         type(string) :: rep_string
 
         if ( comm_rank /= 0 ) return
-        rep_string = get_report_string(b, platform, info, mode, ny_global, base_type, status, error, rate)
+        rep_string = get_report_string(b, platform, info, mode, ny_global, base_type, status, case_label, error, rate)
         write(output_unit, "(a)") rep_string%raw
         call rep_string%destroy()
     end subroutine report
@@ -545,46 +624,57 @@ contains
         integer(int32), intent(in)  :: rank !! Rank that owns the data
         integer(int32), intent(in)  :: i    !! Scalar index inside rank local slab, 1-based
         reference = cmplx( &
-            1._real64 + real(modulo(i, 128), real64) / 128._real64 + real(rank, real64) / 16._real64, &
+            1._real64 + real(modulo(i, 128), real64) / 128._real64 + real(rank, real64) / 16._real64 + &
+                real((i-1)/NX, real64) / 1024._real64, &
             -0.5_real64 + real(modulo(3 * i + rank, 128), real64) / 256._real64 + real(rank, real64) / 32._real64, &
             kind=real64)
     end function reference
 
-    subroutine fill(ptr, n_elements, rank, is_float, is_complex)
-    !! Fills host buffer with real or complex reference data
-        type(c_ptr),    intent(in)  :: ptr          !! Buffer to fill
-        integer(int32), intent(in)  :: n_elements   !! Number of elements in buffer
-        integer(int32), intent(in)  :: rank         !! Rank that owns the data
-        logical,        intent(in)  :: is_float     !! Single precision data flag
-        logical,        intent(in)  :: is_complex   !! Complex data flag
-        real(real32),   pointer :: pf(:)
-        real(real64),   pointer :: pd(:)
-        complex(real32), pointer :: pcf(:)
-        complex(real64), pointer :: pcd(:)
-        integer(int32) :: i
+    pure subroutine component_indices(layout, i, re, im)
+        type(dtfft_format_t), intent(in) :: layout
+        integer, intent(in) :: i
+        integer, intent(out) :: re, im
 
-        if ( is_complex .and. is_float ) then
-            call c_f_pointer(ptr, pcf, [n_elements])
-            do i = 1, n_elements
-                pcf(i) = cmplx(real(reference(rank, i), real32), &
-                                real(aimag(reference(rank, i)), real32), kind=real32)
-            enddo
-        else if ( is_complex ) then
-            call c_f_pointer(ptr, pcd, [n_elements])
-            do i = 1, n_elements
-                pcd(i) = reference(rank, i)
-            enddo
-        else if ( is_float ) then
-            call c_f_pointer(ptr, pf, [n_elements])
-            do i = 1, n_elements
-                pf(i) = real(reference(rank, i), real32)
-            enddo
+        select case (layout%val)
+        case (DTFFT_FORMAT_COMPLEX_INTERLEAVED%val)
+            re = 2*i-1
+            im = re+1
+        case (DTFFT_FORMAT_COMPLEX_PLANAR%val)
+            re = i + ((i-1)/NX)*NX
+            im = re+NX
+        case default
+            re = i
+            im = 0
+        end select
+    end subroutine component_indices
+
+    subroutine fill(ptr, n_elements, rank, is_float, layout)
+        type(c_ptr), intent(in) :: ptr
+        integer(int32), intent(in) :: n_elements, rank
+        logical, intent(in) :: is_float
+        type(dtfft_format_t), intent(in) :: layout
+        real(real32), pointer :: pf(:)
+        real(real64), pointer :: pd(:)
+        complex(real64) :: value
+        integer :: i, re, im, n_scalars
+
+        n_scalars = n_elements * merge(1, 2, layout == DTFFT_FORMAT_REAL)
+        if (is_float) then
+            call c_f_pointer(ptr, pf, [n_scalars])
         else
-            call c_f_pointer(ptr, pd, [n_elements])
-            do i = 1, n_elements
-                pd(i) = real(reference(rank, i), real64)
-            enddo
+            call c_f_pointer(ptr, pd, [n_scalars])
         endif
+        do i = 1, n_elements
+            call component_indices(layout, i, re, im)
+            value = reference(rank, i)
+            if (is_float) then
+                pf(re) = real(value, real32)
+                if (im /= 0) pf(im) = real(aimag(value), real32)
+            else
+                pd(re) = real(value, real64)
+                if (im /= 0) pd(im) = aimag(value)
+            endif
+        enddo
     end subroutine fill
 
     subroutine wipe(ptr, n_elements, is_float, is_complex)
@@ -613,53 +703,37 @@ contains
         endif
     end subroutine wipe
 
-    real(real64) function block_error(ptr, displ, n_elements, src_rank, src_displ, is_float, is_complex)
-    !! Returns maximum absolute difference between received block and data owned by sender
-        type(c_ptr),    intent(in)  :: ptr          !! Host buffer with received data
-        integer(int32), intent(in)  :: displ        !! Displacement of a block, 0-based
-        integer(int32), intent(in)  :: n_elements   !! Number of elements in a block
-        integer(int32), intent(in)  :: src_rank     !! Rank that sent the block
-        integer(int32), intent(in)  :: src_displ    !! Displacement of a block inside sender slab
-        logical,        intent(in)  :: is_float     !! Single precision data flag
-        logical,        intent(in)  :: is_complex   !! Complex data flag
-        real(real32),   pointer :: pf(:)
-        real(real64),   pointer :: pd(:)
-        complex(real32), pointer :: pcf(:)
-        complex(real64), pointer :: pcd(:)
-        complex(real64) :: expected
-        complex(real32) :: expected_c32
-        real(real32) :: block_error_r32
-        integer(int32) :: i
+    real(real64) function block_error(ptr, displ, n_elements, src_rank, src_displ, is_float, layout, real_input)
+    !! Compare received elements to the reference values on the sending rank.
+        type(c_ptr), intent(in) :: ptr
+        integer(int32), intent(in) :: displ, n_elements, src_rank, src_displ
+        logical, intent(in) :: is_float, real_input
+        type(dtfft_format_t), intent(in) :: layout
+        real(real32), pointer :: pf(:)
+        real(real64), pointer :: pd(:)
+        complex(real64) :: expected, actual
+        integer :: i, re, im, n_scalars
 
-        block_error = 0._real64
-        if ( is_complex .and. is_float ) then
-            call c_f_pointer(ptr, pcf, [displ + n_elements])
-            do i = 1, n_elements
-                expected_c32 = cmplx(real(reference(src_rank, src_displ + i), real32), &
-                                     real(aimag(reference(src_rank, src_displ + i)), real32), kind=real32)
-                block_error = max(block_error, real(abs(pcf(displ + i) - expected_c32), real64))
-            enddo
-        else if ( is_complex ) then
-            call c_f_pointer(ptr, pcd, [displ + n_elements])
-            do i = 1, n_elements
-                expected = reference(src_rank, src_displ + i)
-                block_error = max(block_error, abs(pcd(displ + i) - expected))
-            enddo
-        else if ( is_float ) then
-            block_error_r32 = 0._real32
-            call c_f_pointer(ptr, pf, [displ + n_elements])
-            do i = 1, n_elements
-                block_error_r32 = max(block_error_r32, &
-                                       abs(pf(displ + i) - real(reference(src_rank, src_displ + i), real32)))
-            enddo
-            block_error = real(block_error_r32, real64)
+        n_scalars = (displ + n_elements) * merge(1, 2, layout == DTFFT_FORMAT_REAL)
+        if (is_float) then
+            call c_f_pointer(ptr, pf, [n_scalars])
         else
-            call c_f_pointer(ptr, pd, [displ + n_elements])
-            do i = 1, n_elements
-                expected = reference(src_rank, src_displ + i)
-                block_error = max(block_error, abs(pd(displ + i) - real(expected, real64)))
-            enddo
+            call c_f_pointer(ptr, pd, [n_scalars])
         endif
+        block_error = 0._real64
+        do i = 1, n_elements
+            call component_indices(layout, displ+i, re, im)
+            expected = reference(src_rank, src_displ+i)
+            if (im == 0 .or. real_input) expected = real(expected, real64)
+            if (is_float) then
+                actual = pf(re)
+                if (im /= 0) actual = cmplx(pf(re), pf(im), kind=real64)
+            else
+                actual = pd(re)
+                if (im /= 0) actual = cmplx(pd(re), pd(im), kind=real64)
+            endif
+            block_error = max(block_error, abs(actual-expected))
+        enddo
     end function block_error
 
     subroutine allocate_kernel(platform, kernel)

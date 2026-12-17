@@ -52,7 +52,7 @@ public :: dynamic_load, unload_library
 #endif
 
     interface to_str
-    !! Convert various types to string
+        !! Convert various types to string
         module procedure int8_to_string
         module procedure int32_to_string
         module procedure int64_to_string
@@ -61,7 +61,7 @@ public :: dynamic_load, unload_library
     end interface to_str
 
     interface is_null_ptr
-    !! Checks if pointer is NULL
+        !! Checks if pointer is NULL
         module procedure is_null_ptr
 #ifdef DTFFT_WITH_CUDA
         module procedure is_null_funptr
@@ -69,19 +69,19 @@ public :: dynamic_load, unload_library
     end interface is_null_ptr
 
 #if defined(DTFFT_USE_MPI)
-public :: all_reduce_inplace
+    public :: all_reduce_inplace
     interface all_reduce_inplace
     !! MPI Allreduce inplace workaround
-        module procedure :: all_reduce_inplace_i32
-        module procedure :: all_reduce_inplace_i64
+    module procedure :: all_reduce_inplace_i32
+    module procedure :: all_reduce_inplace_i64
     end interface all_reduce_inplace
 #endif
 
     interface
         subroutine mem_free_host(ptr) bind(C, name="free")
-        !! Frees memory allocated with [[aligned_alloc]]
-        import
-            type(c_ptr),        value :: ptr          !! Pointer to free
+            !! Frees memory allocated with [[aligned_alloc]]
+            import
+            type(c_ptr), value :: ptr          !! Pointer to free
         end subroutine mem_free_host
     end interface
 
@@ -92,37 +92,37 @@ public :: all_reduce_inplace
 #ifdef DTFFT_WITH_CUDA
     interface
         type(c_ptr) function Comm_f2c(fcomm) bind(C, name="Comm_f2c")
-        !! Converts Fortran communicator to C
-        import
+            !! Converts Fortran communicator to C
+            import
             integer(c_int), value :: fcomm            !! Fortran communicator
         end function Comm_f2c
     end interface
 # ifndef DTFFT_WITH_MOCK_ENABLED
     interface
-        function is_device_ptr(ptr) result(bool) bind(C)
-        !! Checks if pointer can be accessed from device
-        import
-            type(c_ptr),    value :: ptr    !! Device pointer
-            logical(c_bool)       :: bool   !! Result
-        end function is_device_ptr
+    function is_device_ptr(ptr) result(bool) bind(C)
+    !! Checks if pointer can be accessed from device
+    import
+    type(c_ptr), value :: ptr    !! Device pointer
+    logical(c_bool)    :: bool   !! Result
+    end function is_device_ptr
     end interface
 # endif
 #endif
 
     type :: string
-    !! Class used to create array of strings
+        !! Class used to create array of strings
         character(len=:), allocatable :: raw  !! String
     contains
         procedure, pass(self) :: destroy => destroy_string
     end type string
 
     interface string
-    !! Creates [[string]] object
+        !! Creates [[string]] object
         module procedure :: string_constructor
     end interface string
 
     interface get_env
-    !! Obtains environment variable
+        !! Obtains environment variable
         module procedure :: get_env_base    !! Base procedure
         module procedure :: get_env_string  !! For string values
         module procedure :: get_env_int32   !! For integer(int32) values
@@ -131,22 +131,22 @@ public :: all_reduce_inplace
     end interface get_env
 
     character(len=26), parameter :: UPPER_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-        !! Upper case alphabet.
+    !! Upper case alphabet.
     character(len=26), parameter :: LOWER_ALPHABET = 'abcdefghijklmnopqrstuvwxyz'
-        !! Lower case alphabet.
+    !! Lower case alphabet.
 
     integer(int32), save :: WRITE_RANK = -1
 
 #ifdef DTFFT_WITH_CUDA
     integer(c_int), parameter :: RTLD_LAZY = 1_c_int
-        !! Each external function reference is bound the first time the function is called.
-    integer(c_int), parameter :: RTLD_NOW  = 2_c_int
-        !! All external function references are bound when the library is loaded.
+    !! Each external function reference is bound the first time the function is called.
+    integer(c_int), parameter :: RTLD_NOW = 2_c_int
+    !! All external function references are bound when the library is loaded.
 
     interface
         function dlopen(filename, mode) bind(C)
-        !! Load and link a dynamic library
-        import
+            !! Load and link a dynamic library
+            import
             type(c_ptr)           :: dlopen       !! Handle to the library
             character(c_char)     :: filename(*)  !! Name of the library
             integer(c_int), value :: mode         !! Options to dlopen
@@ -155,68 +155,68 @@ public :: all_reduce_inplace
 
     interface
         function dlsym(handle, name) bind(C)
-        !! Get address of a symbol from a dynamic library
-        import
-            type(c_funptr)      :: dlsym          !! Address of the symbol
-            type(c_ptr),  value :: handle         !! Handle to the library
-            character(c_char)   :: name(*)        !! Name of the symbol
+            !! Get address of a symbol from a dynamic library
+            import
+            type(c_funptr)     :: dlsym          !! Address of the symbol
+            type(c_ptr), value :: handle         !! Handle to the library
+            character(c_char)  :: name(*)        !! Name of the symbol
         end function dlsym
     end interface
 
     interface
         function dlclose(handle) bind(C)
-        !! Close a dynamic library
-        import
-            integer(c_int)      :: dlclose        !! Result of the operation
-            type(c_ptr), value  :: handle         !! Handle to the library
+            !! Close a dynamic library
+            import
+            integer(c_int)     :: dlclose        !! Result of the operation
+            type(c_ptr), value :: handle         !! Handle to the library
         end function dlclose
     end interface
 
     interface
         function dlerror() bind(C)
-        !! Get diagnostic information
-        import
-            type(c_ptr)  :: dlerror               !! Error message
+            !! Get diagnostic information
+            import
+            type(c_ptr) :: dlerror               !! Error message
         end function dlerror
     end interface
 #endif
 
     interface
         function aligned_alloc(alignment, alloc_size) result(ptr) bind(C)
-        !! Allocates memory using C11 Standard alloc_align with 16 bytes alignment
-        import
-            integer(c_size_t),  value :: alignment    !! Alignment in bytes (16 bytes by default)
-            integer(c_size_t),  value :: alloc_size   !! Number of bytes to allocate
-            type(c_ptr)               :: ptr          !! Pointer to allocate
+            !! Allocates memory using C11 Standard alloc_align with 16 bytes alignment
+            import
+            integer(c_size_t), value :: alignment    !! Alignment in bytes (16 bytes by default)
+            integer(c_size_t), value :: alloc_size   !! Number of bytes to allocate
+            type(c_ptr)              :: ptr          !! Pointer to allocate
         end function aligned_alloc
 
         function memset(b, c, len) result(ptr) bind(C)
-        !! Fills a byte string with a byte value
-        import
-            type(c_ptr),        value :: b
-            integer(c_int),     value :: c
-            integer(c_size_t),  value :: len
-            type(c_ptr)               :: ptr
+            !! Fills a byte string with a byte value
+            import
+            type(c_ptr), value       :: b
+            integer(c_int), value    :: c
+            integer(c_size_t), value :: len
+            type(c_ptr)              :: ptr
         end function
     end interface
 
 contains
 
     type(string) function string_constructor(str)
-    !! Creates [[string]] object
-        character(len=*), intent(in)  :: str  !! String
+        !! Creates [[string]] object
+        character(len=*), intent(in) :: str  !! String
         allocate( string_constructor%raw, source=str )
     end function string_constructor
 
     subroutine destroy_string(self)
-        class(string),  intent(inout) :: self
+        class(string), intent(inout) :: self
         if ( allocated(self%raw) ) deallocate( self%raw )
     end subroutine destroy_string
 
     subroutine destroy_strings(strings)
-    !! Destroys array of [[string]] objects
+        !! Destroys array of [[string]] objects
         type(string), intent(inout), allocatable :: strings(:)  !! Array of strings
-        integer(int32) :: i
+        integer(int32)                           :: i
 
         if ( .not. allocated(strings) ) return
         do i = 1, size(strings)
@@ -226,10 +226,10 @@ contains
     end subroutine destroy_strings
 
     function join(arr, sep) result(res)
-        type(string),       intent(in) :: arr(:)
-        character(len=*),   intent(in) :: sep
-        character(len=:),  allocatable :: res
-        integer :: i, n
+        type(string),     intent(in)  :: arr(:)
+        character(len=*), intent(in)  :: sep
+        character(len=:), allocatable :: res
+        integer                       :: i, n
 
         n = size(arr)
         if (n == 0) then
@@ -244,12 +244,12 @@ contains
     end function join
 
     subroutine string_f2c(fstring, cstring, string_size)
-    !! Convert Fortran string to C string
-        character(len=*),           intent(in)    :: fstring        !! Fortran string
-        character(kind=c_char),     intent(inout) :: cstring(*)     !! C string
-        integer(int64),  optional,  intent(out)   :: string_size    !! Size of the C string
-        integer                                   :: i, j           !! Loop indices
-        logical                                   :: met_non_blank  !! Have we met a non-blank character?
+        !! Convert Fortran string to C string
+        character(len=*),         intent(in)    :: fstring        !! Fortran string
+        character(kind=c_char),   intent(inout) :: cstring(*)     !! C string
+        integer(int64), optional, intent(out)   :: string_size    !! Size of the C string
+        integer                                 :: i, j           !! Loop indices
+        logical                                 :: met_non_blank  !! Have we met a non-blank character?
 
         j = 1
         met_non_blank = .false.
@@ -269,12 +269,12 @@ contains
     end subroutine string_f2c
 
     subroutine string_c2f(cstring, fstring)
-    !! Convert C string to Fortran string
-        type(c_ptr)                     :: cstring    !! C string
-        character(len=:),   allocatable :: fstring    !! Fortran string
-        character(c_char),  pointer     :: cstring_(:)
-        character(len=4096)             :: fstring_  !! Temporary Fortran string
-        integer(int32) :: l
+        !! Convert C string to Fortran string
+        type(c_ptr)                   :: cstring    !! C string
+        character(len=:), allocatable :: fstring    !! Fortran string
+        character(c_char), pointer    :: cstring_(:)
+        character(len=4096)           :: fstring_  !! Temporary Fortran string
+        integer(int32)                :: l
 
         if ( is_null_ptr(cstring) ) then
             allocate(fstring, source="")
@@ -297,17 +297,17 @@ contains
 
 #ifdef DTFFT_WITH_CUDA
     subroutine astring_f2c(fstring, cstring, string_size)
-    !! Convert Fortran string to C allocatable string
-        character(len=*),                     intent(in)  :: fstring      !! Fortran string
-        character(kind=c_char), allocatable,  intent(out) :: cstring(:)   !! C string
-        integer(int64),         optional,     intent(out) :: string_size  !! Size of the C string
+        !! Convert Fortran string to C allocatable string
+        character(len=*),                    intent(in)  :: fstring      !! Fortran string
+        character(kind=c_char), allocatable, intent(out) :: cstring(:)   !! C string
+        integer(int64), optional,            intent(out) :: string_size  !! Size of the C string
 
         allocate(cstring( len_trim(fstring) + 1 ))
         call string_f2c(fstring, cstring, string_size)
     end subroutine astring_f2c
 
     subroutine dl_error(message)
-    !! Writes error message to the error unit
+        !! Writes error message to the error unit
         character(len=*), intent(in)  :: message      !! Message to write
         character(len=:), allocatable :: err_msg      !! Error string
 
@@ -317,10 +317,10 @@ contains
     end subroutine dl_error
 
     function load_library(name) result(lib_handle)
-    !! Dynamically loads library
-        character(len=*), intent(in)  :: name         !! Name of library to load
-        type(c_ptr)                   :: lib_handle   !! Loaded handle
-        character(c_char),  allocatable :: cname(:)   !! Temporary string
+        !! Dynamically loads library
+        character(len=*), intent(in)   :: name         !! Name of library to load
+        type(c_ptr)                    :: lib_handle   !! Loaded handle
+        character(c_char), allocatable :: cname(:)   !! Temporary string
 
         call astring_f2c(name//c_null_char, cname)
         lib_handle = dlopen(cname, RTLD_LAZY)
@@ -331,11 +331,11 @@ contains
     end function load_library
 
     function load_symbol(handle, name) result(symbol_handle)
-    !! Dynamically loads symbol from library
-        type(c_ptr),      intent(in)  :: handle         !! Loaded handle
-        character(len=*), intent(in)  :: name           !! Name of procedure to load
-        type(c_funptr)                :: symbol_handle  !! procedure pointer
-        character(c_char),  allocatable :: cname(:)     !! Temporary string
+        !! Dynamically loads symbol from library
+        type(c_ptr),      intent(in)   :: handle         !! Loaded handle
+        character(len=*), intent(in)   :: name           !! Name of procedure to load
+        type(c_funptr)                 :: symbol_handle  !! procedure pointer
+        character(c_char), allocatable :: cname(:)     !! Temporary string
 
         if ( is_null_ptr(handle) ) then
             INTERNAL_ERROR("is_null_ptr(handle)")
@@ -350,9 +350,9 @@ contains
     end function load_symbol
 
     subroutine unload_library(handle)
-    !! Unloads library
-        type(c_ptr),      intent(in)  :: handle         !! Loaded handle
-        integer(int32)  :: ierr                         !! Error code
+        !! Unloads library
+        type(c_ptr), intent(in) :: handle         !! Loaded handle
+        integer(int32)          :: ierr                         !! Error code
 
         ierr = dlclose(handle)
         if ( ierr /= 0 ) then
@@ -361,13 +361,13 @@ contains
     end subroutine unload_library
 
     function dynamic_load(name, symbol_names, handle, symbols) result(error_code)
-    !! Dynamically loads library and its symbols
+        !! Dynamically loads library and its symbols
         character(len=*), intent(in)  :: name             !! Name of library to load
         type(string),     intent(in)  :: symbol_names(:)  !! Names of functions to load
         type(c_ptr),      intent(out) :: handle           !! Loaded handle
         type(c_funptr),   intent(out) :: symbols(:)       !! Function pointers
         integer(int32)                :: error_code
-        integer(int32) :: i                !! Loop index
+        integer(int32)                :: i                !! Loop index
 
         error_code = DTFFT_SUCCESS
 
@@ -390,8 +390,8 @@ contains
 #endif
 
     function int8_to_string(n) result(str)
-    !! Convert 8-bit integer to string
-        integer(int8),    intent(in)  :: n            !! Integer to convert
+        !! Convert 8-bit integer to string
+        integer(int8), intent(in)     :: n            !! Integer to convert
         character(len=:), allocatable :: str          !! Resulting string
         character(len=3)              :: temp         !! Temporary string
 
@@ -400,8 +400,8 @@ contains
     end function int8_to_string
 
     function int32_to_string(n) result(str)
-    !! Convert 32-bit integer to string
-        integer(int32),   intent(in)  :: n            !! Integer to convert
+        !! Convert 32-bit integer to string
+        integer(int32), intent(in)    :: n            !! Integer to convert
         character(len=:), allocatable :: str          !! Resulting string
         character(len=11)             :: temp         !! Temporary string
 
@@ -410,8 +410,8 @@ contains
     end function int32_to_string
 
     function int64_to_string(n) result(str)
-    !! Convert 64-bit integer to string
-        integer(int64),   intent(in)  :: n            !! Integer to convert
+        !! Convert 64-bit integer to string
+        integer(int64), intent(in)    :: n            !! Integer to convert
         character(len=:), allocatable :: str          !! Resulting string
         character(len=20)             :: temp         !! Temporary string
 
@@ -420,12 +420,12 @@ contains
     end function int64_to_string
 
     function double_to_string(n, fmt) result(str)
-    !! Convert double to string
-        real(real64),     intent(in)  :: n            !! Double to convert
-        logical, optional,intent(in)  :: fmt
+        !! Convert double to string
+        real(real64),      intent(in) :: n            !! Double to convert
+        logical, optional, intent(in) :: fmt
         character(len=:), allocatable :: str          !! Resulting string
         character(len=23)             :: temp         !! Temporary string
-        logical :: fmt_
+        logical                       :: fmt_
 
         OPTVAL(fmt_, .false., fmt)
         if ( fmt_ ) then
@@ -437,8 +437,8 @@ contains
     end function double_to_string
 
     function float_to_string(n) result(str)
-    !! Convert double to string
-        real(real32),     intent(in)  :: n            !! Double to convert
+        !! Convert double to string
+        real(real32), intent(in)      :: n            !! Double to convert
         character(len=:), allocatable :: str          !! Resulting string
         character(len=15)             :: temp         !! Temporary string
 
@@ -447,15 +447,15 @@ contains
     end function float_to_string
 
     subroutine write_message(unit, message, prefix, is_fatal)
-    !! Write message to the specified unit
-        integer(int32),   intent(in)            :: unit         !! Unit number
-        character(len=*), intent(in)            :: message      !! Message to write
-        character(len=*), intent(in), optional  :: prefix       !! Prefix to the message
-        logical,          intent(in), optional  :: is_fatal     !! If true, only rank 0 will print the message, otherwise all ranks will print it
-        character(len=:), allocatable           :: prefix_      !! Dummy prefix
-        logical                                 :: is_fatal_
-        integer(int32)                          :: ierr         !! Error code
-        logical                                 :: is_finalized !! Is MPI Already finalized?
+        !! Write message to the specified unit
+        integer(int32),   intent(in)           :: unit         !! Unit number
+        character(len=*), intent(in)           :: message      !! Message to write
+        character(len=*), intent(in), optional :: prefix       !! Prefix to the message
+        logical,          intent(in), optional :: is_fatal     !! If true, only rank 0 will print the message, otherwise all ranks will print it
+        character(len=:), allocatable          :: prefix_      !! Dummy prefix
+        logical                                :: is_fatal_
+        integer(int32)                         :: ierr         !! Error code
+        logical                                :: is_finalized !! Is MPI Already finalized?
 
         OPTVAL( is_fatal_, .false., is_fatal )
 
@@ -484,9 +484,9 @@ contains
     end subroutine write_message
 
     elemental function get_inverse_kind(r2r_kind) result(result_kind)
-    !! Get the inverse R2R kind of transform for the given R2R kind
-        type(dtfft_r2r_kind_t), intent(in)  :: r2r_kind        !! R2R kind
-        type(dtfft_r2r_kind_t)              :: result_kind
+        !! Get the inverse R2R kind of transform for the given R2R kind
+        type(dtfft_r2r_kind_t), intent(in) :: r2r_kind        !! R2R kind
+        type(dtfft_r2r_kind_t)             :: result_kind
 
         result_kind = dtfft_r2r_kind_t(-1)
         select case (r2r_kind%val)
@@ -510,36 +510,36 @@ contains
     end function get_inverse_kind
 
     elemental logical function is_null_ptr(ptr)
-    !! Checks if pointer is NULL
-        type(c_ptr),  intent(in) :: ptr   !! Pointer to check
+        !! Checks if pointer is NULL
+        type(c_ptr), intent(in) :: ptr   !! Pointer to check
 
         is_null_ptr = .not.c_associated(ptr)
     end function is_null_ptr
 
 #ifdef DTFFT_WITH_CUDA
     elemental logical function is_null_funptr(ptr)
-    !! Checks if pointer is NULL
-        type(c_funptr),  intent(in) :: ptr   !! Pointer to check
+        !! Checks if pointer is NULL
+        type(c_funptr), intent(in) :: ptr   !! Pointer to check
 
         is_null_funptr = .not.c_associated(ptr)
     end function is_null_funptr
 #endif
 
     elemental logical function is_same_ptr(ptr1, ptr2)
-    !! Checks if two pointer are the same
-        type(c_ptr),  intent(in):: ptr1   !! First pointer
-        type(c_ptr),  intent(in):: ptr2   !! Second pointer
+        !! Checks if two pointer are the same
+        type(c_ptr), intent(in) :: ptr1   !! First pointer
+        type(c_ptr), intent(in) :: ptr2   !! Second pointer
 
         is_same_ptr = c_associated(ptr1, ptr2)
     end function is_same_ptr
 
 #ifdef DTFFT_WITH_CUDA
     subroutine get_unique(x, y)
-    !! Get unique elements in the array `x`
+        !! Get unique elements in the array `x`
         integer(int32), intent(in)  :: x(:)   !! Array of integers
         integer(int32), allocatable :: y(:)   !! Array of unique integers
-        logical, allocatable :: mask(:)
-        integer(int32) :: i, n
+        logical, allocatable        :: mask(:)
+        integer(int32)              :: i, n
 
         n = size(x)
         allocate(mask(n))
@@ -552,7 +552,7 @@ contains
     end subroutine get_unique
 
     integer(int32) function count_unique(x) result(n)
-    !! Count the number of unique elements in the array
+        !! Count the number of unique elements in the array
         integer(int32), intent(in)  :: x(:)   !! Array of integers
         integer(int32), allocatable :: y(:)   !! Array of unique integers
 
@@ -563,11 +563,11 @@ contains
 #endif
 
     function mem_alloc_host(alloc_size) result(ptr)
-    !! Allocates memory using C11 Standard alloc_align with 16 bytes alignment
-        integer(int64), intent(in)  :: alloc_size   !! Number of bytes to allocate
-        type(c_ptr)                 :: ptr          !! Pointer to allocate
-        integer(int64) :: displ, alloc_size_
-        type(c_ptr) :: temp
+        !! Allocates memory using C11 Standard alloc_align with 16 bytes alignment
+        integer(int64), intent(in) :: alloc_size   !! Number of bytes to allocate
+        type(c_ptr)                :: ptr          !! Pointer to allocate
+        integer(int64)             :: displ, alloc_size_
+        type(c_ptr)                :: temp
 
         displ = mod(alloc_size, int(ALLOC_ALIGNMENT, int64))
         alloc_size_ = alloc_size
@@ -579,11 +579,11 @@ contains
     end function mem_alloc_host
 
     subroutine create_subcomm_include_all(old_comm, new_comm)
-    !! Creates communicator including all processes from `old_comm`
-        TYPE_MPI_COMM,        intent(in)    :: old_comm     !! Communicator to create group from
-        TYPE_MPI_COMM,        intent(out)   :: new_comm     !! New communicator
+        !! Creates communicator including all processes from `old_comm`
+        TYPE_MPI_COMM, intent(in)   :: old_comm     !! Communicator to create group from
+        TYPE_MPI_COMM, intent(out)  :: new_comm     !! New communicator
         integer(int32), allocatable :: ranks(:)
-        integer(int32) :: i, comm_size, ierr
+        integer(int32)              :: i, comm_size, ierr
 
         call MPI_Comm_size(old_comm, comm_size, ierr)
         allocate(ranks(0:comm_size - 1))
@@ -595,12 +595,12 @@ contains
     end subroutine create_subcomm_include_all
 
     subroutine create_subcomm(old_comm, processes, new_comm)
-    !! Creates communicator with selected processes from `old_comm`
-        TYPE_MPI_COMM,        intent(in)    :: old_comm     !! Communicator to create group from
-        integer(int32),       intent(in)    :: processes(:) !! Ranks of processes in `old_comm` to include in new group
-        TYPE_MPI_COMM,        intent(out)   :: new_comm     !! New communicator
-        TYPE_MPI_GROUP :: group, new_group
-        integer(int32) :: ierr
+        !! Creates communicator with selected processes from `old_comm`
+        TYPE_MPI_COMM,  intent(in)  :: old_comm     !! Communicator to create group from
+        integer(int32), intent(in)  :: processes(:) !! Ranks of processes in `old_comm` to include in new group
+        TYPE_MPI_COMM,  intent(out) :: new_comm     !! New communicator
+        TYPE_MPI_GROUP              :: group, new_group
+        integer(int32)              :: ierr
 
         call MPI_Comm_group(old_comm, group, ierr)
         call MPI_Group_incl(group, size(processes), processes, new_group, ierr)
@@ -610,11 +610,11 @@ contains
     end subroutine create_subcomm
 
     pure function ptr_offset(ptr, n_bytes) result(new_ptr)
-    !! Returns pointer offset by n_bytes
-        type(c_ptr),    intent(in)  :: ptr        !! Original pointer
-        integer(int64), intent(in)  :: n_bytes    !! Number of bytes to offset
-        type(c_ptr)                 :: new_ptr    !! New pointer
-        integer(c_intptr_t) :: addr
+        !! Returns pointer offset by n_bytes
+        type(c_ptr),    intent(in) :: ptr        !! Original pointer
+        integer(int64), intent(in) :: n_bytes    !! Number of bytes to offset
+        type(c_ptr)                :: new_ptr    !! New pointer
+        integer(c_intptr_t)        :: addr
 
         addr = transfer(ptr, addr) + n_bytes
         new_ptr = transfer(addr, new_ptr)
@@ -628,7 +628,7 @@ contains
         integer(int64), intent(inout) :: buffer
         integer(int32), intent(in)    :: op, comm
         integer(int32), intent(out)   :: ierr
-        integer(int64) :: tmp
+        integer(int64)                :: tmp
 
         call MPI_Allreduce(buffer, tmp, 1, MPI_INTEGER8, op, comm, ierr)
         buffer = tmp
@@ -638,7 +638,7 @@ contains
         integer(int32), intent(inout) :: buffer
         integer(int32), intent(in)    :: op, comm
         integer(int32), intent(out)   :: ierr
-        integer(int32) :: tmp
+        integer(int32)                :: tmp
 
         call MPI_Allreduce(buffer, tmp, 1, MPI_INTEGER4, op, comm, ierr)
         buffer = tmp
@@ -646,28 +646,28 @@ contains
 #endif
 
     subroutine waitall_requests(count, requests)
-    !! Waits for all MPI requests to complete
-    !! This function is a workaround for the bug in mpich for macos, where MPI_Waitall does not work correctly
-        integer(int32),     intent(in)      :: count          !! Number of requests
-        TYPE_MPI_REQUEST,   intent(inout)   :: requests(:)    !! Array of MPI requests
-        integer(int32)      :: mpi_ierr !! MPI error code
+        !! Waits for all MPI requests to complete
+        !! This function is a workaround for the bug in mpich for macos, where MPI_Waitall does not work correctly
+        integer(int32),   intent(in)    :: count          !! Number of requests
+        TYPE_MPI_REQUEST, intent(inout) :: requests(:)    !! Array of MPI requests
+        integer(int32)                  :: mpi_ierr !! MPI error code
 #ifdef DTFFT_USE_MPI
-        integer(int32)      :: statuses(MPI_STATUS_SIZE, count) !! Array of MPI statuses
+        integer(int32) :: statuses(MPI_STATUS_SIZE, count) !! Array of MPI statuses
 #else
-        type(MPI_Status)    :: statuses(count)                  !! Array of MPI statuses
+        type(MPI_Status) :: statuses(count)                  !! Array of MPI statuses
 #endif
         if ( count == 0 ) return
         call MPI_Waitall(count, requests, statuses, mpi_ierr)
     end subroutine waitall_requests
 
     subroutine waitsome_requests(incount, requests, outcount, indices)
-    !! Waits for some MPI requests to complete
-    !! This function is a workaround for the bug in mpich for macos, where MPI_Waitsome does not work correctly
-        integer(int32),     intent(in)      :: incount      !! Number of requests
-        TYPE_MPI_REQUEST,   intent(inout)   :: requests(:)  !! Array of MPI requests
-        integer(int32),     intent(out)     :: outcount     !! Number of completed requests
-        integer(int32),     intent(out)     :: indices(:)   !! Indices of completed requests
-        integer(int32)      :: mpi_ierr                     !! MPI error code
+        !! Waits for some MPI requests to complete
+        !! This function is a workaround for the bug in mpich for macos, where MPI_Waitsome does not work correctly
+        integer(int32),   intent(in)    :: incount      !! Number of requests
+        TYPE_MPI_REQUEST, intent(inout) :: requests(:)  !! Array of MPI requests
+        integer(int32),   intent(out)   :: outcount     !! Number of completed requests
+        integer(int32),   intent(out)   :: indices(:)   !! Indices of completed requests
+        integer(int32)                  :: mpi_ierr                     !! MPI error code
 #ifdef DTFFT_USE_MPI
         integer(int32) :: statuses(MPI_STATUS_SIZE, incount)    !! Array of MPI statuses
 #else
@@ -679,19 +679,19 @@ contains
 
 #ifdef DTFFT_WITH_MOCK_ENABLED
     logical function is_device_ptr(ptr) result(bool)
-    !! Mock version of is_device_ptr. Always returns true
-        type(c_ptr),    intent(in) :: ptr   !! Device pointer
+        !! Mock version of is_device_ptr. Always returns true
+        type(c_ptr), intent(in) :: ptr   !! Device pointer
 
         bool = .not.is_null_ptr(ptr)
     end function is_device_ptr
 #endif
 
     type(string) function get_env_base(name) result(env)
-    !! Base function of obtaining dtFFT environment variable
-        character(len=*), intent(in)    :: name         !! Name of environment variable without prefix
-        type(string)                    :: full_name    !! Prefixed environment variable name
-        integer(int32)                  :: env_val_len  !! Length of the environment variable
-        integer(int32) :: ierr
+        !! Base function of obtaining dtFFT environment variable
+        character(len=*), intent(in) :: name         !! Name of environment variable without prefix
+        type(string)                 :: full_name    !! Prefixed environment variable name
+        integer(int32)               :: env_val_len  !! Length of the environment variable
+        integer(int32)               :: ierr
 
         full_name = string("DTFFT_"//name)
 
@@ -708,14 +708,14 @@ contains
     end function get_env_base
 
     type(string) function get_env_string(name, default, valid_values) result(env)
-    !! Obtains string environment variable
-        character(len=*), intent(in)            :: name                 !! Name of environment variable without prefix
-        character(len=*), intent(in)            :: default              !! Name of environment variable without prefix
-        type(string),     intent(in)            :: valid_values(:)      !! List of valid variable values
-        logical                                 :: is_correct           !! Is env value is correct
-        integer(int32)    :: i            !! Index in string
-        integer(int32)    :: j            !! Index in alphabet
-        type(string)      :: env_val_str  !! String value of the environment variable
+        !! Obtains string environment variable
+        character(len=*), intent(in) :: name                 !! Name of environment variable without prefix
+        character(len=*), intent(in) :: default              !! Name of environment variable without prefix
+        type(string),     intent(in) :: valid_values(:)      !! List of valid variable values
+        logical                      :: is_correct           !! Is env value is correct
+        integer(int32)               :: i            !! Index in string
+        integer(int32)               :: j            !! Index in alphabet
+        type(string)                 :: env_val_str  !! String value of the environment variable
 
         env_val_str = get_env(name)
         if ( len(env_val_str%raw) == 0 ) then
@@ -725,12 +725,12 @@ contains
         endif
 
         ! Converting to lowercase
-        do i=1, len(env_val_str%raw)
+        do i = 1, len(env_val_str%raw)
             j = index(UPPER_ALPHABET, env_val_str%raw(i:i))
-            if (j>0) env_val_str%raw(i:i) = LOWER_ALPHABET(j:j)
+            if (j > 0) env_val_str%raw(i:i) = LOWER_ALPHABET(j:j)
         enddo
 
-        is_correct = any([(env_val_str%raw == valid_values(i)%raw, i=1,size(valid_values))])
+        is_correct = any([(env_val_str%raw == valid_values(i)%raw, i=1, size(valid_values))])
 
         if ( is_correct ) then
             env = string(env_val_str%raw)
@@ -743,20 +743,20 @@ contains
     end function get_env_string
 
     integer(int32) function get_env_int32(name, default, valid_values, min_valid_value) result(env)
-    !! Base Integer function of obtaining dtFFT environment variable
-        character(len=*), intent(in)            :: name               !! Name of environment variable without prefix
-        integer(int32),   intent(in)            :: default            !! Default value in case env is not set or it has wrong value
-        integer(int32),   intent(in), optional  :: valid_values(:)    !! List of valid values
-        integer(int32),   intent(in), optional  :: min_valid_value    !! Mininum valid value. Usually 0 or 1
-        type(string)                            :: env_val_str        !! String value of the environment variable
-        logical                                 :: is_correct         !! Is env value is correct
-        integer(int32)                          :: env_val_passed     !! Value of the environment variable
-        integer(int32)                          :: io_status          !! IO status of reading env variable
+        !! Base Integer function of obtaining dtFFT environment variable
+        character(len=*), intent(in)           :: name               !! Name of environment variable without prefix
+        integer(int32),   intent(in)           :: default            !! Default value in case env is not set or it has wrong value
+        integer(int32),   intent(in), optional :: valid_values(:)    !! List of valid values
+        integer(int32),   intent(in), optional :: min_valid_value    !! Mininum valid value. Usually 0 or 1
+        type(string)                           :: env_val_str        !! String value of the environment variable
+        logical                                :: is_correct         !! Is env value is correct
+        integer(int32)                         :: env_val_passed     !! Value of the environment variable
+        integer(int32)                         :: io_status          !! IO status of reading env variable
 
 #ifdef DTFFT_DEBUG
         if ( ( present(valid_values).and.present(min_valid_value) )             &
             .or.(.not.present(valid_values).and..not.present(min_valid_value))  &
-        ) then
+            ) then
             INTERNAL_ERROR("`get_env_int32`")
         endif
 #endif
@@ -792,21 +792,21 @@ contains
     end function get_env_int32
 
     integer(int8) function get_env_int8(name, default, valid_values) result(env)
-    !! Obtains int8 environment variable
-        character(len=*), intent(in)  :: name               !! Name of environment variable without prefix
-        integer(int8),    intent(in)  :: default            !! Default value in case env is not set or it has wrong value
-        integer(int32),   intent(in)  :: valid_values(:)    !! List of valid values
-        integer(int32)                :: val                !! Value of the environment variable
+        !! Obtains int8 environment variable
+        character(len=*), intent(in) :: name               !! Name of environment variable without prefix
+        integer(int8),    intent(in) :: default            !! Default value in case env is not set or it has wrong value
+        integer(int32),   intent(in) :: valid_values(:)    !! List of valid values
+        integer(int32)               :: val                !! Value of the environment variable
 
         val = get_env(name, int(default, int32), valid_values)
         env = int(val, int8)
     end function get_env_int8
 
     logical function get_env_logical(name, default) result(env)
-    !! Obtains logical environment variable
+        !! Obtains logical environment variable
         character(len=*), intent(in) :: name                !! Name of environment variable without prefix
         logical,          intent(in) :: default             !! Default value in case env is not set or it has wrong value
-        integer(int32) :: def, val
+        integer(int32)               :: def, val
 
         if ( default ) then
             def = 1
@@ -818,12 +818,12 @@ contains
     end function get_env_logical
 
     function is_same_scalar(val, comm) result(is_same)
-        class(*),       intent(in)  :: val
-        TYPE_MPI_COMM,  intent(in)  :: comm
+        class(*),      intent(in)   :: val
+        TYPE_MPI_COMM, intent(in)   :: comm
         logical                     :: is_same
         integer(int32), allocatable :: ints(:)
-        real(real64),   allocatable :: doubles(:)
-        integer(int32) :: comm_size, ierr
+        real(real64), allocatable   :: doubles(:)
+        integer(int32)              :: comm_size, ierr
 
         call MPI_Comm_size(comm, comm_size, ierr)
 
@@ -849,12 +849,12 @@ contains
     logical function is_same_int_array(values, comm) result(is_same)
         integer(int32), intent(in) :: values(:)
         TYPE_MPI_COMM,  intent(in) :: comm
-        integer(int32) :: root_values(size(values)), mismatch, ierr
+        integer(int32)             :: root_values(size(values)), mismatch, ierr
 
         root_values = values
         call MPI_Bcast(root_values, size(values), MPI_INTEGER, 0, comm, ierr)
         mismatch = merge(1_int32, 0_int32, any(values /= root_values))
-        ALL_REDUCE(mismatch, MPI_INTEGER, MPI_MAX, comm, ierr)
+        ALL_REDUCE_INPLACE(mismatch, MPI_INTEGER, MPI_MAX, comm, ierr)
         is_same = mismatch == 0
     end function is_same_int_array
 end module dtfft_utils

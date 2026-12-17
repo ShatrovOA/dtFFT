@@ -68,7 +68,7 @@ public :: backend_mpi
         type(mpi_staging_group), pointer :: staging_group => null()   !! Group reserving the maximum staging size
         type(mpi_staging_buffers), pointer :: staging => null()     !! Pair retained by the handle's MPI requests
         type(c_ptr)                 :: staging_output = c_null_ptr  !! Device output buffer
-        integer(int64)              :: staging_bytes = 0_int64      !! Size of staging buffers in bytes
+        integer(int64)              :: send_stage_bytes             !! End of the last nonempty outgoing MPI block, in bytes
         type(dtfft_stream_t)        :: staging_stream               !! Stream for staging operations
 #endif
 
@@ -143,6 +143,9 @@ contains
         type(backend_helper),   intent(in) :: helper         !! Backend helper (unused)
         integer(int64),         intent(in) :: base_storage   !! Number of bytes to store single element (unused)
         integer(int32) :: mpi_err
+#ifdef ENABLE_PERSISTENT_COLLECTIVES
+        logical :: has_local_data
+#endif
 
 #ifdef DTFFT_DEBUG
         if (.not. is_backend_mpi(self%backend)) then
@@ -156,8 +159,8 @@ contains
             self%use_persistent_a2av = .false.
             if (.not. self%use_alltoall) then
                 ! The Open MPI Fortran wrapper can overwrite an empty request from MPI_Alltoallv_init.
-                self%use_persistent_a2av = any(self%send%counts > 0) .or. any(self%recv%counts > 0)
-                call MPI_Allreduce(MPI_IN_PLACE, self%use_persistent_a2av, 1, MPI_LOGICAL, MPI_LAND, self%comm, mpi_err)
+                has_local_data = any(self%send%counts > 0) .or. any(self%recv%counts > 0)
+                call MPI_Allreduce(has_local_data, self%use_persistent_a2av, 1, MPI_LOGICAL, MPI_LAND, self%comm, mpi_err)
             end if
 #endif
         else if ( self%backend == DTFFT_BACKEND_MPI_P2P_SCHEDULED ) then
@@ -191,9 +194,11 @@ contains
 #if defined(DTFFT_WITH_CUDA) && defined(WITHOUT_DEVICE_AWARE)
         self%staging_output = c_null_ptr
         if ( self%platform == DTFFT_PLATFORM_CUDA ) then
-            self%staging_bytes = max(self%buffer_size, 1_int64) * FLOAT_STORAGE_SIZE
+            ! The staging pair also has to fit receives. Only the outgoing extent is readable on the device.
+            self%send_stage_bytes = maxval(merge(self%send_displs - 1_int64 + self%send_floats, &
+                                                 0_int64, self%send_floats > 0)) * FLOAT_STORAGE_SIZE
             self%staging_group => helper%staging
-            call self%staging_group%reserve(self%staging_bytes)
+            call self%staging_group%reserve(self%buffer_size * FLOAT_STORAGE_SIZE)
         endif
 #endif
     end subroutine create_mpi
@@ -216,7 +221,6 @@ contains
         call release_staging_buffers(self%staging)
         nullify(self%staging_group)
         self%staging_output = c_null_ptr
-        self%staging_bytes = 0_int64
 #endif
         self%is_request_created = .false.
         self%is_active = .false.
@@ -270,7 +274,9 @@ contains
 #ifdef DTFFT_WITH_CUDA
         if ( self%platform == DTFFT_PLATFORM_CUDA ) then
 # ifdef WITHOUT_DEVICE_AWARE
-            CUDA_CALL(cudaMemcpyAsync(self%staging%send, c_loc(in), int(self%staging_bytes, c_size_t), cudaMemcpyDeviceToHost, stream))
+            if (self%send_stage_bytes > 0) then
+                CUDA_CALL(cudaMemcpyAsync(self%staging%send, c_loc(in), int(self%send_stage_bytes, c_size_t), cudaMemcpyDeviceToHost, stream))
+            endif
             self%staging_stream = stream
 
             call c_f_pointer(self%staging%send, mpi_in, [size(in)])
@@ -402,11 +408,15 @@ contains
         type(dtfft_stream_t),     intent(in)    :: stream
         integer(int32), optional, intent(in)    :: source_rank
         integer(int32) :: i, source_rank_
+        integer(c_size_t) :: recv_bytes
 
         OPTVAL(source_rank_, VARIABLE_NOT_SET, source_rank)
 
         if ( self%use_alltoall ) then
-            CUDA_CALL(cudaMemcpyAsync(self%staging_output, self%staging%recv, int(self%staging_bytes, c_size_t), cudaMemcpyHostToDevice, stream))
+            recv_bytes = int(self%recv%counts(0), c_size_t) * self%comm_size * FLOAT_STORAGE_SIZE
+            if (recv_bytes > 0) then
+                CUDA_CALL(cudaMemcpyAsync(self%staging_output, self%staging%recv, recv_bytes, cudaMemcpyHostToDevice, stream))
+            endif
             return
         endif
 

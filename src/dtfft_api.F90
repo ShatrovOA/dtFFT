@@ -40,14 +40,15 @@ private
         integer(c_int32_t)  :: starts(3)  !! Local starts, starting from 0 for both C and Fortran
         integer(c_int32_t)  :: counts(3)  !! Local counts of data, in elements
         integer(c_size_t)   :: size       !! Total number of elements in a pencil
+        type(dtfft_format_t) :: format    !! Storage format of the elements
     end type dtfft_pencil_c
 
-#define CHECK_PLAN_CREATED(c_plan, f_plan)      \
-  if(is_null_ptr(c_plan)) then;                 \
-    error_code = DTFFT_ERROR_PLAN_NOT_CREATED;  \
-    return;                                     \
-  endif;                                        \
-  call c_f_pointer(c_plan, f_plan)
+#define CHECK_PLAN_CREATED(c_plan, f_plan)          \
+    if(is_null_ptr(c_plan)) then;                   \
+        error_code = DTFFT_ERROR_PLAN_NOT_CREATED;  \
+        return;                                     \
+    endif;                                          \
+    call c_f_pointer(c_plan, f_plan)
 
     type :: plan_c
     !! C pointer to Fortran plan
@@ -64,23 +65,24 @@ contains
         GET_MPI_VALUE(get_comm) = c_comm
     end function get_comm
 
-    function pencil_f2c(pencil) result(c_pencil)
+    function pencil_f2c(f_pencil) result(c_pencil)
     !! Converts Fortran pencil to C pencil
-        type(dtfft_pencil_t), intent(in)  :: pencil     !! Fortran pencil
+        type(dtfft_pencil_t), intent(in)  :: f_pencil     !! Fortran pencil
         type(dtfft_pencil_c) :: c_pencil   !! C pencil
 
-        c_pencil%dim = pencil%dim
-        c_pencil%ndims = pencil%ndims
-        c_pencil%size = pencil%size
-        c_pencil%starts(1:pencil%ndims) = pencil%starts(:)
-        c_pencil%counts(1:pencil%ndims) = pencil%counts(:)
+        c_pencil%dim = f_pencil%dim
+        c_pencil%ndims = f_pencil%ndims
+        c_pencil%size = f_pencil%size
+        c_pencil%format = f_pencil%format
+        c_pencil%starts(1:f_pencil%ndims) = f_pencil%starts(:)
+        c_pencil%counts(1:f_pencil%ndims) = f_pencil%counts(:)
     end function pencil_f2c
 
-    function pencil_c2f(c_pencil, error_code) result(pencil)
+    function pencil_c2f(c_pencil, error_code) result(f_pencil)
     !! Converts C pencil to Fortran pencil
         type(dtfft_pencil_c), intent(in)  :: c_pencil   !! C pencil
         integer(int32),       intent(out) :: error_code !! Error code
-        type(dtfft_pencil_t) :: pencil     !! Fortran pencil
+        type(dtfft_pencil_t) :: f_pencil     !! Fortran pencil
 
         error_code = DTFFT_SUCCESS
         if ( .not. any(c_pencil%ndims == [2, 3]) ) then
@@ -88,8 +90,91 @@ contains
             return
         endif
 
-        pencil = dtfft_pencil_t(c_pencil%starts(1:c_pencil%ndims), c_pencil%counts(1:c_pencil%ndims))
+        f_pencil = dtfft_pencil_t(c_pencil%starts(1:c_pencil%ndims), c_pencil%counts(1:c_pencil%ndims))
     end function pencil_c2f
+
+    function dtfft_create_plan_mixed_c(ndims, dims, transforms, kinds, comm, precision, effort, executor, plan_ptr) result(error_code) bind(C)
+    !! Creates a mixed dtFFT plan with a transform for each axis, C interface
+        integer(c_int8_t),              intent(in)    :: ndims                !! Rank of transform. Can be 2 or 3.
+        type(c_ptr),            value,  intent(in)    :: dims                 !! Global dimensions, fastest axis first
+        type(c_ptr),            value,  intent(in)    :: transforms           !! Transform type for each axis, in the same order as dims
+        type(c_ptr),            value,  intent(in)    :: kinds                !! R2R kind for each R2R axis. May be NULL when no R2R FFT is required.
+        integer(c_int32_t),     value,  intent(in)    :: comm                 !! Communicator
+        type(dtfft_precision_t),        intent(in)    :: precision            !! Precision of transform
+        type(dtfft_effort_t),           intent(in)    :: effort               !! ``dtFFT`` planner effort type
+        type(dtfft_executor_t),         intent(in)    :: executor             !! Type of External FFT Executor
+        type(c_ptr),                    intent(out)   :: plan_ptr             !! C pointer to Fortran plan
+        integer(c_int32_t)                            :: error_code           !! API result code of type dtfft_error_t
+        integer(int32),                     pointer   :: fdims(:)             !! Fortran global dimensions
+        type(dtfft_transform_t),            pointer   :: ftransforms(:)       !! Fortran transform types
+        type(dtfft_r2r_kind_t),             pointer   :: fkinds(:)            !! Fortran R2R kinds
+        type(plan_c),                       pointer   :: plan                 !! Pointer to Fortran object
+
+        plan_ptr = c_null_ptr
+        allocate(plan)
+        allocate( dtfft_plan_mixed_t :: plan%p )
+
+        call c_f_pointer(dims, fdims, [ndims])
+        call c_f_pointer(transforms, ftransforms, [ndims])
+
+        select type( p => plan%p )
+        type is ( dtfft_plan_mixed_t )
+            if ( is_null_ptr(kinds) ) then
+                call p%create(fdims, ftransforms, comm=get_comm(comm), precision=precision, effort=effort, executor=executor, error_code=error_code)
+            else
+                call c_f_pointer(kinds, fkinds, [ndims])
+                call p%create(fdims, ftransforms, fkinds, get_comm(comm), precision, effort, executor, error_code)
+            endif
+        endselect
+        if ( error_code /= DTFFT_SUCCESS ) then
+            deallocate(plan%p)
+            deallocate(plan)
+            return
+        endif
+        plan_ptr = c_loc(plan)
+    end function dtfft_create_plan_mixed_c
+
+    function dtfft_create_plan_mixed_pencil_c(c_pencil, transforms, kinds, comm, precision, effort, executor, plan_ptr) result(error_code) bind(C)
+    !! Creates R2R dtFFT Plan from Pencil, allocates all structures and prepares FFT, C interface
+        type(dtfft_pencil_c),           intent(in)    :: c_pencil             !! C pointer to Fortran pencil
+        type(c_ptr),            value,  intent(in)    :: transforms           !! Transform type for each axis, in the same order as dims
+        type(c_ptr),            value,  intent(in)    :: kinds                !! FFT R2R kinds
+        integer(c_int32_t),     value,  intent(in)    :: comm                 !! Communicator
+        type(dtfft_precision_t),        intent(in)    :: precision            !! Precision of transform
+        type(dtfft_effort_t),           intent(in)    :: effort               !! ``dtFFT`` planner effort type
+        type(dtfft_executor_t),         intent(in)    :: executor             !! Type of External FFT Executor
+        type(c_ptr),                    intent(out)   :: plan_ptr             !! C pointer to Fortran plan
+        integer(c_int32_t)                            :: error_code           !! The enumerated type dtfft_error_t
+                                                                              !! defines API call result codes.
+        type(dtfft_transform_t),            pointer   :: ftransforms(:)       !! Fortran transform types
+        type(dtfft_r2r_kind_t),             pointer   :: fkinds(:)            !! Fortran R2R kinds
+        type(plan_c),                       pointer   :: plan                 !! Pointer to Fortran object
+        type(dtfft_pencil_t)                          :: pencil_              !! Fortran pencil
+
+        pencil_ = pencil_c2f(c_pencil, error_code)
+        if ( error_code /= DTFFT_SUCCESS ) return
+
+        allocate(plan)
+        allocate( dtfft_plan_mixed_t :: plan%p )
+
+        call c_f_pointer(transforms, ftransforms, [pencil_%ndims])
+
+        select type( p => plan%p )
+        type is ( dtfft_plan_mixed_t )
+            if ( is_null_ptr(kinds) ) then
+                call p%create(pencil_, ftransforms, comm=get_comm(comm), precision=precision, effort=effort, executor=executor, error_code=error_code)
+            else
+                call c_f_pointer(kinds, fkinds, [pencil_%ndims])
+                call p%create(pencil_, ftransforms, fkinds, get_comm(comm), precision, effort, executor, error_code)
+            endif
+        endselect
+        if ( error_code /= DTFFT_SUCCESS ) then
+            deallocate(plan%p)
+            deallocate(plan)
+            return
+        endif
+        plan_ptr = c_loc(plan)
+    end function dtfft_create_plan_mixed_pencil_c
 
     function dtfft_create_plan_r2r_c(ndims, dims, kinds, comm, precision, effort, executor, plan_ptr) result(error_code) bind(C)
     !! Creates R2R dtFFT Plan, allocates all structures and prepares FFT, C interface
@@ -129,9 +214,9 @@ contains
         plan_ptr = c_loc(plan)
     end function dtfft_create_plan_r2r_c
 
-    function dtfft_create_plan_r2r_pencil_c(pencil, kinds, comm, precision, effort, executor, plan_ptr) result(error_code) bind(C)
+    function dtfft_create_plan_r2r_pencil_c(c_pencil, kinds, comm, precision, effort, executor, plan_ptr) result(error_code) bind(C)
     !! Creates R2R dtFFT Plan from Pencil, allocates all structures and prepares FFT, C interface
-        type(dtfft_pencil_c),           intent(in)    :: pencil               !! C pointer to Fortran pencil
+        type(dtfft_pencil_c),           intent(in)    :: c_pencil             !! C pointer to Fortran pencil
         type(c_ptr),            value,  intent(in)    :: kinds                !! FFT R2R kinds
         integer(c_int32_t),     value,  intent(in)    :: comm                 !! Communicator
         type(dtfft_precision_t),        intent(in)    :: precision            !! Precision of transform
@@ -144,7 +229,7 @@ contains
         type(plan_c),                       pointer   :: plan                 !! Pointer to Fortran object
         type(dtfft_pencil_t)                          :: pencil_              !! Fortran pencil
 
-        pencil_ = pencil_c2f(pencil, error_code)
+        pencil_ = pencil_c2f(c_pencil, error_code)
         if ( error_code /= DTFFT_SUCCESS ) return
 
         allocate(plan)
@@ -198,9 +283,9 @@ contains
         plan_ptr = c_loc(plan)
     end function dtfft_create_plan_c2c_c
 
-    function dtfft_create_plan_c2c_pencil_c(pencil, comm, precision, effort, executor, plan_ptr) result(error_code) bind(C)
+    function dtfft_create_plan_c2c_pencil_c(c_pencil, comm, precision, effort, executor, plan_ptr) result(error_code) bind(C)
     !! Creates C2C dtFFT plan from Pencil, allocates all structures and prepares FFT, C interface
-        type(dtfft_pencil_c),           intent(in)    :: pencil               !! C pointer to Fortran pencil
+        type(dtfft_pencil_c),           intent(in)    :: c_pencil             !! C pointer to Fortran pencil
         integer(c_int32_t),     value,  intent(in)    :: comm                 !! Communicator
         type(dtfft_precision_t),        intent(in)    :: precision            !! Precision of transform
         type(dtfft_effort_t),           intent(in)    :: effort               !! ``dtFFT`` planner effort type
@@ -211,7 +296,7 @@ contains
         type(dtfft_pencil_t)                          :: pencil_              !! Fortran pencil
         type(plan_c),                       pointer   :: plan                 !! Pointer to Fortran object
 
-        pencil_ = pencil_c2f(pencil, error_code)
+        pencil_ = pencil_c2f(c_pencil, error_code)
         if ( error_code /= DTFFT_SUCCESS ) return
 
         allocate(plan)
@@ -259,10 +344,10 @@ contains
         plan_ptr = c_loc(plan)
     end function dtfft_create_plan_r2c_c
 
-    function dtfft_create_plan_r2c_pencil_c(pencil, comm, precision, effort, executor, plan_ptr) result(error_code) bind(C)
+    function dtfft_create_plan_r2c_pencil_c(c_pencil, comm, precision, effort, executor, plan_ptr) result(error_code) bind(C)
     !! Creates R2C dtFFT Plan from Pencil, allocates all structures and prepares FFT, C interface
-        type(dtfft_pencil_c),           intent(in)    :: pencil               !! C pointer to Fortran pencil
-        integer(c_int32_t),    value,  intent(in)    :: comm                 !! Communicator
+        type(dtfft_pencil_c),           intent(in)    :: c_pencil             !! C pointer to Fortran pencil
+        integer(c_int32_t),    value,   intent(in)    :: comm                 !! Communicator
         type(dtfft_precision_t),        intent(in)    :: precision            !! Precision of transform
         type(dtfft_effort_t),           intent(in)    :: effort               !! ``dtFFT`` planner effort type
         type(dtfft_executor_t),         intent(in)    :: executor             !! Type of External FFT Executor
@@ -272,7 +357,7 @@ contains
         type(dtfft_pencil_t)                          :: pencil_              !! Fortran pencil
         type(plan_c),                       pointer   :: plan                 !! Pointer to Fortran object
 
-        pencil_ = pencil_c2f(pencil, error_code)
+        pencil_ = pencil_c2f(c_pencil, error_code)
         if ( error_code /= DTFFT_SUCCESS ) return
 
         allocate(plan)
@@ -529,25 +614,25 @@ contains
         aux_bytes = plan%p%get_aux_bytes_transpose(error_code)
     end function dtfft_get_aux_bytes_transpose_c
 
-    function dtfft_get_pencil_c(plan_ptr, layout, pencil) result(error_code) bind(C)
+    function dtfft_get_pencil_c(plan_ptr, layout, c_pencil) result(error_code) bind(C)
     !! Returns pencil decomposition info, C interface
         type(c_ptr),                         value    :: plan_ptr             !! C pointer to Fortran plan
         type(dtfft_layout_t),  intent(in)             :: layout               !! Layout requested
-        type(dtfft_pencil_c)                          :: pencil               !! Pencil pointer
+        type(dtfft_pencil_c)                          :: c_pencil             !! Pencil pointer
         integer(c_int32_t)                            :: error_code           !! The enumerated type dtfft_error_t
                                                                               !! defines API call result codes.
         type(plan_c),                       pointer   :: plan                 !! Pointer to Fortran object
         type(dtfft_pencil_t) :: pencil_         !! Fortran pencil
 
-        pencil%dim = 0
-        pencil%ndims = 0
-        pencil%starts = 0
-        pencil%counts = 0
-        pencil%size = 0
+        c_pencil%dim = 0
+        c_pencil%ndims = 0
+        c_pencil%starts = 0
+        c_pencil%counts = 0
+        c_pencil%size = 0
         CHECK_PLAN_CREATED(plan_ptr, plan)
         pencil_ = plan%p%get_pencil(layout, error_code)
         if ( error_code == DTFFT_SUCCESS ) then
-            pencil = pencil_f2c(pencil_)
+            c_pencil = pencil_f2c(pencil_)
         endif
     end function dtfft_get_pencil_c
 
@@ -682,30 +767,12 @@ contains
                                                                               !! defines API call result codes.
         type(plan_c),                       pointer   :: plan                 !! Pointer to Fortran object
         character(len=:),   allocatable               :: filename_
-        type(plan_kind_t)                             :: plan_kind            !! Kind of plan stored in file
 
         plan_ptr = c_null_ptr
         call string_c2f(filename, filename_)
 
-        ! The concrete plan class has to be allocated before it can be loaded into, and only
-        ! the file knows which one it is. Reading just the header settles that.
-        error_code = get_plan_kind_from_file(filename_, get_comm(comm), plan_kind)
-        if ( error_code /= DTFFT_SUCCESS ) then
-            deallocate(filename_)
-            return
-        endif
-
         allocate(plan)
-        if ( plan_kind == PLAN_C2C ) then
-            allocate( dtfft_plan_c2c_t :: plan%p )
-        else if ( plan_kind == PLAN_R2C ) then
-            allocate( dtfft_plan_r2c_t :: plan%p )
-        else if ( plan_kind == PLAN_R2R ) then
-            allocate( dtfft_plan_r2r_t :: plan%p )
-        else
-            INTERNAL_ERROR('dtfft_load_plan_c: Unknown plan kind '//plan_kind%val)
-        endif
-
+        allocate(dtfft_plan_mixed_t :: plan%p)
         call plan%p%load(filename_, get_comm(comm), error_code)
         deallocate(filename_)
         if ( error_code /= DTFFT_SUCCESS ) then

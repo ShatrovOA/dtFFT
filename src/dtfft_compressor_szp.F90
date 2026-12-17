@@ -34,25 +34,25 @@ private
 public :: compressor_szp
 
     type, extends(abstract_compressor) :: compressor_szp
-    !! SZp-based compressor implementation
-    private
-        integer(int32)                  :: block_size
+        !! SZp-based compressor implementation
+        private
+        integer(int32) :: block_size
     contains
-        procedure   :: create_private => create         !! Initializes the SZp compressor with given configuration
-        procedure   :: compress_private => compress     !! Compresses the input data using SZp
-        procedure   :: decompress_private => decompress !! Decompresses the input data using SZp
-        procedure   :: destroy                          !! Cleans up the compressor resources
-        procedure   :: pre_sync                         !! No-op for SZp
-        procedure   :: post_sync                        !! No-op for SZp
-        procedure, nopass   :: get_supported_modes      !! Returns supported compression modes
+        procedure         :: create_private => create         !! Initializes the SZp compressor with given configuration
+        procedure         :: compress_private => compress     !! Compresses the input data using SZp
+        procedure         :: decompress_private => decompress !! Decompresses the input data using SZp
+        procedure         :: destroy                          !! Cleans up the compressor resources
+        procedure         :: pre_sync                         !! No-op for SZp
+        procedure         :: post_sync                        !! No-op for SZp
+        procedure, nopass :: get_supported_modes      !! Returns supported compression modes
     end type compressor_szp
 
 contains
 
     integer(int32) function create(self, platform)
-    !! Initializes the SZp compressor with given configuration
-        class(compressor_szp),              intent(inout)   :: self         !! Compressor instance
-        type(dtfft_platform_t),             intent(in)      :: platform     !! Target platform (CPU or CUDA)
+        !! Initializes the SZp compressor with given configuration
+        class(compressor_szp),  intent(inout) :: self         !! Compressor instance
+        type(dtfft_platform_t), intent(in)    :: platform     !! Target platform (CPU or CUDA)
 
         create = DTFFT_SUCCESS
         if ( platform == DTFFT_PLATFORM_CUDA ) then
@@ -64,27 +64,27 @@ contains
     end function create
 
     integer(int64) function compress(self, dims, in, out, stream)
-    !! Compresses the input data using SZp
-        class(compressor_szp),      intent(inout)   :: self         !! Compressor instance
-        integer(int32),             intent(in)      :: dims(:)      !! Array dimensions
-        type(c_ptr),                intent(in)      :: in           !! Pointer to input data
-        type(c_ptr),                intent(in)      :: out          !! Pointer to output buffer
-        type(dtfft_stream_t),       intent(in)      :: stream       !! Stream handle
-        integer(c_size_t) :: compressed_size
+        !! Compresses the input data using SZp
+        class(compressor_szp), intent(inout) :: self         !! Compressor instance
+        integer(int32),        intent(in)    :: dims(:)      !! Array dimensions
+        type(c_ptr),           intent(in)    :: in           !! Pointer to input data
+        type(c_ptr),           intent(in)    :: out          !! Pointer to output buffer
+        type(dtfft_stream_t),  intent(in)    :: stream       !! Stream handle
+        integer(c_size_t)                    :: compressed_size
 
         compressed_size = szp_compress(self%get_n_elements(dims), in, out, self%storage_size, self%compression_mode%val, self%rate_or_tolerance, self%block_size)
         compress = int(compressed_size, int64)
     end function compress
 
     subroutine decompress(self, dims, in, out, stream, compressed_size)
-    !! Decompresses the input data using SZp
-        class(compressor_szp),      intent(inout)   :: self             !! Compressor instance
-        integer(int32),             intent(in)      :: dims(:)          !! Array dimensions
-        type(c_ptr),                intent(in)      :: in               !! Pointer to compressed data
-        type(c_ptr),                intent(in)      :: out              !! Pointer to output buffer
-        type(dtfft_stream_t),       intent(in)      :: stream           !! Stream handle
-        integer(int64),             intent(in)      :: compressed_size
-        integer(c_size_t) :: decompSize
+        !! Decompresses the input data using SZp
+        class(compressor_szp), intent(inout) :: self             !! Compressor instance
+        integer(int32),        intent(in)    :: dims(:)          !! Array dimensions
+        type(c_ptr),           intent(in)    :: in               !! Pointer to compressed data
+        type(c_ptr),           intent(in)    :: out              !! Pointer to output buffer
+        type(dtfft_stream_t),  intent(in)    :: stream           !! Stream handle
+        integer(int64),        intent(in)    :: compressed_size
+        integer(c_size_t)                    :: decompSize
 
         decompSize = szp_decompress(self%get_n_elements(dims), in, out, self%storage_size, self%block_size)
 #ifdef DTFFT_DEBUG
@@ -95,34 +95,34 @@ contains
     end subroutine decompress
 
     subroutine destroy(self)
-    !! Cleans up the compressor resources
-        class(compressor_szp),      intent(inout)   :: self                 !! Compressor instance
+        !! Cleans up the compressor resources
+        class(compressor_szp), intent(inout) :: self                 !! Compressor instance
     end subroutine destroy
 
     subroutine pre_sync(self, stream)
-    !! Makes internal compressor stream wait for the given stream.
-    !! This is a no-op for SZp
-        class(compressor_szp),      intent(inout)  :: self                  !! Compressor instance
-        type(dtfft_stream_t),       intent(in)     :: stream                !! Stream handle
+        !! Makes internal compressor stream wait for the given stream.
+        !! This is a no-op for SZp
+        class(compressor_szp), intent(inout) :: self                  !! Compressor instance
+        type(dtfft_stream_t),  intent(in)    :: stream                !! Stream handle
     end subroutine pre_sync
 
     subroutine post_sync(self, stream)
-    !! Makes the given stream wait for the internal compressor stream.
-    !! This is a no-op for SZp
-        class(compressor_szp),      intent(inout)  :: self                  !! Compressor instance
-        type(dtfft_stream_t),       intent(in)  :: stream                   !! Stream handle
+        !! Makes the given stream wait for the internal compressor stream.
+        !! This is a no-op for SZp
+        class(compressor_szp), intent(inout) :: self                  !! Compressor instance
+        type(dtfft_stream_t),  intent(in)    :: stream                   !! Stream handle
     end subroutine post_sync
 
     pure subroutine get_supported_modes(host_modes, cuda_modes, use_tolerance)
-    !! Returns supported compression modes
-    !! Arrays are of size 4, corresponding to the order of `VALID_COMPRESSION_MODES`:
-    !! 1. DTFFT_COMPRESSION_MODE_LOSSLESS
-    !! 2. DTFFT_COMPRESSION_MODE_FIXED_RATE
-    !! 3. DTFFT_COMPRESSION_MODE_FIXED_PRECISION
-    !! 4. DTFFT_COMPRESSION_MODE_FIXED_ACCURACY
-        logical,    intent(out) :: host_modes(4)        !! Supported host compression modes
-        logical,    intent(out) :: cuda_modes(4)        !! Supported cuda compression modes: .false. for all modes
-        logical,    intent(out) :: use_tolerance        !! .true.
+        !! Returns supported compression modes
+        !! Arrays are of size 4, corresponding to the order of `VALID_COMPRESSION_MODES`:
+        !! 1. DTFFT_COMPRESSION_MODE_LOSSLESS
+        !! 2. DTFFT_COMPRESSION_MODE_FIXED_RATE
+        !! 3. DTFFT_COMPRESSION_MODE_FIXED_PRECISION
+        !! 4. DTFFT_COMPRESSION_MODE_FIXED_ACCURACY
+        logical, intent(out) :: host_modes(4)        !! Supported host compression modes
+        logical, intent(out) :: cuda_modes(4)        !! Supported cuda compression modes: .false. for all modes
+        logical, intent(out) :: use_tolerance        !! .true.
 
         host_modes = [.false., .false., .true., .true.]
         cuda_modes = [.false., .false., .false., .false.]

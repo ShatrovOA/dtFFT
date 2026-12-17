@@ -1,0 +1,776 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="DataTyped Fast Fourier Transform">
+    <meta name="author" content="Oleg Shatrov" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>create_mixed_forw_permutation &ndash; dtFFT</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-1BmE4kWBq78iYhFldvKuhfTAU6auU8tT94WrHftjDbrCEXSU1oBoqyl2QvZ6jIW3" crossorigin="anonymous">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <link href="../css/font-awesome.min.css" rel="stylesheet">
+    <link href="../css/local.css" rel="stylesheet">
+      <link  href="../tipuesearch/tipuesearch.css" rel="stylesheet">
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">dtFFT </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/programs.html">Programs</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>create_mixed_forw_permutation
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">57 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/dtfft_reshape_handle_datatype.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/dtfft_reshape_handle_datatype.f90.html'>dtfft_reshape_handle_datatype.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/dtfft_reshape_handle_datatype.html'>dtfft_reshape_handle_datatype</a></li>
+            <li class="breadcrumb-item active" aria-current="page">create_mixed_forw_permutation</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    $(function () {
+    $('[data-bs-toggle="tooltip"]').tooltip()
+    })
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine create_mixed_forw_permutation(send, send_counts, send_stride, recv, recv_counts, recv_stride, transpose_mode, base_type, base_storage, send_dtype, recv_dtype)  
+</h2>
+    
+
+    <p>X-&gt;Y, Y-&gt;Z and Z-&gt;X have the same local permutation: send (x,y,z), receive (y,z,x).</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-send~7"></span>
+              type(<a href='../type/pencil.html'>pencil</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>send</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-send_counts~5"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>send_counts</strong>(:)</td>
+            <td>
+                <p>Overlap with this peer, in each pencil&rsquo;s memory order</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-send_stride~2"></span>
+              integer(kind=MPI_ADDRESS_KIND),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>send_stride</strong>(:)</td>
+            <td>
+                <p>Bytes between adjacent coordinates</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-recv~7"></span>
+              type(<a href='../type/pencil.html'>pencil</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>recv</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-recv_counts~5"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>recv_counts</strong>(:)</td>
+            <td>
+                <p>Overlap with this peer, in each pencil&rsquo;s memory order</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-recv_stride~2"></span>
+              integer(kind=MPI_ADDRESS_KIND),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>recv_stride</strong>(:)</td>
+            <td>
+                <p>Bytes between adjacent coordinates</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-transpose_mode~9"></span>
+              type(<a href='../type/dtfft_transpose_mode_t.html'>dtfft_transpose_mode_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>transpose_mode</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-base_type~7"></span>
+              type(MPI_Datatype),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>base_type</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-base_storage~9"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>base_storage</strong></td>
+            <td>
+                <p>Bytes per real component</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-send_dtype~4"></span>
+              type(MPI_Datatype),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>send_dtype</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-recv_dtype~4"></span>
+              type(MPI_Datatype),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>recv_dtype</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~create_mixed_forw_permutation~~CallsGraph Pages: 1 -->
+<svg id="proccreate_mixed_forw_permutationCallsGraph" width="641pt" height="291pt"
+ viewBox="0.00 0.00 641.00 291.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph" class="graph" transform="scale(0.94323 0.94323) rotate(0) translate(4 305.01)">
+<title>proc~~create_mixed_forw_permutation~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-305.01 675.58,-305.01 675.58,4 -4,4"/>
+<!-- proc~create_mixed_forw_permutation -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_node1" class="node">
+<title>proc~create_mixed_forw_permutation</title>
+<polygon fill="none" stroke="black" points="183.27,-166.27 0,-166.27 0,-142 183.27,-142 183.27,-166.27"/>
+<text xml:space="preserve" text-anchor="middle" x="91.63" y="-150.53" font-family="Helvetica,sans-Serif" font-size="10.50">create_mixed_forw_permutation</text>
+</g>
+<!-- mpi_type_create_hvector -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_node2" class="node">
+<title>mpi_type_create_hvector</title>
+<polygon fill="#777777" stroke="#777777" points="671.58,-207.27 526.56,-207.27 526.56,-183 671.58,-183 671.58,-207.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-191.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_type_create_hvector</text>
+</g>
+<!-- proc~create_mixed_forw_permutation&#45;&gt;mpi_type_create_hvector -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge1" class="edge">
+<title>proc~create_mixed_forw_permutation&#45;&gt;mpi_type_create_hvector</title>
+<path fill="none" stroke="#ff0000" d="M102.92,-166.66C122.71,-189.73 168.62,-238.58 219.27,-260.13 330.41,-307.43 376.02,-314.46 490.56,-276.13 526.08,-264.25 559.27,-235.5 579.12,-215.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="581.51,-218.21 585.96,-208.6 576.49,-213.34 581.51,-218.21"/>
+</g>
+<!-- mpi_type_free -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_node3" class="node">
+<title>mpi_type_free</title>
+<polygon fill="#777777" stroke="#777777" points="642.33,-125.27 555.81,-125.27 555.81,-101 642.33,-101 642.33,-125.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-109.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_type_free</text>
+</g>
+<!-- proc~create_mixed_forw_permutation&#45;&gt;mpi_type_free -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge2" class="edge">
+<title>proc~create_mixed_forw_permutation&#45;&gt;mpi_type_free</title>
+<path fill="none" stroke="#ff0000" d="M156.69,-141.52C212.15,-131.28 294.66,-117.66 367.29,-112.13 421.92,-107.98 435.77,-111.88 490.56,-112.13 507.92,-112.22 526.87,-112.37 543.95,-112.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="543.88,-116.03 553.92,-112.63 543.95,-109.03 543.88,-116.03"/>
+</g>
+<!-- mpi_type_vector -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_node4" class="node">
+<title>mpi_type_vector</title>
+<polygon fill="#777777" stroke="#777777" points="478.56,-267.27 379.29,-267.27 379.29,-243 478.56,-243 478.56,-267.27"/>
+<text xml:space="preserve" text-anchor="middle" x="428.92" y="-251.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_type_vector</text>
+</g>
+<!-- proc~create_mixed_forw_permutation&#45;&gt;mpi_type_vector -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge3" class="edge">
+<title>proc~create_mixed_forw_permutation&#45;&gt;mpi_type_vector</title>
+<path fill="none" stroke="#ff0000" d="M106.6,-166.52C128.72,-185.3 173.97,-220.48 219.27,-236.13 267.3,-252.73 325.04,-256.87 367.59,-257.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="367.38,-260.71 377.38,-257.21 367.38,-253.71 367.38,-260.71"/>
+</g>
+<!-- proc~add_imaginary -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_node5" class="node">
+<title>proc~add_imaginary</title>
+<g id="a_proc~~create_mixed_forw_permutation~~CallsGraph_node5"><a xlink:href="../proc/add_imaginary.html" xlink:title="add_imaginary">
+<polygon fill="#d9534f" stroke="#d9534f" points="474.43,-187.27 383.41,-187.27 383.41,-163 474.43,-163 474.43,-187.27"/>
+<text xml:space="preserve" text-anchor="middle" x="428.92" y="-171.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">add_imaginary</text>
+</a>
+</g>
+</g>
+<!-- proc~create_mixed_forw_permutation&#45;&gt;proc~add_imaginary -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge4" class="edge">
+<title>proc~create_mixed_forw_permutation&#45;&gt;proc~add_imaginary</title>
+<path fill="none" stroke="#ff0000" d="M183.37,-159.82C243.59,-163.59 320.72,-168.42 372.09,-171.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="371.58,-175.11 381.78,-172.24 372.02,-168.13 371.58,-175.11"/>
+</g>
+<!-- proc~create_mixed_row -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_node6" class="node">
+<title>proc~create_mixed_row</title>
+<g id="a_proc~~create_mixed_forw_permutation~~CallsGraph_node6"><a xlink:href="../proc/create_mixed_row.html" xlink:title="create_mixed_row">
+<polygon fill="#d9534f" stroke="#d9534f" points="329.04,-227.27 221.52,-227.27 221.52,-203 329.04,-203 329.04,-227.27"/>
+<text xml:space="preserve" text-anchor="middle" x="275.28" y="-211.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">create_mixed_row</text>
+</a>
+</g>
+</g>
+<!-- proc~create_mixed_forw_permutation&#45;&gt;proc~create_mixed_row -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge5" class="edge">
+<title>proc~create_mixed_forw_permutation&#45;&gt;proc~create_mixed_row</title>
+<path fill="none" stroke="#ff0000" d="M129.83,-166.63C157.66,-175.97 195.94,-188.83 226.11,-198.96"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="224.79,-202.21 235.39,-202.07 227.02,-195.57 224.79,-202.21"/>
+</g>
+<!-- proc~free_datatypes -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_node7" class="node">
+<title>proc~free_datatypes</title>
+<g id="a_proc~~create_mixed_forw_permutation~~CallsGraph_node7"><a xlink:href="../proc/free_datatypes.html" xlink:title="free_datatypes">
+<polygon fill="#d9534f" stroke="#d9534f" points="320.41,-24.27 230.14,-24.27 230.14,0 320.41,0 320.41,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="275.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">free_datatypes</text>
+</a>
+</g>
+</g>
+<!-- proc~create_mixed_forw_permutation&#45;&gt;proc~free_datatypes -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge6" class="edge">
+<title>proc~create_mixed_forw_permutation&#45;&gt;proc~free_datatypes</title>
+<path fill="none" stroke="#ff0000" d="M102.55,-141.83C122.39,-117.89 169.4,-64.65 219.27,-33.13 221.15,-31.95 223.11,-30.81 225.11,-29.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="226.63,-32.88 234.09,-25.37 223.57,-26.58 226.63,-32.88"/>
+</g>
+<!-- proc~mixed_block_width -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_node8" class="node">
+<title>proc~mixed_block_width</title>
+<g id="a_proc~~create_mixed_forw_permutation~~CallsGraph_node8"><a xlink:href="../proc/mixed_block_width.html" xlink:title="mixed_block_width">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="331.29,-66.27 219.27,-66.27 219.27,-42 331.29,-42 331.29,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="275.28" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mixed_block_width</text>
+</a>
+</g>
+</g>
+<!-- proc~create_mixed_forw_permutation&#45;&gt;proc~mixed_block_width -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge7" class="edge">
+<title>proc~create_mixed_forw_permutation&#45;&gt;proc~mixed_block_width</title>
+<path fill="none" stroke="#ff0000" d="M112.94,-141.53C137.7,-126.33 180.98,-100.32 219.27,-80.13 224.7,-77.27 230.5,-74.37 236.22,-71.59"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="237.46,-74.88 244.98,-67.41 234.45,-68.56 237.46,-74.88"/>
+</g>
+<!-- proc~repeat_mixed_blocks -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_node9" class="node">
+<title>proc~repeat_mixed_blocks</title>
+<g id="a_proc~~create_mixed_forw_permutation~~CallsGraph_node9"><a xlink:href="../proc/repeat_mixed_blocks.html" xlink:title="repeat_mixed_blocks">
+<polygon fill="#d9534f" stroke="#d9534f" points="490.56,-145.27 367.29,-145.27 367.29,-121 490.56,-121 490.56,-145.27"/>
+<text xml:space="preserve" text-anchor="middle" x="428.92" y="-129.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">repeat_mixed_blocks</text>
+</a>
+</g>
+</g>
+<!-- proc~create_mixed_forw_permutation&#45;&gt;proc~repeat_mixed_blocks -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge8" class="edge">
+<title>proc~create_mixed_forw_permutation&#45;&gt;proc~repeat_mixed_blocks</title>
+<path fill="none" stroke="#ff0000" d="M183.37,-148.45C237.44,-145.07 305.13,-140.83 355.58,-137.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="355.77,-141.16 365.53,-137.04 355.33,-134.17 355.77,-141.16"/>
+</g>
+<!-- proc~add_imaginary&#45;&gt;mpi_type_create_hvector -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge9" class="edge">
+<title>proc~add_imaginary&#45;&gt;mpi_type_create_hvector</title>
+<path fill="none" stroke="#00ff3f" d="M474.54,-180.44C487.06,-181.93 501.08,-183.6 515.06,-185.26"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="514.39,-188.71 524.73,-186.41 515.22,-181.76 514.39,-188.71"/>
+</g>
+<!-- proc~add_imaginary&#45;&gt;mpi_type_free -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge10" class="edge">
+<title>proc~add_imaginary&#45;&gt;mpi_type_free</title>
+<path fill="none" stroke="#00ff3f" d="M466.86,-162.55C474.7,-159.82 482.92,-156.91 490.56,-154.13 512.1,-146.3 535.93,-137.25 555.67,-129.65"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="556.7,-133.01 564.77,-126.14 554.18,-126.48 556.7,-133.01"/>
+</g>
+<!-- proc~create_mixed_row&#45;&gt;mpi_type_create_hvector -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge11" class="edge">
+<title>proc~create_mixed_row&#45;&gt;mpi_type_create_hvector</title>
+<path fill="none" stroke="#00ffff" d="M329.42,-211.83C379.79,-208.7 456.24,-203.95 514.73,-200.31"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="514.9,-203.81 524.66,-199.7 514.46,-196.82 514.9,-203.81"/>
+</g>
+<!-- proc~create_mixed_row&#45;&gt;mpi_type_vector -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge12" class="edge">
+<title>proc~create_mixed_row&#45;&gt;mpi_type_vector</title>
+<path fill="none" stroke="#00ffff" d="M323.85,-227.68C338.31,-231.5 354.38,-235.74 369.48,-239.72"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="368.24,-243.01 378.8,-242.18 370.03,-236.24 368.24,-243.01"/>
+</g>
+<!-- proc~create_mixed_row&#45;&gt;proc~add_imaginary -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge13" class="edge">
+<title>proc~create_mixed_row&#45;&gt;proc~add_imaginary</title>
+<path fill="none" stroke="#00ffff" d="M323.85,-202.59C339.23,-198.53 356.43,-193.99 372.34,-189.8"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="372.87,-193.28 381.65,-187.34 371.09,-186.51 372.87,-193.28"/>
+</g>
+<!-- proc~free_datatypes&#45;&gt;mpi_type_free -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge14" class="edge">
+<title>proc~free_datatypes&#45;&gt;mpi_type_free</title>
+<path fill="none" stroke="#003fff" d="M316.58,-24.69C359.65,-38.13 429.95,-60.08 490.56,-79.13 509.12,-84.97 529.47,-91.4 547.42,-97.08"/>
+<polygon fill="#003fff" stroke="#003fff" points="546.22,-100.37 556.81,-100.05 548.34,-93.7 546.22,-100.37"/>
+</g>
+<!-- proc~repeat_mixed_blocks&#45;&gt;mpi_type_create_hvector -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge15" class="edge">
+<title>proc~repeat_mixed_blocks&#45;&gt;mpi_type_create_hvector</title>
+<path fill="none" stroke="#ff00bf" d="M466.86,-145.72C474.7,-148.45 482.92,-151.36 490.56,-154.13 512.1,-161.97 535.93,-171.02 555.67,-178.62"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="554.18,-181.79 564.77,-182.13 556.7,-175.26 554.18,-181.79"/>
+</g>
+<!-- proc~repeat_mixed_blocks&#45;&gt;mpi_type_free -->
+<g id="proc~~create_mixed_forw_permutation~~CallsGraph_edge16" class="edge">
+<title>proc~repeat_mixed_blocks&#45;&gt;mpi_type_free</title>
+<path fill="none" stroke="#ff00bf" d="M490.63,-125.91C508.06,-123.84 526.94,-121.6 543.94,-119.57"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="544.35,-123.05 553.87,-118.39 543.52,-116.1 544.35,-123.05"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panproccreate_mixed_forw_permutationCallsGraph = svgPanZoom('#proccreate_mixed_forw_permutationCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~create_mixed_forw_permutation~~CalledByGraph Pages: 1 -->
+<svg id="proccreate_mixed_forw_permutationCalledByGraph" width="420pt" height="32pt"
+ viewBox="0.00 0.00 420.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~create_mixed_forw_permutation~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~create_mixed_forw_permutation~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 415.54,-28.27 415.54,4 -4,4"/>
+<!-- proc~create_mixed_forw_permutation -->
+<g id="proc~~create_mixed_forw_permutation~~CalledByGraph_node1" class="node">
+<title>proc~create_mixed_forw_permutation</title>
+<polygon fill="none" stroke="black" points="411.54,-24.27 228.27,-24.27 228.27,0 411.54,0 411.54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.91" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">create_mixed_forw_permutation</text>
+</g>
+<!-- proc~create~4 -->
+<g id="proc~~create_mixed_forw_permutation~~CalledByGraph_node2" class="node">
+<title>proc~create~4</title>
+<g id="a_proc~~create_mixed_forw_permutation~~CalledByGraph_node2"><a xlink:href="../proc/create~4.html" xlink:title="reshape_handle_datatype%create">
+<polygon fill="#d9534f" stroke="#d9534f" points="192.27,-24.27 0,-24.27 0,0 192.27,0 192.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="96.13" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reshape_handle_datatype%create</text>
+</a>
+</g>
+</g>
+<!-- proc~create~4&#45;&gt;proc~create_mixed_forw_permutation -->
+<g id="proc~~create_mixed_forw_permutation~~CalledByGraph_edge1" class="edge">
+<title>proc~create~4&#45;&gt;proc~create_mixed_forw_permutation</title>
+<path fill="none" stroke="#ff0000" d="M192.47,-12.13C200.45,-12.13 208.54,-12.13 216.57,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="216.35,-15.64 226.35,-12.14 216.35,-8.64 216.35,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              dtFFT
+ was developed by Oleg Shatrov<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+            </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+
+    <!-- Bootstrap core JavaScript -->
+    <!-- Placed at the end of the document so the pages load faster -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-ka7Sk0Gln4gmtz2MlQnikT1wXgYsOg+OMhuP+IlRH9sENBO0LRn5q+8nbTov4+1p" crossorigin="anonymous"></script>    
+
+    <!-- MathJax JavaScript
+             ================================================== -->
+             <!-- Placed at the end of the document so the pages load faster -->
+        <script type="text/x-mathjax-config">
+          MathJax.Hub.Config({
+          TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'AMS' } },
+          jax: ['input/TeX','input/MathML','output/HTML-CSS'],
+          extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']
+          });
+        </script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
+
+          <script src="../tipuesearch/tipuesearch_content.js"></script>
+          <script src="../tipuesearch/tipuesearch_set.js"></script>
+          <script src="../tipuesearch/tipuesearch.js"></script>
+
+  </body>
+</html>

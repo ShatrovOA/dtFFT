@@ -74,6 +74,7 @@ contains
         lib = comp%lib
         locals(:, 1) = 0
         locals(1:size(dims), 1) = dims
+        if ( size(dims) == 2 ) locals(3, 1) = 1
 
         print*,'Testing Pack/Unpack kernels with compression, ndims = ', size(dims)
 
@@ -163,6 +164,7 @@ contains
             temp_dims(:) = [dims(2), dims(3), dims(1)]
         end if
         locals(:, 1) = 0
+        if ( size(dims) == 2 ) locals(3, 1) = 1
 
         in = mem_alloc_host(DOUBLE_STORAGE_SIZE * product(dims))
         out = mem_alloc_host(DOUBLE_STORAGE_SIZE * product(dims))

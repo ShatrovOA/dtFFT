@@ -17,6 +17,7 @@
     <link href="../css/pygments.css" rel="stylesheet">
     <link href="../css/font-awesome.min.css" rel="stylesheet">
     <link href="../css/local.css" rel="stylesheet">
+      <link  href="../tipuesearch/tipuesearch.css" rel="stylesheet">
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
     <script src="../js/svg-pan-zoom.min.js"></script>
@@ -55,6 +56,11 @@
                   <a class="nav-link" href="../lists/programs.html">Programs</a>
                 </li>
             </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
           </div><!--/.nav-collapse -->
         </div>
       </nav>
@@ -73,7 +79,7 @@
 
             <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
               <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
-                 title=" 0.1% of total for procedures.">49 statements</a>
+                 title=" 0.0% of total for procedures.">65 statements</a>
             </li>
 
             <li class="list-inline-item" id="source-file">
@@ -132,11 +138,12 @@
     </div>
     
     <div class="col-md-9" id='text'>
-    <h2>private  subroutine create_pencils_and_comm(dims, old_comm, comm_dims, comm, local_comms, pencils, ipencil)  
+    <h2>private  subroutine create_pencils_and_comm(dims, old_comm, comm_dims, comm, local_comms, pencils, input_pencils, ipencil, transforms)  
 </h2>
     
 
-    <p>Creates cartesian communicator</p>
+    <p>Creates the process-grid communicators and the pencil layouts before and after each axis transform.
+For mixed transforms, tracks the physical format and the reduced extent after the real-to-complex transform.</p>
 
 
     <h3>Arguments</h3>
@@ -152,7 +159,7 @@
     <tbody>
         <tr>
             <td>
-              <span class="anchor" id="variable-dims~141"></span>
+              <span class="anchor" id="variable-dims~377"></span>
               integer(kind=int32),
             </td>
 <td>intent(in)</td>
@@ -162,7 +169,7 @@
             <td>::</td>
             <td><strong>dims</strong>(:)</td>
             <td>
-                <p>Global dimensions</p>
+                <p>Global extent of each axis before any transform.</p>
             </td>
         </tr>
         <tr>
@@ -177,7 +184,7 @@
             <td>::</td>
             <td><strong>old_comm</strong></td>
             <td>
-                <p>Communicator to create cartesian from</p>
+                <p>Parent MPI communicator containing all process-grid ranks.</p>
             </td>
         </tr>
         <tr>
@@ -192,12 +199,12 @@
             <td>::</td>
             <td><strong>comm_dims</strong>(:)</td>
             <td>
-                <p>Dims in cartesian communicator</p>
+                <p>Number of MPI ranks along each process-grid axis.</p>
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-comm~28"></span>
+              <span class="anchor" id="variable-comm~3"></span>
               type(MPI_Comm),
             </td>
 <td>intent(out)</td>
@@ -207,7 +214,7 @@
             <td>::</td>
             <td><strong>comm</strong></td>
             <td>
-                <p>Cartesian communicator</p>
+                <p>MPI communicator spanning the process grid.</p>
             </td>
         </tr>
         <tr>
@@ -222,12 +229,12 @@
             <td>::</td>
             <td><strong>local_comms</strong>(:)</td>
             <td>
-                <p>1d communicators in cartesian communicator</p>
+                <p>One-dimensional MPI communicator for each process-grid axis.</p>
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-pencils~10"></span>
+              <span class="anchor" id="variable-pencils~6"></span>
               type(<a href='../type/pencil.html'>pencil</a>),
             </td>
 <td>intent(out)</td>
@@ -237,12 +244,27 @@
             <td>::</td>
             <td><strong>pencils</strong>(:)</td>
             <td>
-                <p>Data distributing meta</p>
+                <p>Pencil layouts after the corresponding axis transforms.</p>
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-ipencil~3"></span>
+              <span class="anchor" id="variable-input_pencils~6"></span>
+              type(<a href='../type/pencil.html'>pencil</a>),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>input_pencils</strong>(:)</td>
+            <td>
+                <p>Pencil layouts before the corresponding axis transforms.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ipencil~2"></span>
               type(<a href='../type/pencil_init.html'>pencil_init</a>),
             </td>
 <td>intent(in),</td>
@@ -252,7 +274,22 @@
             <td>::</td>
             <td><strong>ipencil</strong></td>
             <td>
-                <p>Pencil passed by user</p>
+                <p>Optional user-supplied initial pencil distribution and communicators.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-transforms~4"></span>
+              type(<a href='../type/dtfft_transform_t.html'>dtfft_transform_t</a>),
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>transforms</strong>(:)</td>
+            <td>
+                <p>Optional transform kinds in axis order for deriving mixed-transform pencil layouts.</p>
             </td>
         </tr>
     </tbody>
@@ -270,337 +307,499 @@
 <!-- Generated by graphviz version 14.1.2 (0)
  -->
 <!-- Title: proc~~create_pencils_and_comm~~CallsGraph Pages: 1 -->
-<svg id="proccreate_pencils_and_commCallsGraph" width="641pt" height="366pt"
- viewBox="0.00 0.00 641.00 366.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<g id="proc~~create_pencils_and_comm~~CallsGraph" class="graph" transform="scale(0.808221 0.808221) rotate(0) translate(4 448.27)">
+<svg id="proccreate_pencils_and_commCallsGraph" width="641pt" height="398pt"
+ viewBox="0.00 0.00 641.00 398.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~create_pencils_and_comm~~CallsGraph" class="graph" transform="scale(0.650022 0.650022) rotate(0) translate(4 607.88)">
 <title>proc~~create_pencils_and_comm~~CallsGraph</title>
-<polygon fill="white" stroke="none" points="-4,4 -4,-448.27 789.1,-448.27 789.1,4 -4,4"/>
+<polygon fill="white" stroke="none" points="-4,4 -4,-607.88 982.12,-607.88 982.12,4 -4,4"/>
 <!-- proc~create_pencils_and_comm -->
 <g id="proc~~create_pencils_and_comm~~CallsGraph_node1" class="node">
 <title>proc~create_pencils_and_comm</title>
-<polygon fill="none" stroke="black" points="152.52,-213.27 0,-213.27 0,-189 152.52,-189 152.52,-213.27"/>
-<text xml:space="preserve" text-anchor="middle" x="76.26" y="-197.53" font-family="Helvetica,sans-Serif" font-size="10.50">create_pencils_and_comm</text>
+<polygon fill="none" stroke="black" points="152.52,-153.88 0,-153.88 0,-129.61 152.52,-129.61 152.52,-153.88"/>
+<text xml:space="preserve" text-anchor="middle" x="76.26" y="-138.14" font-family="Helvetica,sans-Serif" font-size="10.50">create_pencils_and_comm</text>
 </g>
 <!-- mpi_allreduce -->
 <g id="proc~~create_pencils_and_comm~~CallsGraph_node2" class="node">
 <title>mpi_allreduce</title>
-<polygon fill="#777777" stroke="#777777" points="287.04,-255.27 200.52,-255.27 200.52,-231 287.04,-231 287.04,-255.27"/>
-<text xml:space="preserve" text-anchor="middle" x="243.78" y="-239.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_allreduce</text>
+<polygon fill="#777777" stroke="#777777" points="296.04,-233.88 209.52,-233.88 209.52,-209.61 296.04,-209.61 296.04,-233.88"/>
+<text xml:space="preserve" text-anchor="middle" x="252.78" y="-218.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_allreduce</text>
 </g>
 <!-- proc~create_pencils_and_comm&#45;&gt;mpi_allreduce -->
 <g id="proc~~create_pencils_and_comm~~CallsGraph_edge1" class="edge">
 <title>proc~create_pencils_and_comm&#45;&gt;mpi_allreduce</title>
-<path fill="none" stroke="#ff0000" d="M126.92,-213.74C146.52,-218.71 169.07,-224.43 189.05,-229.5"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="188.13,-232.88 198.69,-231.95 189.85,-226.09 188.13,-232.88"/>
+<path fill="none" stroke="#ff0000" d="M101.8,-154.2C124.21,-165.44 158.34,-182.23 188.52,-195.74 195.36,-198.81 202.68,-201.94 209.82,-204.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="208.1,-208 218.68,-208.59 210.78,-201.53 208.1,-208"/>
 </g>
 <!-- proc~create_cart_comm -->
 <g id="proc~~create_pencils_and_comm~~CallsGraph_node3" class="node">
 <title>proc~create_cart_comm</title>
 <g id="a_proc~~create_pencils_and_comm~~CallsGraph_node3"><a xlink:href="../proc/create_cart_comm.html" xlink:title="create_cart_comm">
-<polygon fill="#d9534f" stroke="#d9534f" points="299.04,-213.27 188.52,-213.27 188.52,-189 299.04,-189 299.04,-213.27"/>
-<text xml:space="preserve" text-anchor="middle" x="243.78" y="-197.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">create_cart_comm</text>
+<polygon fill="#d9534f" stroke="#d9534f" points="477.81,-435.88 367.29,-435.88 367.29,-411.61 477.81,-411.61 477.81,-435.88"/>
+<text xml:space="preserve" text-anchor="middle" x="422.55" y="-420.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">create_cart_comm</text>
 </a>
 </g>
 </g>
 <!-- proc~create_pencils_and_comm&#45;&gt;proc~create_cart_comm -->
 <g id="proc~~create_pencils_and_comm~~CallsGraph_edge2" class="edge">
 <title>proc~create_pencils_and_comm&#45;&gt;proc~create_cart_comm</title>
-<path fill="none" stroke="#ff0000" d="M152.75,-201.13C160.77,-201.13 168.89,-201.13 176.79,-201.13"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="176.66,-204.64 186.66,-201.14 176.66,-197.64 176.66,-204.64"/>
+<path fill="none" stroke="#ff0000" d="M140.53,-154.37C206.84,-168.07 303.3,-189.48 317.04,-200.74 381.24,-253.4 408.18,-354.49 417.44,-400.23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="413.97,-400.68 419.28,-409.85 420.84,-399.37 413.97,-400.68"/>
+</g>
+<!-- proc~create~20 -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node4" class="node">
+<title>proc~create~20</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node4"><a xlink:href="../proc/create~20.html" xlink:title="pencil%create">
+<polygon fill="#d9534f" stroke="#d9534f" points="296.41,-153.88 209.14,-153.88 209.14,-129.61 296.41,-129.61 296.41,-153.88"/>
+<text xml:space="preserve" text-anchor="middle" x="252.78" y="-138.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pencil%create</text>
+</a>
+</g>
+</g>
+<!-- proc~create_pencils_and_comm&#45;&gt;proc~create~20 -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge3" class="edge">
+<title>proc~create_pencils_and_comm&#45;&gt;proc~create~20</title>
+<path fill="none" stroke="#ff0000" d="M152.79,-141.74C167.76,-141.74 183.2,-141.74 197.3,-141.74"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="197.28,-145.24 207.28,-141.74 197.28,-138.24 197.28,-145.24"/>
 </g>
 <!-- proc~get_permutations -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node4" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node5" class="node">
 <title>proc~get_permutations</title>
-<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node4"><a xlink:href="../proc/get_permutations.html" xlink:title="get_permutations">
-<polygon fill="#d9534f" stroke="#d9534f" points="296.41,-171.27 191.14,-171.27 191.14,-147 296.41,-147 296.41,-171.27"/>
-<text xml:space="preserve" text-anchor="middle" x="243.78" y="-155.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_permutations</text>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node5"><a xlink:href="../proc/get_permutations.html" xlink:title="get_permutations">
+<polygon fill="#d9534f" stroke="#d9534f" points="305.41,-111.88 200.14,-111.88 200.14,-87.61 305.41,-87.61 305.41,-111.88"/>
+<text xml:space="preserve" text-anchor="middle" x="252.78" y="-96.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_permutations</text>
 </a>
 </g>
 </g>
 <!-- proc~create_pencils_and_comm&#45;&gt;proc~get_permutations -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge3" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge4" class="edge">
 <title>proc~create_pencils_and_comm&#45;&gt;proc~get_permutations</title>
-<path fill="none" stroke="#ff0000" d="M126.92,-188.53C144.27,-184.13 163.94,-179.14 182.09,-174.54"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="182.85,-177.95 191.69,-172.1 181.13,-171.17 182.85,-177.95"/>
+<path fill="none" stroke="#ff0000" d="M129.62,-129.14C148.17,-124.68 169.24,-119.61 188.59,-114.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="189.38,-118.36 198.28,-112.62 187.74,-111.55 189.38,-118.36"/>
+</g>
+<!-- proc~mixed_pencil_formats -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node6" class="node">
+<title>proc~mixed_pencil_formats</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node6"><a xlink:href="../proc/mixed_pencil_formats.html" xlink:title="mixed_pencil_formats">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="317.04,-69.88 188.52,-69.88 188.52,-45.61 317.04,-45.61 317.04,-69.88"/>
+<text xml:space="preserve" text-anchor="middle" x="252.78" y="-54.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mixed_pencil_formats</text>
+</a>
+</g>
+</g>
+<!-- proc~create_pencils_and_comm&#45;&gt;proc~mixed_pencil_formats -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge5" class="edge">
+<title>proc~create_pencils_and_comm&#45;&gt;proc~mixed_pencil_formats</title>
+<path fill="none" stroke="#ff0000" d="M96.75,-129.16C118.5,-115.48 155.05,-93.61 188.52,-78.74 192.06,-77.17 195.77,-75.65 199.52,-74.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="200.57,-77.53 208.74,-70.79 198.15,-70.97 200.57,-77.53"/>
 </g>
 <!-- interface~to_str -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node5" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node7" class="node">
 <title>interface~to_str</title>
-<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node5"><a xlink:href="../interface/to_str.html" xlink:title="to_str">
-<polygon fill="#a7506f" stroke="#a7506f" points="444.67,-360.27 390.67,-360.27 390.67,-336 444.67,-336 444.67,-360.27"/>
-<text xml:space="preserve" text-anchor="middle" x="417.67" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_str</text>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node7"><a xlink:href="../interface/to_str.html" xlink:title="to_str">
+<polygon fill="#a7506f" stroke="#a7506f" points="637.69,-477.88 583.69,-477.88 583.69,-453.61 637.69,-453.61 637.69,-477.88"/>
+<text xml:space="preserve" text-anchor="middle" x="610.69" y="-462.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_str</text>
 </a>
 </g>
 </g>
 <!-- proc~create_cart_comm&#45;&gt;interface~to_str -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge4" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge6" class="edge">
 <title>proc~create_cart_comm&#45;&gt;interface~to_str</title>
-<path fill="none" stroke="#00ff00" d="M288.18,-213.74C292.17,-216.09 295.89,-218.86 299.04,-222.13 333.24,-257.69 298.81,-293.65 335.04,-327.13 346.94,-338.14 363.83,-343.55 379.16,-346.15"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="378.59,-349.61 388.97,-347.44 379.51,-342.67 378.59,-349.61"/>
+<path fill="none" stroke="#cbff00" d="M478.14,-436.06C508.46,-442.9 545.39,-451.23 572.4,-457.33"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="571.31,-460.67 581.84,-459.46 572.86,-453.84 571.31,-460.67"/>
 </g>
 <!-- mpi_abort -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node6" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node8" class="node">
 <title>mpi_abort</title>
-<polygon fill="#777777" stroke="#777777" points="450.43,-318.27 384.91,-318.27 384.91,-294 450.43,-294 450.43,-318.27"/>
-<text xml:space="preserve" text-anchor="middle" x="417.67" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_abort</text>
+<polygon fill="#777777" stroke="#777777" points="643.45,-393.88 577.93,-393.88 577.93,-369.61 643.45,-369.61 643.45,-393.88"/>
+<text xml:space="preserve" text-anchor="middle" x="610.69" y="-378.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_abort</text>
 </g>
 <!-- proc~create_cart_comm&#45;&gt;mpi_abort -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge5" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge7" class="edge">
 <title>proc~create_cart_comm&#45;&gt;mpi_abort</title>
-<path fill="none" stroke="#00ff00" d="M286.2,-213.65C290.81,-216.03 295.21,-218.84 299.04,-222.13 323.49,-243.17 309.4,-265.57 335.04,-285.13 346.13,-293.6 360.28,-298.67 373.67,-301.7"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="372.69,-305.08 383.17,-303.51 374,-298.2 372.69,-305.08"/>
+<path fill="none" stroke="#cbff00" d="M478.14,-411.43C506.27,-405.08 540.09,-397.45 566.39,-391.51"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="567.07,-394.95 576.06,-389.33 565.53,-388.12 567.07,-394.95"/>
 </g>
 <!-- mpi_cart_create -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node7" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node10" class="node">
 <title>mpi_cart_create</title>
-<polygon fill="#777777" stroke="#777777" points="466.18,-276.27 369.16,-276.27 369.16,-252 466.18,-252 466.18,-276.27"/>
-<text xml:space="preserve" text-anchor="middle" x="417.67" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_cart_create</text>
+<polygon fill="#777777" stroke="#777777" points="659.2,-351.88 562.18,-351.88 562.18,-327.61 659.2,-327.61 659.2,-351.88"/>
+<text xml:space="preserve" text-anchor="middle" x="610.69" y="-336.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_cart_create</text>
 </g>
 <!-- proc~create_cart_comm&#45;&gt;mpi_cart_create -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge6" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge8" class="edge">
 <title>proc~create_cart_comm&#45;&gt;mpi_cart_create</title>
-<path fill="none" stroke="#00ff00" d="M279.58,-213.66C286.12,-216.28 292.85,-219.16 299.04,-222.13 315.73,-230.17 317.91,-236.09 335.04,-243.13 342.31,-246.12 350.12,-248.78 357.92,-251.12"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="356.87,-254.45 367.44,-253.79 358.76,-247.72 356.87,-254.45"/>
+<path fill="none" stroke="#cbff00" d="M440.83,-411.16C460.9,-397.07 495.43,-374.43 528.06,-360.74 535.31,-357.7 543.1,-355.02 550.9,-352.67"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="551.75,-356.06 560.42,-349.98 549.84,-349.33 551.75,-356.06"/>
 </g>
 <!-- mpi_cart_sub -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node8" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node11" class="node">
 <title>mpi_cart_sub</title>
-<polygon fill="#777777" stroke="#777777" points="458.68,-234.27 376.66,-234.27 376.66,-210 458.68,-210 458.68,-234.27"/>
-<text xml:space="preserve" text-anchor="middle" x="417.67" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_cart_sub</text>
+<polygon fill="#777777" stroke="#777777" points="651.7,-603.88 569.68,-603.88 569.68,-579.61 651.7,-579.61 651.7,-603.88"/>
+<text xml:space="preserve" text-anchor="middle" x="610.69" y="-588.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_cart_sub</text>
 </g>
 <!-- proc~create_cart_comm&#45;&gt;mpi_cart_sub -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge7" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge9" class="edge">
 <title>proc~create_cart_comm&#45;&gt;mpi_cart_sub</title>
-<path fill="none" stroke="#00ff00" d="M299.17,-207.78C320.25,-210.35 344.27,-213.29 365.08,-215.83"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="364.41,-219.28 374.76,-217.01 365.26,-212.33 364.41,-219.28"/>
+<path fill="none" stroke="#cbff00" d="M428.77,-436.25C441.35,-464.8 476.19,-535.09 528.06,-570.74 537.1,-576.96 547.85,-581.33 558.52,-584.41"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="557.53,-587.77 568.08,-586.81 559.23,-580.98 557.53,-587.77"/>
 </g>
 <!-- mpi_comm_dup -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node9" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node12" class="node">
 <title>mpi_comm_dup</title>
-<polygon fill="#777777" stroke="#777777" points="465.81,-192.27 369.54,-192.27 369.54,-168 465.81,-168 465.81,-192.27"/>
-<text xml:space="preserve" text-anchor="middle" x="417.67" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_dup</text>
+<polygon fill="#777777" stroke="#777777" points="658.83,-561.88 562.56,-561.88 562.56,-537.61 658.83,-537.61 658.83,-561.88"/>
+<text xml:space="preserve" text-anchor="middle" x="610.69" y="-546.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_dup</text>
 </g>
 <!-- proc~create_cart_comm&#45;&gt;mpi_comm_dup -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge8" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge10" class="edge">
 <title>proc~create_cart_comm&#45;&gt;mpi_comm_dup</title>
-<path fill="none" stroke="#00ff00" d="M299.17,-194.49C317.91,-192.2 338.98,-189.63 358.04,-187.3"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="358.3,-190.79 367.8,-186.11 357.45,-183.84 358.3,-190.79"/>
+<path fill="none" stroke="#cbff00" d="M432.35,-436.24C448.62,-458.39 485.65,-504.47 528.06,-528.74 535.22,-532.84 543.19,-536.15 551.26,-538.82"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="550.22,-542.17 560.81,-541.66 552.21,-535.46 550.22,-542.17"/>
 </g>
 <!-- mpi_comm_free -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node10" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node13" class="node">
 <title>mpi_comm_free</title>
-<polygon fill="#777777" stroke="#777777" points="466.18,-150.27 369.16,-150.27 369.16,-126 466.18,-126 466.18,-150.27"/>
-<text xml:space="preserve" text-anchor="middle" x="417.67" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_free</text>
+<polygon fill="#777777" stroke="#777777" points="659.2,-519.88 562.18,-519.88 562.18,-495.61 659.2,-495.61 659.2,-519.88"/>
+<text xml:space="preserve" text-anchor="middle" x="610.69" y="-504.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_free</text>
 </g>
 <!-- proc~create_cart_comm&#45;&gt;mpi_comm_free -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge9" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge11" class="edge">
 <title>proc~create_cart_comm&#45;&gt;mpi_comm_free</title>
-<path fill="none" stroke="#00ff00" d="M279.58,-188.61C286.12,-185.99 292.85,-183.11 299.04,-180.13 315.73,-172.1 317.91,-166.18 335.04,-159.13 342.31,-156.15 350.12,-153.49 357.92,-151.15"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="358.76,-154.55 367.44,-148.48 356.87,-147.82 358.76,-154.55"/>
+<path fill="none" stroke="#cbff00" d="M440.83,-436.33C460.9,-450.42 495.43,-473.06 528.06,-486.74 535.31,-489.78 543.1,-492.47 550.9,-494.82"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="549.84,-498.16 560.42,-497.51 551.75,-491.42 549.84,-498.16"/>
 </g>
 <!-- proc~create_subcomm_include_all -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node11" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node16" class="node">
 <title>proc~create_subcomm_include_all</title>
-<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node11"><a xlink:href="../proc/create_subcomm_include_all.html" xlink:title="create_subcomm_include_all">
-<polygon fill="#d9534f" stroke="#d9534f" points="500.31,-108.27 335.04,-108.27 335.04,-84 500.31,-84 500.31,-108.27"/>
-<text xml:space="preserve" text-anchor="middle" x="417.67" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">create_subcomm_include_all</text>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node16"><a xlink:href="../proc/create_subcomm_include_all.html" xlink:title="create_subcomm_include_all">
+<polygon fill="#d9534f" stroke="#d9534f" points="693.33,-309.88 528.06,-309.88 528.06,-285.61 693.33,-285.61 693.33,-309.88"/>
+<text xml:space="preserve" text-anchor="middle" x="610.69" y="-294.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">create_subcomm_include_all</text>
 </a>
 </g>
 </g>
 <!-- proc~create_cart_comm&#45;&gt;proc~create_subcomm_include_all -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge10" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge12" class="edge">
 <title>proc~create_cart_comm&#45;&gt;proc~create_subcomm_include_all</title>
-<path fill="none" stroke="#00ff00" d="M286.2,-188.62C290.81,-186.24 295.21,-183.43 299.04,-180.13 323.49,-159.1 309.4,-136.7 335.04,-117.14 336.39,-116.11 337.78,-115.13 339.2,-114.2"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="340.72,-117.36 347.79,-109.47 337.34,-111.23 340.72,-117.36"/>
+<path fill="none" stroke="#cbff00" d="M432.35,-411.24C448.62,-389.1 485.65,-343.01 528.06,-318.74 530.56,-317.31 533.16,-315.98 535.83,-314.73"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="537.09,-318 544.99,-310.94 534.41,-311.53 537.09,-318"/>
 </g>
 <!-- proc~write_message -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node12" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node20" class="node">
 <title>proc~write_message</title>
-<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node12"><a xlink:href="../proc/write_message.html" xlink:title="write_message">
-<polygon fill="#d9534f" stroke="#d9534f" points="463.18,-66.27 372.16,-66.27 372.16,-42 463.18,-42 463.18,-66.27"/>
-<text xml:space="preserve" text-anchor="middle" x="417.67" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">write_message</text>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node20"><a xlink:href="../proc/write_message.html" xlink:title="write_message">
+<polygon fill="#d9534f" stroke="#d9534f" points="656.2,-435.88 565.18,-435.88 565.18,-411.61 656.2,-411.61 656.2,-435.88"/>
+<text xml:space="preserve" text-anchor="middle" x="610.69" y="-420.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">write_message</text>
 </a>
 </g>
 </g>
 <!-- proc~create_cart_comm&#45;&gt;proc~write_message -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge11" class="edge">
-<title>proc~create_cart_comm&#45;&gt;proc~write_message</title>
-<path fill="none" stroke="#00ff00" d="M288.18,-188.53C292.17,-186.18 295.89,-183.41 299.04,-180.13 333.24,-144.58 298.81,-108.62 335.04,-75.14 342.3,-68.42 351.42,-63.79 360.9,-60.61"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="361.54,-64.06 370.23,-58.01 359.66,-57.32 361.54,-64.06"/>
-</g>
-<!-- proc~double_to_string -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node17" class="node">
-<title>proc~double_to_string</title>
-<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node17"><a xlink:href="../proc/double_to_string.html" xlink:title="double_to_string">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="637.45,-444.27 538.18,-444.27 538.18,-420 637.45,-420 637.45,-444.27"/>
-<text xml:space="preserve" text-anchor="middle" x="587.82" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">double_to_string</text>
-</a>
-</g>
-</g>
-<!-- interface~to_str&#45;&gt;proc~double_to_string -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge12" class="edge">
-<title>interface~to_str&#45;&gt;proc~double_to_string</title>
-<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M440.46,-360.63C463.83,-373.84 502.19,-394.95 536.31,-411.13 539.07,-412.44 541.93,-413.76 544.83,-415.05"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="543.4,-418.24 553.97,-419.01 546.18,-411.82 543.4,-418.24"/>
-</g>
-<!-- proc~float_to_string -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node18" class="node">
-<title>proc~float_to_string</title>
-<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node18"><a xlink:href="../proc/float_to_string.html" xlink:title="float_to_string">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="631.08,-402.27 544.56,-402.27 544.56,-378 631.08,-378 631.08,-402.27"/>
-<text xml:space="preserve" text-anchor="middle" x="587.82" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">float_to_string</text>
-</a>
-</g>
-</g>
-<!-- interface~to_str&#45;&gt;proc~float_to_string -->
 <g id="proc~~create_pencils_and_comm~~CallsGraph_edge13" class="edge">
-<title>interface~to_str&#45;&gt;proc~float_to_string</title>
-<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M444.95,-354.7C468.45,-360.57 503.64,-369.36 533.09,-376.71"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="532.05,-380.06 542.6,-379.09 533.74,-373.27 532.05,-380.06"/>
+<title>proc~create_cart_comm&#45;&gt;proc~write_message</title>
+<path fill="none" stroke="#cbff00" d="M478.14,-423.74C501.84,-423.74 529.57,-423.74 553.44,-423.74"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="553.31,-427.24 563.31,-423.74 553.31,-420.24 553.31,-427.24"/>
 </g>
-<!-- proc~int32_to_string -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node19" class="node">
-<title>proc~int32_to_string</title>
-<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node19"><a xlink:href="../proc/int32_to_string.html" xlink:title="int32_to_string">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="632.58,-360.27 543.06,-360.27 543.06,-336 632.58,-336 632.58,-360.27"/>
-<text xml:space="preserve" text-anchor="middle" x="587.82" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">int32_to_string</text>
-</a>
+<!-- mpi_allgather -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node9" class="node">
+<title>mpi_allgather</title>
+<polygon fill="#777777" stroke="#777777" points="823.35,-110.88 738.33,-110.88 738.33,-86.61 823.35,-86.61 823.35,-110.88"/>
+<text xml:space="preserve" text-anchor="middle" x="780.84" y="-95.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_allgather</text>
 </g>
-</g>
-<!-- interface~to_str&#45;&gt;proc~int32_to_string -->
+<!-- proc~create~20&#45;&gt;mpi_allgather -->
 <g id="proc~~create_pencils_and_comm~~CallsGraph_edge14" class="edge">
-<title>interface~to_str&#45;&gt;proc~int32_to_string</title>
-<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M444.95,-348.13C468.02,-348.13 502.36,-348.13 531.47,-348.13"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="531.24,-351.64 541.24,-348.14 531.24,-344.64 531.24,-351.64"/>
-</g>
-<!-- proc~int64_to_string -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node20" class="node">
-<title>proc~int64_to_string</title>
-<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node20"><a xlink:href="../proc/int64_to_string.html" xlink:title="int64_to_string">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="632.58,-318.27 543.06,-318.27 543.06,-294 632.58,-294 632.58,-318.27"/>
-<text xml:space="preserve" text-anchor="middle" x="587.82" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">int64_to_string</text>
-</a>
-</g>
-</g>
-<!-- interface~to_str&#45;&gt;proc~int64_to_string -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge15" class="edge">
-<title>interface~to_str&#45;&gt;proc~int64_to_string</title>
-<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M444.95,-341.57C468.13,-335.78 502.66,-327.16 531.86,-319.86"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="532.43,-323.33 541.28,-317.51 530.73,-316.54 532.43,-323.33"/>
-</g>
-<!-- proc~int8_to_string -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node21" class="node">
-<title>proc~int8_to_string</title>
-<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node21"><a xlink:href="../proc/int8_to_string.html" xlink:title="int8_to_string">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="629.2,-276.27 546.43,-276.27 546.43,-252 629.2,-252 629.2,-276.27"/>
-<text xml:space="preserve" text-anchor="middle" x="587.82" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">int8_to_string</text>
-</a>
-</g>
-</g>
-<!-- interface~to_str&#45;&gt;proc~int8_to_string -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge16" class="edge">
-<title>interface~to_str&#45;&gt;proc~int8_to_string</title>
-<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M444.91,-345.49C461.75,-342.85 483.54,-337.58 500.31,-327.13 521.18,-314.14 516.42,-299.58 536.31,-285.13 537.68,-284.14 539.1,-283.18 540.56,-282.26"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="542.25,-285.33 549.32,-277.44 538.87,-279.2 542.25,-285.33"/>
+<title>proc~create~20&#45;&gt;mpi_allgather</title>
+<path fill="none" stroke="#00ff66" d="M296.91,-132.3C304.14,-129.41 311.18,-125.64 317.04,-120.74 342.68,-99.32 325.01,-72.93 353.04,-54.74 480.01,27.66 548.51,3.31 693.33,-40.74 718,-48.25 742.03,-65.39 758.47,-79.1"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="755.79,-81.4 765.64,-85.29 760.36,-76.11 755.79,-81.4"/>
 </g>
 <!-- mpi_comm_size -->
 <g id="proc~~create_pencils_and_comm~~CallsGraph_node14" class="node">
 <title>mpi_comm_size</title>
-<polygon fill="#777777" stroke="#777777" points="635.95,-150.27 539.68,-150.27 539.68,-126 635.95,-126 635.95,-150.27"/>
-<text xml:space="preserve" text-anchor="middle" x="587.82" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_size</text>
+<polygon fill="#777777" stroke="#777777" points="828.97,-189.88 732.7,-189.88 732.7,-165.61 828.97,-165.61 828.97,-189.88"/>
+<text xml:space="preserve" text-anchor="middle" x="780.84" y="-174.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_size</text>
+</g>
+<!-- proc~create~20&#45;&gt;mpi_comm_size -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge15" class="edge">
+<title>proc~create~20&#45;&gt;mpi_comm_size</title>
+<path fill="none" stroke="#00ff66" d="M296.46,-130.68C313.88,-126.69 334.3,-122.7 353.04,-120.74 487.43,-106.68 644.81,-140.89 725.72,-162.22"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="724.59,-165.54 735.16,-164.74 726.4,-158.78 724.59,-165.54"/>
+</g>
+<!-- proc~check_if_even -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node15" class="node">
+<title>proc~check_if_even</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node15"><a xlink:href="../proc/check_if_even.html" xlink:title="check_if_even">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="653.95,-73.88 567.43,-73.88 567.43,-49.61 653.95,-49.61 653.95,-73.88"/>
+<text xml:space="preserve" text-anchor="middle" x="610.69" y="-58.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">check_if_even</text>
+</a>
+</g>
+</g>
+<!-- proc~create~20&#45;&gt;proc~check_if_even -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge16" class="edge">
+<title>proc~create~20&#45;&gt;proc~check_if_even</title>
+<path fill="none" stroke="#00ff66" d="M296.71,-130.23C303.73,-127.58 310.75,-124.44 317.04,-120.74 335.75,-109.75 333.23,-96.62 353.04,-87.74 418.34,-58.47 502.1,-55.61 555.85,-57.59"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="555.52,-61.08 565.66,-58.03 555.83,-54.09 555.52,-61.08"/>
+</g>
+<!-- proc~destroy~18 -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node17" class="node">
+<title>proc~destroy~18</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node17"><a xlink:href="../proc/destroy~18.html" xlink:title="pencil%destroy">
+<polygon fill="#d9534f" stroke="#d9534f" points="468.81,-153.88 376.29,-153.88 376.29,-129.61 468.81,-129.61 468.81,-153.88"/>
+<text xml:space="preserve" text-anchor="middle" x="422.55" y="-138.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pencil%destroy</text>
+</a>
+</g>
+</g>
+<!-- proc~create~20&#45;&gt;proc~destroy~18 -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge17" class="edge">
+<title>proc~create~20&#45;&gt;proc~destroy~18</title>
+<path fill="none" stroke="#00ff66" d="M296.55,-141.74C317.22,-141.74 342.31,-141.74 364.57,-141.74"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="364.41,-145.24 374.41,-141.74 364.41,-138.24 364.41,-145.24"/>
+</g>
+<!-- proc~get_local_size -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node18" class="node">
+<title>proc~get_local_size</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node18"><a xlink:href="../proc/get_local_size.html" xlink:title="get_local_size">
+<polygon fill="#d9534f" stroke="#d9534f" points="653.2,-229.88 568.18,-229.88 568.18,-205.61 653.2,-205.61 653.2,-229.88"/>
+<text xml:space="preserve" text-anchor="middle" x="610.69" y="-214.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_local_size</text>
+</a>
+</g>
+</g>
+<!-- proc~create~20&#45;&gt;proc~get_local_size -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge18" class="edge">
+<title>proc~create~20&#45;&gt;proc~get_local_size</title>
+<path fill="none" stroke="#00ff66" d="M291.54,-154.31C300.27,-158 309.27,-162.49 317.04,-167.74 336.05,-180.59 332.14,-195.29 353.04,-204.74 418.37,-234.3 502.82,-231.87 556.64,-225.97"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="556.95,-229.45 566.47,-224.8 556.13,-222.5 556.95,-229.45"/>
+</g>
+<!-- proc~get_weighted_local_size -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node19" class="node">
+<title>proc~get_weighted_local_size</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node19"><a xlink:href="../proc/get_weighted_local_size.html" xlink:title="get_weighted_local_size">
+<polygon fill="#d9534f" stroke="#d9534f" points="492.06,-195.88 353.04,-195.88 353.04,-171.61 492.06,-171.61 492.06,-195.88"/>
+<text xml:space="preserve" text-anchor="middle" x="422.55" y="-180.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_weighted_local_size</text>
+</a>
+</g>
+</g>
+<!-- proc~create~20&#45;&gt;proc~get_weighted_local_size -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge19" class="edge">
+<title>proc~create~20&#45;&gt;proc~get_weighted_local_size</title>
+<path fill="none" stroke="#00ff66" d="M296.55,-152.45C315.81,-157.27 338.9,-163.05 359.97,-168.33"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="359.09,-171.71 369.64,-170.75 360.79,-164.92 359.09,-171.71"/>
+</g>
+<!-- proc~double_to_string -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node24" class="node">
+<title>proc~double_to_string</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node24"><a xlink:href="../proc/double_to_string.html" xlink:title="double_to_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="830.47,-436.88 731.2,-436.88 731.2,-412.61 830.47,-412.61 830.47,-436.88"/>
+<text xml:space="preserve" text-anchor="middle" x="780.84" y="-421.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">double_to_string</text>
+</a>
+</g>
+</g>
+<!-- interface~to_str&#45;&gt;proc~double_to_string -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge20" class="edge">
+<title>interface~to_str&#45;&gt;proc~double_to_string</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M637.97,-459.34C659.82,-454.01 691.77,-446.22 719.82,-439.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="720.4,-442.84 729.28,-437.07 718.74,-436.04 720.4,-442.84"/>
+</g>
+<!-- proc~float_to_string -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node25" class="node">
+<title>proc~float_to_string</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node25"><a xlink:href="../proc/float_to_string.html" xlink:title="float_to_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="824.1,-394.88 737.58,-394.88 737.58,-370.61 824.1,-370.61 824.1,-394.88"/>
+<text xml:space="preserve" text-anchor="middle" x="780.84" y="-379.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">float_to_string</text>
+</a>
+</g>
+</g>
+<!-- interface~to_str&#45;&gt;proc~float_to_string -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge21" class="edge">
+<title>interface~to_str&#45;&gt;proc~float_to_string</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M637.89,-463.04C654.72,-460.36 676.5,-455.09 693.33,-444.74 713.99,-432.05 709.62,-417.88 729.33,-403.74 730.84,-402.66 732.42,-401.62 734.04,-400.62"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="735.26,-403.94 742.37,-396.09 731.91,-397.79 735.26,-403.94"/>
+</g>
+<!-- proc~int32_to_string -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node26" class="node">
+<title>proc~int32_to_string</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node26"><a xlink:href="../proc/int32_to_string.html" xlink:title="int32_to_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="825.6,-562.88 736.08,-562.88 736.08,-538.61 825.6,-538.61 825.6,-562.88"/>
+<text xml:space="preserve" text-anchor="middle" x="780.84" y="-547.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">int32_to_string</text>
+</a>
+</g>
+</g>
+<!-- interface~to_str&#45;&gt;proc~int32_to_string -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge22" class="edge">
+<title>interface~to_str&#45;&gt;proc~int32_to_string</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M637.97,-468.32C654.83,-470.94 676.62,-476.2 693.33,-486.74 714.41,-500.04 709.25,-514.98 729.33,-529.74 730.69,-530.75 732.11,-531.71 733.57,-532.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="731.87,-535.69 742.31,-537.48 735.26,-529.57 731.87,-535.69"/>
+</g>
+<!-- proc~int64_to_string -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node27" class="node">
+<title>proc~int64_to_string</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node27"><a xlink:href="../proc/int64_to_string.html" xlink:title="int64_to_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="825.6,-520.88 736.08,-520.88 736.08,-496.61 825.6,-496.61 825.6,-520.88"/>
+<text xml:space="preserve" text-anchor="middle" x="780.84" y="-505.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">int64_to_string</text>
+</a>
+</g>
+</g>
+<!-- interface~to_str&#45;&gt;proc~int64_to_string -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge23" class="edge">
+<title>interface~to_str&#45;&gt;proc~int64_to_string</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M637.97,-472.46C661.15,-478.39 695.68,-487.22 724.88,-494.69"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="723.75,-498.01 734.31,-497.1 725.48,-491.23 723.75,-498.01"/>
+</g>
+<!-- proc~int8_to_string -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node28" class="node">
+<title>proc~int8_to_string</title>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node28"><a xlink:href="../proc/int8_to_string.html" xlink:title="int8_to_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="822.22,-478.88 739.45,-478.88 739.45,-454.61 822.22,-454.61 822.22,-478.88"/>
+<text xml:space="preserve" text-anchor="middle" x="780.84" y="-463.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">int8_to_string</text>
+</a>
+</g>
+</g>
+<!-- interface~to_str&#45;&gt;proc~int8_to_string -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge24" class="edge">
+<title>interface~to_str&#45;&gt;proc~int8_to_string</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M637.97,-465.9C661.86,-466.04 697.82,-466.26 727.56,-466.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="727.5,-469.93 737.52,-466.49 727.54,-462.93 727.5,-469.93"/>
+</g>
+<!-- proc~check_if_even&#45;&gt;mpi_allgather -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge25" class="edge">
+<title>proc~check_if_even&#45;&gt;mpi_allgather</title>
+<path fill="none" stroke="#0091ff" d="M654.13,-71.08C676.2,-75.94 703.39,-81.92 726.84,-87.08"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="726.01,-90.48 736.53,-89.21 727.51,-83.65 726.01,-90.48"/>
+</g>
+<!-- proc~check_if_even&#45;&gt;mpi_comm_size -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge26" class="edge">
+<title>proc~check_if_even&#45;&gt;mpi_comm_size</title>
+<path fill="none" stroke="#0091ff" d="M654.13,-70.92C667.3,-74.89 681.46,-80.35 693.33,-87.74 708.84,-97.4 741.45,-133.38 761.9,-156.82"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="759.15,-158.99 768.35,-164.25 764.44,-154.4 759.15,-158.99"/>
 </g>
 <!-- proc~create_subcomm_include_all&#45;&gt;mpi_comm_size -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge17" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge27" class="edge">
 <title>proc~create_subcomm_include_all&#45;&gt;mpi_comm_size</title>
-<path fill="none" stroke="#7f00ff" d="M469.12,-108.74C487.72,-113.38 508.95,-118.68 528.21,-123.49"/>
-<polygon fill="#7f00ff" stroke="#7f00ff" points="527.27,-126.87 537.82,-125.89 528.96,-120.08 527.27,-126.87"/>
+<path fill="none" stroke="#0024ff" d="M629.37,-285.13C658.89,-264.06 718.39,-221.6 753.07,-196.85"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="754.81,-199.91 760.92,-191.25 750.74,-194.21 754.81,-199.91"/>
 </g>
 <!-- proc~create_subcomm -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node16" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node23" class="node">
 <title>proc~create_subcomm</title>
-<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node16"><a xlink:href="../proc/create_subcomm.html" xlink:title="create_subcomm">
-<polygon fill="#d9534f" stroke="#d9534f" points="639.33,-108.27 536.31,-108.27 536.31,-84 639.33,-84 639.33,-108.27"/>
-<text xml:space="preserve" text-anchor="middle" x="587.82" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">create_subcomm</text>
+<g id="a_proc~~create_pencils_and_comm~~CallsGraph_node23"><a xlink:href="../proc/create_subcomm.html" xlink:title="create_subcomm">
+<polygon fill="#d9534f" stroke="#d9534f" points="832.35,-310.88 729.33,-310.88 729.33,-286.61 832.35,-286.61 832.35,-310.88"/>
+<text xml:space="preserve" text-anchor="middle" x="780.84" y="-295.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">create_subcomm</text>
 </a>
 </g>
 </g>
 <!-- proc~create_subcomm_include_all&#45;&gt;proc~create_subcomm -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge18" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge28" class="edge">
 <title>proc~create_subcomm_include_all&#45;&gt;proc~create_subcomm</title>
-<path fill="none" stroke="#7f00ff" d="M500.78,-96.14C508.75,-96.14 516.74,-96.14 524.48,-96.14"/>
-<polygon fill="#7f00ff" stroke="#7f00ff" points="524.46,-99.64 534.46,-96.14 524.46,-92.64 524.46,-99.64"/>
+<path fill="none" stroke="#0024ff" d="M693.8,-298.23C701.77,-298.28 709.76,-298.33 717.5,-298.37"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="717.46,-301.87 727.48,-298.43 717.5,-294.87 717.46,-301.87"/>
+</g>
+<!-- proc~get_local_size&#45;&gt;mpi_allgather -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge29" class="edge">
+<title>proc~get_local_size&#45;&gt;mpi_allgather</title>
+<path fill="none" stroke="#b600ff" d="M629.37,-205.23C658.89,-184.34 718.39,-142.23 753.07,-117.69"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="754.77,-120.77 760.91,-112.14 750.73,-115.06 754.77,-120.77"/>
+</g>
+<!-- proc~get_local_size&#45;&gt;mpi_comm_size -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge31" class="edge">
+<title>proc~get_local_size&#45;&gt;mpi_comm_size</title>
+<path fill="none" stroke="#b600ff" d="M653.69,-207.75C674.16,-202.88 699.12,-196.95 721.41,-191.64"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="722.06,-195.09 730.98,-189.37 720.44,-188.28 722.06,-195.09"/>
 </g>
 <!-- mpi_comm_rank -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node13" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node21" class="node">
 <title>mpi_comm_rank</title>
-<polygon fill="#777777" stroke="#777777" points="637.83,-66.27 537.81,-66.27 537.81,-42 637.83,-42 637.83,-66.27"/>
-<text xml:space="preserve" text-anchor="middle" x="587.82" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_rank</text>
+<polygon fill="#777777" stroke="#777777" points="830.85,-268.88 730.83,-268.88 730.83,-244.61 830.85,-244.61 830.85,-268.88"/>
+<text xml:space="preserve" text-anchor="middle" x="780.84" y="-253.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_rank</text>
+</g>
+<!-- proc~get_local_size&#45;&gt;mpi_comm_rank -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge30" class="edge">
+<title>proc~get_local_size&#45;&gt;mpi_comm_rank</title>
+<path fill="none" stroke="#b600ff" d="M653.69,-227.48C673.57,-232.09 697.68,-237.69 719.47,-242.74"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="718.62,-246.14 729.15,-244.99 720.2,-239.32 718.62,-246.14"/>
+</g>
+<!-- proc~get_weighted_local_size&#45;&gt;mpi_allgather -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge32" class="edge">
+<title>proc~get_weighted_local_size&#45;&gt;mpi_allgather</title>
+<path fill="none" stroke="#ff00da" d="M476.51,-171.11C543.85,-155.04 659.46,-127.46 726.83,-111.39"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="727.63,-114.8 736.55,-109.07 726.01,-107.99 727.63,-114.8"/>
+</g>
+<!-- proc~get_weighted_local_size&#45;&gt;mpi_comm_size -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge34" class="edge">
+<title>proc~get_weighted_local_size&#45;&gt;mpi_comm_size</title>
+<path fill="none" stroke="#ff00da" d="M492.25,-182.59C558.68,-181.47 658.28,-179.79 721.12,-178.73"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="720.96,-182.24 730.9,-178.57 720.84,-175.24 720.96,-182.24"/>
+</g>
+<!-- proc~get_weighted_local_size&#45;&gt;proc~get_local_size -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge35" class="edge">
+<title>proc~get_weighted_local_size&#45;&gt;proc~get_local_size</title>
+<path fill="none" stroke="#ff00da" d="M492.33,-196.31C513.64,-200.2 536.78,-204.43 556.83,-208.09"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="555.98,-211.49 566.45,-209.84 557.24,-204.6 555.98,-211.49"/>
+</g>
+<!-- proc~get_weighted_local_size&#45;&gt;mpi_comm_rank -->
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge33" class="edge">
+<title>proc~get_weighted_local_size&#45;&gt;mpi_comm_rank</title>
+<path fill="none" stroke="#ff00da" d="M441.81,-196.37C461.93,-209.54 495.72,-229.52 528.06,-238.74 591.53,-256.85 667.46,-259.88 719.23,-259.31"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="719.09,-262.81 729.03,-259.15 718.97,-255.81 719.09,-262.81"/>
 </g>
 <!-- proc~write_message&#45;&gt;mpi_comm_rank -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge19" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge36" class="edge">
 <title>proc~write_message&#45;&gt;mpi_comm_rank</title>
-<path fill="none" stroke="#ff00bf" d="M463.29,-54.13C482.58,-54.13 505.46,-54.13 526.25,-54.13"/>
-<polygon fill="#ff00bf" stroke="#ff00bf" points="526.04,-57.64 536.04,-54.14 526.04,-50.64 526.04,-57.64"/>
+<path fill="none" stroke="#ff006d" d="M656.54,-420.68C669.84,-417.71 683.46,-412.33 693.33,-402.74 734.79,-362.45 690.84,-320.88 729.33,-277.74 729.78,-277.23 730.25,-276.74 730.74,-276.25"/>
+<polygon fill="#ff006d" stroke="#ff006d" points="732.61,-279.23 738.32,-270.31 728.29,-273.72 732.61,-279.23"/>
 </g>
 <!-- mpi_finalized -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node15" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node22" class="node">
 <title>mpi_finalized</title>
-<polygon fill="#777777" stroke="#777777" points="628.83,-24.27 546.81,-24.27 546.81,0 628.83,0 628.83,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="587.82" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_finalized</text>
+<polygon fill="#777777" stroke="#777777" points="821.85,-352.88 739.83,-352.88 739.83,-328.61 821.85,-328.61 821.85,-352.88"/>
+<text xml:space="preserve" text-anchor="middle" x="780.84" y="-337.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_finalized</text>
 </g>
 <!-- proc~write_message&#45;&gt;mpi_finalized -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge20" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge37" class="edge">
 <title>proc~write_message&#45;&gt;mpi_finalized</title>
-<path fill="none" stroke="#ff00bf" d="M463.29,-42.99C485.45,-37.46 512.34,-30.74 535.36,-24.99"/>
-<polygon fill="#ff00bf" stroke="#ff00bf" points="535.99,-28.44 544.85,-22.62 534.29,-21.65 535.99,-28.44"/>
+<path fill="none" stroke="#ff006d" d="M656.42,-417.3C668.99,-414.18 682.23,-409.56 693.33,-402.74 713.99,-390.05 709.62,-375.88 729.33,-361.74 730.84,-360.66 732.42,-359.62 734.04,-358.62"/>
+<polygon fill="#ff006d" stroke="#ff006d" points="735.26,-361.94 742.37,-354.09 731.91,-355.79 735.26,-361.94"/>
 </g>
 <!-- mpi_comm_create -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node22" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node29" class="node">
 <title>mpi_comm_create</title>
-<polygon fill="#777777" stroke="#777777" points="785.1,-171.27 675.33,-171.27 675.33,-147 785.1,-147 785.1,-171.27"/>
-<text xml:space="preserve" text-anchor="middle" x="730.21" y="-155.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_create</text>
+<polygon fill="#777777" stroke="#777777" points="978.12,-373.88 868.35,-373.88 868.35,-349.61 978.12,-349.61 978.12,-373.88"/>
+<text xml:space="preserve" text-anchor="middle" x="923.23" y="-358.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_create</text>
 </g>
 <!-- proc~create_subcomm&#45;&gt;mpi_comm_create -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge21" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge38" class="edge">
 <title>proc~create_subcomm&#45;&gt;mpi_comm_create</title>
-<path fill="none" stroke="#00ff00" d="M620.91,-108.71C627.09,-111.35 633.46,-114.22 639.33,-117.14 655.92,-125.38 658.65,-130.08 675.33,-138.13 678.21,-139.53 681.21,-140.9 684.26,-142.23"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="682.69,-145.37 693.27,-146.01 685.4,-138.92 682.69,-145.37"/>
+<path fill="none" stroke="#7fff00" d="M813.93,-311.32C820.11,-313.96 826.48,-316.83 832.35,-319.74 848.94,-327.98 851.67,-332.69 868.35,-340.74 871.23,-342.13 874.23,-343.51 877.28,-344.84"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="875.71,-347.98 886.29,-348.62 878.42,-341.52 875.71,-347.98"/>
 </g>
 <!-- mpi_comm_group -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node23" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node30" class="node">
 <title>mpi_comm_group</title>
-<polygon fill="#777777" stroke="#777777" points="783.6,-129.27 676.83,-129.27 676.83,-105 783.6,-105 783.6,-129.27"/>
-<text xml:space="preserve" text-anchor="middle" x="730.21" y="-113.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_group</text>
+<polygon fill="#777777" stroke="#777777" points="976.62,-331.88 869.85,-331.88 869.85,-307.61 976.62,-307.61 976.62,-331.88"/>
+<text xml:space="preserve" text-anchor="middle" x="923.23" y="-316.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_group</text>
 </g>
 <!-- proc~create_subcomm&#45;&gt;mpi_comm_group -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge22" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge39" class="edge">
 <title>proc~create_subcomm&#45;&gt;mpi_comm_group</title>
-<path fill="none" stroke="#00ff00" d="M639.51,-103.72C647.92,-104.97 656.73,-106.29 665.42,-107.59"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="664.81,-111.04 675.22,-109.06 665.84,-104.12 664.81,-111.04"/>
+<path fill="none" stroke="#7fff00" d="M832.53,-306.32C840.94,-307.58 849.75,-308.9 858.44,-310.2"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="857.83,-313.65 868.24,-311.67 858.86,-306.73 857.83,-313.65"/>
 </g>
 <!-- mpi_group_free -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node24" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node31" class="node">
 <title>mpi_group_free</title>
-<polygon fill="#777777" stroke="#777777" points="777.22,-87.27 683.2,-87.27 683.2,-63 777.22,-63 777.22,-87.27"/>
-<text xml:space="preserve" text-anchor="middle" x="730.21" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_group_free</text>
+<polygon fill="#777777" stroke="#777777" points="970.24,-289.88 876.22,-289.88 876.22,-265.61 970.24,-265.61 970.24,-289.88"/>
+<text xml:space="preserve" text-anchor="middle" x="923.23" y="-274.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_group_free</text>
 </g>
 <!-- proc~create_subcomm&#45;&gt;mpi_group_free -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge23" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge40" class="edge">
 <title>proc~create_subcomm&#45;&gt;mpi_group_free</title>
-<path fill="none" stroke="#00ff00" d="M639.51,-88.55C649.89,-87 660.89,-85.35 671.5,-83.77"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="671.94,-87.24 681.31,-82.3 670.9,-80.32 671.94,-87.24"/>
+<path fill="none" stroke="#7fff00" d="M832.53,-291.16C842.91,-289.61 853.91,-287.96 864.52,-286.38"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="864.96,-289.85 874.33,-284.91 863.92,-282.93 864.96,-289.85"/>
 </g>
 <!-- mpi_group_incl -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_node25" class="node">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_node32" class="node">
 <title>mpi_group_incl</title>
-<polygon fill="#777777" stroke="#777777" points="776.1,-45.27 684.33,-45.27 684.33,-21 776.1,-21 776.1,-45.27"/>
-<text xml:space="preserve" text-anchor="middle" x="730.21" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_group_incl</text>
+<polygon fill="#777777" stroke="#777777" points="969.12,-247.88 877.35,-247.88 877.35,-223.61 969.12,-223.61 969.12,-247.88"/>
+<text xml:space="preserve" text-anchor="middle" x="923.23" y="-232.14" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_group_incl</text>
 </g>
 <!-- proc~create_subcomm&#45;&gt;mpi_group_incl -->
-<g id="proc~~create_pencils_and_comm~~CallsGraph_edge24" class="edge">
+<g id="proc~~create_pencils_and_comm~~CallsGraph_edge41" class="edge">
 <title>proc~create_subcomm&#45;&gt;mpi_group_incl</title>
-<path fill="none" stroke="#00ff00" d="M620.91,-83.56C627.09,-80.92 633.46,-78.05 639.33,-75.14 655.92,-66.89 658.65,-62.19 675.33,-54.13 678.21,-52.74 681.21,-51.37 684.26,-50.04"/>
-<polygon fill="#00ff00" stroke="#00ff00" points="685.4,-53.35 693.27,-46.26 682.69,-46.9 685.4,-53.35"/>
+<path fill="none" stroke="#7fff00" d="M813.93,-286.16C820.11,-283.53 826.48,-280.66 832.35,-277.74 848.94,-269.5 851.67,-264.8 868.35,-256.74 871.23,-255.35 874.23,-253.98 877.28,-252.65"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="878.42,-255.96 886.29,-248.87 875.71,-249.51 878.42,-255.96"/>
 </g>
 </g>
 </svg>
@@ -726,18 +925,18 @@ large graphs.</div>
 <path fill="none" stroke="#ff0000" d="M463.93,-17.65C471.48,-18.64 479.58,-19.7 487.86,-20.78"/>
 <polygon fill="#ff0000" stroke="#ff0000" points="487.33,-24.24 497.7,-22.06 488.24,-17.3 487.33,-24.24"/>
 </g>
-<!-- proc~create~6 -->
+<!-- proc~create~2 -->
 <g id="proc~~create_pencils_and_comm~~CalledByGraph_node3" class="node">
-<title>proc~create~6</title>
-<g id="a_proc~~create_pencils_and_comm~~CalledByGraph_node3"><a xlink:href="../proc/create~6.html" xlink:title="transpose_plan%create">
+<title>proc~create~2</title>
+<g id="a_proc~~create_pencils_and_comm~~CalledByGraph_node3"><a xlink:href="../proc/create~2.html" xlink:title="transpose_plan%create">
 <polygon fill="#d94e8f" stroke="#d94e8f" points="136.02,-44.27 0,-44.27 0,-20 136.02,-20 136.02,-44.27"/>
 <text xml:space="preserve" text-anchor="middle" x="68.01" y="-28.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transpose_plan%create</text>
 </a>
 </g>
 </g>
-<!-- proc~create~6&#45;&gt;proc~create_pencils_and_comm -->
+<!-- proc~create~2&#45;&gt;proc~create_pencils_and_comm -->
 <g id="proc~~create_pencils_and_comm~~CalledByGraph_edge2" class="edge">
-<title>proc~create~6&#45;&gt;proc~create_pencils_and_comm</title>
+<title>proc~create~2&#45;&gt;proc~create_pencils_and_comm</title>
 <path fill="none" stroke="#ff0000" d="M136.33,-32.88C148.22,-32.99 160.48,-33.08 172.02,-33.13 301.59,-33.76 333.99,-33.72 463.56,-33.13 471.37,-33.1 479.49,-33.05 487.63,-32.99"/>
 <polygon fill="#ff0000" stroke="#ff0000" points="487.62,-36.49 497.6,-32.92 487.57,-29.49 487.62,-36.49"/>
 </g>
@@ -750,9 +949,9 @@ large graphs.</div>
 </a>
 </g>
 </g>
-<!-- proc~create~6&#45;&gt;proc~autotune_grid_decomposition -->
+<!-- proc~create~2&#45;&gt;proc~autotune_grid_decomposition -->
 <g id="proc~~create_pencils_and_comm~~CalledByGraph_edge4" class="edge">
-<title>proc~create~6&#45;&gt;proc~autotune_grid_decomposition</title>
+<title>proc~create~2&#45;&gt;proc~autotune_grid_decomposition</title>
 <path fill="none" stroke="#ff0000" d="M136.48,-24.91C144.23,-24.09 152.23,-23.23 160.26,-22.37"/>
 <polygon fill="#ff0000" stroke="#ff0000" points="160.52,-25.86 170.09,-21.32 159.78,-18.9 160.52,-25.86"/>
 </g>
@@ -904,6 +1103,9 @@ large graphs.</div>
         </script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
 
+          <script src="../tipuesearch/tipuesearch_content.js"></script>
+          <script src="../tipuesearch/tipuesearch_set.js"></script>
+          <script src="../tipuesearch/tipuesearch.js"></script>
 
   </body>
 </html>

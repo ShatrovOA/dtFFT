@@ -5,6 +5,9 @@ use dtfft_parameters
 use dtfft_abstract_kernel
 use dtfft_kernel_host
 use dtfft_utils
+use dtfft_pencil, only: DTFFT_FORMAT_DEFAULT
+use test_kernel_datatype, only: compare_datatype
+use test_suite, only: test_suite_t
 implicit none
 #include "_dtfft_private.h"
     real(real32), pointer :: in(:), out(:), gold(:), temp(:)
@@ -12,8 +15,10 @@ implicit none
     integer(int32) :: dims3(3, 3), dims2(2, 3), i
     integer(int32) :: x, y, z, d
     integer(int32) :: product_dims
+    type(test_suite_t) :: test
 
 
+    call test%create("Host Kernels")
     dims3 = reshape([256, 64, 128, 1, 13, 19, 0, 3, 15], [3, 3])
     dims2 =reshape([903, 574, 1, 77, 0, 13], [2, 3])
 
@@ -30,6 +35,7 @@ implicit none
         call run_pack_unpack(dims2(:, d))
     enddo
 
+    call test%finalize()
 contains
 
     subroutine execute_test(test_name, kernel_type, dims, block_size, access_mode, threshold, locals, ptr_in)
@@ -58,6 +64,9 @@ contains
         options%access_mode = access_mode_
         options%co_threshold = threshold_
 
+        if (block_size%val == HOST_KERNEL_BASE%val .and. .not.present(locals)) &
+            call compare_datatype(test_name, kernel_type, dims, DTFFT_FORMAT_DEFAULT, DTFFT_FORMAT_DEFAULT, &
+                                  FLOAT_STORAGE_SIZE, access_mode_, ptr_in_, gold_ptr)
         call kernel%create(dims, DTFFT_ESTIMATE, FLOAT_STORAGE_SIZE, kernel_type, locals, options=options)
         call cpu_time(ts)
         call kernel%execute(ptr_in_, out_ptr, NULL_STREAM, 1)
@@ -148,6 +157,7 @@ contains
         call execute_tests("permute_forward", KERNEL_PERMUTE_FORWARD, dims)
 
         locals(1:size(dims), 1) = dims
+        if ( size(dims) == 2 ) locals(3, 1) = 1
         locals(4, 1) = 0
         locals(5, 1) = 0
 
@@ -308,7 +318,7 @@ contains
         integer(int32) :: locals(5, 1)
 
         print*,''
-        print'(a,*(i4))','Testing pack/unpack kernels, dims = ',dims
+        print'(a,*(i4))','Testing copy/pack/unpack kernels, dims = ',dims
         print*,''
 
         product_dims = product(dims)
@@ -326,7 +336,10 @@ contains
         ! gold(:) = -1._real32
         out(:) = -1._real32
 
+        call execute_test("copy", KERNEL_COPY, dims, HOST_KERNEL_BASE, DTFFT_ACCESS_MODE_WRITE)
+
         locals(1:size(dims), 1) = dims
+        if ( size(dims) == 2 ) locals(3, 1) = 1
         locals(4, 1) = 0
         locals(5, 1) = 0
 

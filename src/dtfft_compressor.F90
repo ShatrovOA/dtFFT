@@ -25,22 +25,22 @@ use dtfft_errors
 use dtfft_parameters
 use dtfft_abstract_compressor
 #ifdef DTFFT_WITH_ZFP
-use dtfft_compressor_zfp,       only: compressor_zfp
+use dtfft_compressor_zfp, only: compressor_zfp
 #endif
 #ifdef DTFFT_WITH_CUSZP
-use dtfft_compressor_cuszp,     only: compressor_cuszp
+use dtfft_compressor_cuszp, only: compressor_cuszp
 #endif
 #ifdef DTFFT_WITH_SZ3
-use dtfft_compressor_sz3,       only: compressor_sz3
+use dtfft_compressor_sz3, only: compressor_sz3
 #endif
 #ifdef DTFFT_WITH_SZP
-use dtfft_compressor_szp,       only: compressor_szp
+use dtfft_compressor_szp, only: compressor_szp
 #endif
 ! #ifdef DTFFT_WITH_CUSZ
 ! use dtfft_compressor_cusz,      only: compressor_cusz
 ! #endif
 #ifdef DTFFT_WITH_BITCOMP
-use dtfft_compressor_bitcomp,   only: compressor_bitcomp
+use dtfft_compressor_bitcomp, only: compressor_bitcomp
 #endif
 use dtfft_serializer
 use dtfft_utils
@@ -55,25 +55,25 @@ public :: check_compression_config
 public :: dtfft_compression_lib_t
 
     type, bind(C) :: dtfft_compression_lib_t
-    !! Type that specifies compression library
+        !! Type that specifies compression library
         integer(c_int32_t) :: val !! Internal value
     end type dtfft_compression_lib_t
 
-    type(dtfft_compression_lib_t),  parameter,  public :: DTFFT_COMPRESSION_LIB_NONE = dtfft_compression_lib_t(VARIABLE_NOT_SET)
+    type(dtfft_compression_lib_t), parameter, public :: DTFFT_COMPRESSION_LIB_NONE = dtfft_compression_lib_t(VARIABLE_NOT_SET)
 
-    type(dtfft_compression_lib_t),  parameter,  public :: DTFFT_COMPRESSION_LIB_ZFP = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_ZFP)
+    type(dtfft_compression_lib_t), parameter, public :: DTFFT_COMPRESSION_LIB_ZFP = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_ZFP)
     !! ZFP compression library
-    type(dtfft_compression_lib_t),  parameter,  public :: DTFFT_COMPRESSION_LIB_SZ3 = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_SZ3)
+    type(dtfft_compression_lib_t), parameter, public :: DTFFT_COMPRESSION_LIB_SZ3 = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_SZ3)
     !! SZ3 compression library
-    type(dtfft_compression_lib_t),  parameter,  public :: DTFFT_COMPRESSION_LIB_SZP = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_SZP)
+    type(dtfft_compression_lib_t), parameter, public :: DTFFT_COMPRESSION_LIB_SZP = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_SZP)
     !! SZp compression library
     ! type(dtfft_compression_lib_t),  parameter,  public :: DTFFT_COMPRESSION_LIB_CUSZ = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_CUSZ)
     ! !! cuSZ GPU compression library
-    type(dtfft_compression_lib_t),  parameter,  public :: DTFFT_COMPRESSION_LIB_CUSZP = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_CUSZP)
+    type(dtfft_compression_lib_t), parameter, public :: DTFFT_COMPRESSION_LIB_CUSZP = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_CUSZP)
     !! cuSZp GPU compression library
-    type(dtfft_compression_lib_t),  parameter,  public :: DTFFT_COMPRESSION_LIB_BITCOMP = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_BITCOMP)
+    type(dtfft_compression_lib_t), parameter, public :: DTFFT_COMPRESSION_LIB_BITCOMP = dtfft_compression_lib_t(CONF_DTFFT_COMPRESSION_LIB_BITCOMP)
 
-    type(dtfft_compression_lib_t),  parameter,  public :: VALID_COMPRESSION_LIBS(*) = [ DTFFT_COMPRESSION_LIB_NONE      &
+    type(dtfft_compression_lib_t), parameter, public :: VALID_COMPRESSION_LIBS(*) = [ DTFFT_COMPRESSION_LIB_NONE      &
 #ifdef DTFFT_WITH_ZFP
                                                                                         , DTFFT_COMPRESSION_LIB_ZFP     &
 #endif
@@ -83,9 +83,9 @@ public :: dtfft_compression_lib_t
 #ifdef DTFFT_WITH_SZP
                                                                                         , DTFFT_COMPRESSION_LIB_SZP     &
 #endif
-! #ifdef DTFFT_WITH_CUSZ
-!                                                                                         , DTFFT_COMPRESSION_LIB_CUSZ    &
-! #endif
+        ! #ifdef DTFFT_WITH_CUSZ
+        !                                                                                         , DTFFT_COMPRESSION_LIB_CUSZ    &
+        ! #endif
 #ifdef DTFFT_WITH_CUSZP
                                                                                         , DTFFT_COMPRESSION_LIB_CUSZP   &
 #endif
@@ -95,22 +95,22 @@ public :: dtfft_compression_lib_t
                                                                                         ]
     !! List of valid compression libraries
 
-public :: dtfft_compression_config_t
+    public        :: dtfft_compression_config_t
     type, bind(C) :: dtfft_compression_config_t
-    !! Type that specifies compression configuration
-        type(dtfft_compression_lib_t)   :: compression_lib
+        !! Type that specifies compression configuration
+        type(dtfft_compression_lib_t) :: compression_lib
         !! Compression library to use
 
-        type(dtfft_compression_mode_t)  :: compression_mode
+        type(dtfft_compression_mode_t) :: compression_mode
         !! Compression mode to use
 
-        real(c_double)                  :: rate
+        real(c_double) :: rate
         !! Rate for `DTFFT_COMPRESSION_MODE_FIXED_RATE`
 
-        integer(c_int32_t)              :: precision
+        integer(c_int32_t) :: precision
         !! Precision for `DTFFT_COMPRESSION_MODE_FIXED_PRECISION`
 
-        real(c_double)                  :: tolerance
+        real(c_double) :: tolerance
         !! Tolerance for `DTFFT_COMPRESSION_MODE_FIXED_ACCURACY`
     end type dtfft_compression_config_t
 
@@ -118,16 +118,16 @@ public :: dtfft_compression_config_t
     !! Default compression configuration
 
     interface dtfft_compression_config_t
-    !! Type bound constuctor for dtfft_compression_config_t
+        !! Type bound constuctor for dtfft_compression_config_t
         module procedure create_compression_config_t    !! Creates config object
     end interface dtfft_compression_config_t
 
-public :: operator(==)
+    public :: operator(==)
     interface operator(==)
         module procedure compression_lib_eq     !! Check if two `dtfft_compression_lib_t` are equal
     end interface
 
-public :: operator(/=)
+    public :: operator(/=)
     interface operator(/=)
         module procedure compression_lib_ne     !! Check if two `dtfft_compression_lib_t` are not equal
     end interface
@@ -135,12 +135,12 @@ public :: operator(/=)
 contains
 
     pure type(dtfft_compression_config_t) function create_compression_config_t(lib, mode, rate, precision, tolerance) result(config)
-    !! Creates a compression configuration object
-        type(dtfft_compression_lib_t),  intent(in)  :: lib        !! Compression library to use
-        type(dtfft_compression_mode_t), intent(in)  :: mode       !! Compression mode
-        real(c_double),     optional,   intent(in)  :: rate       !! Compression rate (for fixed rate mode)
-        integer(c_int32_t), optional,   intent(in)  :: precision  !! Precision (for fixed precision mode)
-        real(c_double),     optional,   intent(in)  :: tolerance  !! Tolerance (for fixed accuracy mode)
+        !! Creates a compression configuration object
+        type(dtfft_compression_lib_t),  intent(in) :: lib        !! Compression library to use
+        type(dtfft_compression_mode_t), intent(in) :: mode       !! Compression mode
+        real(c_double), optional,       intent(in) :: rate       !! Compression rate (for fixed rate mode)
+        integer(c_int32_t), optional,   intent(in) :: precision  !! Precision (for fixed precision mode)
+        real(c_double), optional,       intent(in) :: tolerance  !! Tolerance (for fixed accuracy mode)
 
         config%compression_lib = lib
         config%compression_mode = mode
@@ -150,7 +150,7 @@ contains
     end function create_compression_config_t
 
     type(string) function get_compressor_string(compressor)
-    !! Returns a string representation of the given compression library
+        !! Returns a string representation of the given compression library
         type(dtfft_compression_lib_t), intent(in) :: compressor !! Compression library to get string representation for
 
         select case (compressor%val)
@@ -158,8 +158,8 @@ contains
             get_compressor_string = string("SZ3")
         case (DTFFT_COMPRESSION_LIB_SZP%val)
             get_compressor_string = string("SZp")
-        ! case (DTFFT_COMPRESSION_LIB_CUSZ%val)
-        !     get_compressor_string = string("cuSZ")
+            ! case (DTFFT_COMPRESSION_LIB_CUSZ%val)
+            !     get_compressor_string = string("cuSZ")
         case (DTFFT_COMPRESSION_LIB_CUSZP%val)
             get_compressor_string = string("cuSZp")
         case (DTFFT_COMPRESSION_LIB_ZFP%val)
@@ -172,9 +172,9 @@ contains
     end function get_compressor_string
 
     subroutine allocate_compressor(lib, compressor)
-    !! Allocates compressor of a dynamic type that corresponds to `lib`
-        type(dtfft_compression_lib_t),               intent(in)  :: lib          !! Compression library
-        class(abstract_compressor),     allocatable, intent(out) :: compressor   !! Compressor to allocate
+        !! Allocates compressor of a dynamic type that corresponds to `lib`
+        type(dtfft_compression_lib_t),           intent(in)  :: lib          !! Compression library
+        class(abstract_compressor), allocatable, intent(out) :: compressor   !! Compressor to allocate
 
         select case ( lib%val )
 #ifdef DTFFT_WITH_ZFP
@@ -189,10 +189,10 @@ contains
         case ( DTFFT_COMPRESSION_LIB_SZP%val )
             allocate( compressor_szp :: compressor )
 #endif
-! #ifdef DTFFT_WITH_CUSZ
-!         case ( DTFFT_COMPRESSION_LIB_CUSZ%val )
-!             allocate( compressor_cusz :: compressor )
-! #endif
+            ! #ifdef DTFFT_WITH_CUSZ
+            !         case ( DTFFT_COMPRESSION_LIB_CUSZ%val )
+            !             allocate( compressor_cusz :: compressor )
+            ! #endif
 #ifdef DTFFT_WITH_CUSZP
         case ( DTFFT_COMPRESSION_LIB_CUSZP%val )
             allocate( compressor_cuszp :: compressor )
@@ -204,21 +204,22 @@ contains
         endselect
     end subroutine allocate_compressor
 
-    function create_compressor(config, ndims, platform, base_type, dims_permutation, comm, is_hybrid, compressor) result(error_code)
-    !! Allocates and initializes compressor of a dynamic type that corresponds to `config%compression_lib`
-        type(dtfft_compression_config_t),           intent(in)  :: config       !! Compression configuration
-        integer(int8),                              intent(in)  :: ndims            !! Number of dimensions
-        type(dtfft_platform_t),                     intent(in)  :: platform         !! Target platform
-        TYPE_MPI_DATATYPE,                          intent(in)  :: base_type        !! MPI data type
-        integer(int32),                             intent(in)  :: dims_permutation !! Dimension permutation flag
-        TYPE_MPI_COMM,                              intent(in)  :: comm         !! MPI communicator
-        logical,                                    intent(in)  :: is_hybrid    !! Is hybrid execution enabled
-        class(abstract_compressor), allocatable,    intent(out) :: compressor   !! Compressor to allocate
-        integer(int32)                                          :: error_code   !! Error code
-        logical :: host_modes(4), cuda_modes(4)
-        logical :: use_tolerance
-        real(real64) :: rate_or_tolerance
-        integer(int32) :: local_error, ierr
+    function create_compressor(config, ndims, platform, base_type, dims_permutation, comm, is_hybrid, compressor, planar) result(error_code)
+        !! Allocates and initializes compressor of a dynamic type that corresponds to `config%compression_lib`
+        type(dtfft_compression_config_t),        intent(in)  :: config       !! Compression configuration
+        integer(int8),                           intent(in)  :: ndims            !! Number of dimensions
+        type(dtfft_platform_t),                  intent(in)  :: platform         !! Target platform
+        TYPE_MPI_DATATYPE, intent(in)                        :: base_type        !! MPI data type
+        integer(int32),                          intent(in)  :: dims_permutation !! Dimension permutation flag
+        TYPE_MPI_COMM, intent(in)                            :: comm         !! MPI communicator
+        logical,                                 intent(in)  :: is_hybrid    !! Is hybrid execution enabled
+        class(abstract_compressor), allocatable, intent(out) :: compressor   !! Compressor to allocate
+        logical, optional,                       intent(in)  :: planar       !! Peer message stores contiguous real and imaginary planes
+        integer(int32)                                       :: error_code   !! Error code
+        logical                                              :: host_modes(4), cuda_modes(4)
+        logical                                              :: use_tolerance
+        real(real64)                                         :: rate_or_tolerance
+        integer(int32)                                       :: local_error, ierr
 
         error_code = check_compression_config(config)
         CHECK_ERROR_AND_RETURN_AGG(comm)
@@ -232,6 +233,7 @@ contains
             INTERNAL_ERROR("create_compressor: .not. allocated(compressor)")
         end if
 #endif
+        if (present(planar)) compressor%is_planar = planar
         call compressor%get_supported_modes(host_modes, cuda_modes, use_tolerance)
 
         if (.not. is_same_value(config%compression_mode%val, comm) ) then
@@ -277,9 +279,9 @@ contains
     end function create_compressor
 
     subroutine save_compression_config(config, fh)
-    !! Saves the given compression configuration to a file handle
-        type(dtfft_compression_config_t),   intent(in)    :: config !! Compression configuration to save
-        type(serializer),                   intent(inout) :: fh     !! Serializer handle for saving the configuration
+        !! Saves the given compression configuration to a file handle
+        type(dtfft_compression_config_t), intent(in)    :: config !! Compression configuration to save
+        type(serializer),                 intent(inout) :: fh     !! Serializer handle for saving the configuration
 
         call fh%save(int(config%compression_lib%val, int16))
         call fh%save(int(config%compression_mode%val, int8))
@@ -289,10 +291,10 @@ contains
     end subroutine save_compression_config
 
     type(dtfft_compression_config_t) function load_compression_config(fh) result(config)
-    !! Loads a compression configuration from a file handle
-        type(serializer),                   intent(inout) :: fh !! Serializer handle for loading the configuration
-        integer(int16) :: t1
-        integer(int8) :: t2
+        !! Loads a compression configuration from a file handle
+        type(serializer), intent(inout) :: fh !! Serializer handle for loading the configuration
+        integer(int16)                  :: t1
+        integer(int8)                   :: t2
 
         call fh%load(t1);   config%compression_lib%val = int(t1, int32)
         call fh%load(t2);   config%compression_mode%val = int(t2, int32)
@@ -302,9 +304,9 @@ contains
     end function load_compression_config
 
     pure function check_compression_config(config) result(error_code)
-    !! Checks if the given compression configuration is valid
-        type(dtfft_compression_config_t), intent(in)    :: config !! Compression configuration to check
-        integer(int32)                                  :: error_code   !! Error code
+        !! Checks if the given compression configuration is valid
+        type(dtfft_compression_config_t), intent(in) :: config !! Compression configuration to check
+        integer(int32)                               :: error_code   !! Error code
 
         error_code = DTFFT_SUCCESS
         if ( .not. is_valid_compression_lib(config%compression_lib) ) then
@@ -317,8 +319,7 @@ contains
         endif
     end function check_compression_config
 
-MAKE_EQ_FUN(dtfft_compression_lib_t, compression_lib_eq)
-MAKE_NE_FUN(dtfft_compression_lib_t, compression_lib_ne)
-
-MAKE_VALID_FUN_DTYPE(dtfft_compression_lib_t, is_valid_compression_lib, VALID_COMPRESSION_LIBS)
+    MAKE_EQ_FUN(dtfft_compression_lib_t, compression_lib_eq)
+    MAKE_NE_FUN(dtfft_compression_lib_t, compression_lib_ne)
+    MAKE_VALID_FUN_DTYPE(dtfft_compression_lib_t, is_valid_compression_lib, VALID_COMPRESSION_LIBS)
 end module dtfft_compressor

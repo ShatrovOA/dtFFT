@@ -1,0 +1,881 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="DataTyped Fast Fourier Transform">
+    <meta name="author" content="Oleg Shatrov" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>execute_r2c_f64_block_16 &ndash; dtFFT</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-1BmE4kWBq78iYhFldvKuhfTAU6auU8tT94WrHftjDbrCEXSU1oBoqyl2QvZ6jIW3" crossorigin="anonymous">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <link href="../css/font-awesome.min.css" rel="stylesheet">
+    <link href="../css/local.css" rel="stylesheet">
+      <link  href="../tipuesearch/tipuesearch.css" rel="stylesheet">
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">dtFFT </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/programs.html">Programs</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>execute_r2c_f64_block_16
+      <small>Module Procedure</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">80 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/dtfft_kernel_host_block_16_r2c_sm.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/dtfft_kernel_host_block_16_r2c_sm.f90.html'>dtfft_kernel_host_block_16_r2c_sm.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/dtfft_kernel_host_block_16_r2c_sm.html'>dtfft_kernel_host_block_16_r2c_sm</a></li>
+            <li class="breadcrumb-item active" aria-current="page">execute_r2c_f64_block_16</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    $(function () {
+    $('[data-bs-toggle="tooltip"]').tooltip()
+    })
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>module procedure execute_r2c_f64_block_16 <small>module subroutine execute_r2c_f64_block_16(self, in, out, neighbor)</small>  
+    <a href="../interface/execute_r2c_f64_block_16.html"><button type="button" class="btn btn-info depwarn">Interface &rarr;</button></a>
+</h2>
+    
+
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-self~269"></span>
+              class(<a href='../type/kernel_host.html'>kernel_host</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>self</strong></td>
+            <td>
+                <p>Kernel configuration and local pencil dimensions.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-in~1279"></span>
+              type(c_ptr),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>in</strong></td>
+            <td>
+                <p>Address of the source buffer in host memory.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-out~1279"></span>
+              type(c_ptr),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>out</strong></td>
+            <td>
+                <p>Address of the destination buffer in host memory.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-neighbor~397"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>neighbor</strong></td>
+            <td>
+                <p>Column of the neighbor metadata for a single-peer operation.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~execute_r2c_f64_block_16~~CallsGraph Pages: 1 -->
+<svg id="procexecute_r2c_f64_block_16CallsGraph" width="641pt" height="904pt"
+ viewBox="0.00 0.00 641.00 904.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph" class="graph" transform="scale(0.775034 0.775034) rotate(0) translate(4 1162.27)">
+<title>proc~~execute_r2c_f64_block_16~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1162.27 823.06,-1162.27 823.06,4 -4,4"/>
+<!-- proc~execute_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node1" class="node">
+<title>proc~execute_r2c_f64_block_16</title>
+<polygon fill="none" stroke="black" points="151.02,-603.27 0,-603.27 0,-579 151.02,-579 151.02,-603.27"/>
+<text xml:space="preserve" text-anchor="middle" x="75.51" y="-587.53" font-family="Helvetica,sans-Serif" font-size="10.50">execute_r2c_f64_block_16</text>
+</g>
+<!-- mpi_abort -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node2" class="node">
+<title>mpi_abort</title>
+<polygon fill="#777777" stroke="#777777" points="356.04,-1158.27 290.52,-1158.27 290.52,-1134 356.04,-1134 356.04,-1158.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-1142.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_abort</text>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;mpi_abort -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge1" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#ff0000" d="M77.23,-603.74C81.68,-677.24 107.96,-1049.94 187.02,-1125.13 211.11,-1148.05 249.28,-1152.19 278.93,-1151.23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="278.94,-1154.74 288.73,-1150.7 278.55,-1147.75 278.94,-1154.74"/>
+</g>
+<!-- proc~pack_backward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node3" class="node">
+<title>proc~pack_backward_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node3"><a xlink:href="../proc/pack_backward_read_r2c_f64_block_16.html" xlink:title="pack_backward_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="433.66,-1116.27 212.89,-1116.27 212.89,-1092 433.66,-1092 433.66,-1116.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-1100.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pack_backward_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_backward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge2" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_backward_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M77.46,-603.65C83.01,-673.52 113.65,-1014.52 187.02,-1083.13 191.68,-1087.5 196.86,-1091.18 202.39,-1094.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="200.79,-1097.38 211.32,-1098.55 203.82,-1091.07 200.79,-1097.38"/>
+</g>
+<!-- proc~pack_backward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node4" class="node">
+<title>proc~pack_backward_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node4"><a xlink:href="../proc/pack_backward_write_r2c_f64_block_16.html" xlink:title="pack_backward_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="434.79,-1074.27 211.77,-1074.27 211.77,-1050 434.79,-1050 434.79,-1074.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-1058.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pack_backward_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_backward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge3" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_backward_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M77.72,-603.45C84.42,-669.28 119.27,-979.03 187.02,-1041.13 191.4,-1045.15 196.21,-1048.58 201.33,-1051.5"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="199.64,-1054.57 210.16,-1055.84 202.73,-1048.29 199.64,-1054.57"/>
+</g>
+<!-- proc~pack_forward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node5" class="node">
+<title>proc~pack_forward_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node5"><a xlink:href="../proc/pack_forward_read_r2c_f64_block_16.html" xlink:title="pack_forward_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="428.41,-1032.27 218.14,-1032.27 218.14,-1008 428.41,-1008 428.41,-1032.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-1016.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pack_forward_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_forward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge4" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_forward_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M78.05,-603.52C86.07,-665.75 124.96,-943.58 187.02,-999.13 193.04,-1004.52 199.84,-1008.85 207.12,-1012.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="205.7,-1015.5 216.28,-1016.05 208.35,-1009.02 205.7,-1015.5"/>
+</g>
+<!-- proc~pack_forward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node6" class="node">
+<title>proc~pack_forward_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node6"><a xlink:href="../proc/pack_forward_write_r2c_f64_block_16.html" xlink:title="pack_forward_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="429.54,-990.27 217.02,-990.27 217.02,-966 429.54,-966 429.54,-990.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-974.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pack_forward_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_forward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge5" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_forward_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M76.11,-603.75C75.18,-655.73 79.01,-855.12 187.02,-952.13 192.82,-957.34 199.33,-961.64 206.28,-965.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="204.81,-968.36 215.37,-969.24 207.66,-961.97 204.81,-968.36"/>
+</g>
+<!-- proc~pack_pipelined_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node7" class="node">
+<title>proc~pack_pipelined_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node7"><a xlink:href="../proc/pack_pipelined_r2c_f64_block_16.html" xlink:title="pack_pipelined_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="751.93,-920.27 562.66,-920.27 562.66,-896 751.93,-896 751.93,-920.27"/>
+<text xml:space="preserve" text-anchor="middle" x="657.3" y="-904.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pack_pipelined_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_pipelined_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge6" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_pipelined_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M76.09,-603.51C75.17,-653.51 79.16,-841.66 187.02,-919.13 245.93,-961.45 449.81,-939.6 568.57,-922.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="568.91,-925.85 578.3,-920.93 567.89,-918.92 568.91,-925.85"/>
+</g>
+<!-- proc~pack_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node8" class="node">
+<title>proc~pack_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node8"><a xlink:href="../proc/pack_r2c_f64_block_16.html" xlink:title="pack_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="390.54,-910.27 256.02,-910.27 256.02,-886 390.54,-886 390.54,-910.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-894.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pack_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge7" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~pack_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M77.33,-603.65C80.95,-648.09 99.5,-799.46 187.02,-872.13 203.09,-885.48 223.93,-892.74 244.42,-896.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="243.83,-899.97 254.24,-898.05 244.9,-893.05 243.83,-899.97"/>
+</g>
+<!-- proc~permute_backward_end_pipelined_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node9" class="node">
+<title>proc~permute_backward_end_pipelined_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node9"><a xlink:href="../proc/permute_backward_end_pipelined_read_r2c_f64_block_16.html" xlink:title="permute_backward_end_pipelined_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="817.93,-859.27 496.66,-859.27 496.66,-835 817.93,-835 817.93,-859.27"/>
+<text xml:space="preserve" text-anchor="middle" x="657.3" y="-843.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">permute_backward_end_pipelined_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_pipelined_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge8" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_pipelined_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M77.57,-603.58C81.9,-645.67 102.29,-783.1 187.02,-839.13 239.73,-874 400.87,-869.55 519.67,-860.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="519.82,-864.13 529.53,-859.87 519.29,-857.15 519.82,-864.13"/>
+</g>
+<!-- proc~permute_backward_end_pipelined_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node10" class="node">
+<title>proc~permute_backward_end_pipelined_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node10"><a xlink:href="../proc/permute_backward_end_pipelined_write_r2c_f64_block_16.html" xlink:title="permute_backward_end_pipelined_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="819.06,-770.27 495.54,-770.27 495.54,-746 819.06,-746 819.06,-770.27"/>
+<text xml:space="preserve" text-anchor="middle" x="657.3" y="-754.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">permute_backward_end_pipelined_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_pipelined_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge9" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_pipelined_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M80.11,-603.47C90.42,-636.16 123.41,-724.84 187.02,-759.13 243.9,-789.8 410.48,-782.08 528.97,-771.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="529.12,-775.27 538.77,-770.9 528.5,-768.3 529.12,-775.27"/>
+</g>
+<!-- proc~permute_backward_end_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node11" class="node">
+<title>proc~permute_backward_end_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node11"><a xlink:href="../proc/permute_backward_end_read_r2c_f64_block_16.html" xlink:title="permute_backward_end_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="456.54,-830.27 190.02,-830.27 190.02,-806 456.54,-806 456.54,-830.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-814.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">permute_backward_end_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge10" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M79.45,-603.76C88.5,-639.69 119.56,-743.05 187.02,-792.13 191.62,-795.48 196.52,-798.43 201.65,-801.02"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="199.8,-804.03 210.36,-804.96 202.69,-797.65 199.8,-804.03"/>
+</g>
+<!-- proc~permute_backward_end_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node12" class="node">
+<title>proc~permute_backward_end_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node12"><a xlink:href="../proc/permute_backward_end_write_r2c_f64_block_16.html" xlink:title="permute_backward_end_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="457.66,-750.27 188.89,-750.27 188.89,-726 457.66,-726 457.66,-750.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-734.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">permute_backward_end_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge11" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M83.41,-603.73C98.42,-629.8 136.78,-689.53 187.02,-717.13 189.71,-718.61 192.47,-719.99 195.29,-721.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="193.76,-724.44 204.34,-725.01 196.42,-717.97 193.76,-724.44"/>
+</g>
+<!-- proc~permute_backward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node13" class="node">
+<title>proc~permute_backward_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node13"><a xlink:href="../proc/permute_backward_read_r2c_f64_block_16.html" xlink:title="permute_backward_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="443.79,-708.27 202.77,-708.27 202.77,-684 443.79,-684 443.79,-708.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-692.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">permute_backward_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge12" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M88.44,-603.52C107.4,-622.37 146.43,-657.88 187.02,-675.13 191.39,-676.99 195.9,-678.69 200.5,-680.23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="199.35,-683.54 209.93,-683.14 201.41,-676.85 199.35,-683.54"/>
+</g>
+<!-- proc~permute_backward_start_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node14" class="node">
+<title>proc~permute_backward_start_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node14"><a xlink:href="../proc/permute_backward_start_read_r2c_f64_block_16.html" xlink:title="permute_backward_start_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="458.41,-666.27 188.14,-666.27 188.14,-642 458.41,-642 458.41,-666.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-650.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">permute_backward_start_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_start_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge13" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_start_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M104.59,-603.68C126.62,-613.06 158.25,-625.52 187.02,-633.13 195.68,-635.42 204.71,-637.5 213.84,-639.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="213.01,-642.77 223.5,-641.25 214.35,-635.9 213.01,-642.77"/>
+</g>
+<!-- proc~permute_backward_start_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node15" class="node">
+<title>proc~permute_backward_start_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node15"><a xlink:href="../proc/permute_backward_start_write_r2c_f64_block_16.html" xlink:title="permute_backward_start_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="459.54,-624.27 187.02,-624.27 187.02,-600 459.54,-600 459.54,-624.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-608.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">permute_backward_start_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_start_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge14" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_start_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M151.25,-597.52C159.02,-598.18 167.09,-598.87 175.31,-599.58"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="174.83,-603.05 185.09,-600.41 175.43,-596.07 174.83,-603.05"/>
+</g>
+<!-- proc~permute_backward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node16" class="node">
+<title>proc~permute_backward_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node16"><a xlink:href="../proc/permute_backward_write_r2c_f64_block_16.html" xlink:title="permute_backward_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="444.91,-582.27 201.64,-582.27 201.64,-558 444.91,-558 444.91,-582.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-566.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">permute_backward_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge15" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_backward_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M151.25,-584.75C163.61,-583.69 176.74,-582.57 190.01,-581.44"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="190.01,-584.95 199.68,-580.61 189.41,-577.98 190.01,-584.95"/>
+</g>
+<!-- proc~permute_forward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node17" class="node">
+<title>proc~permute_forward_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node17"><a xlink:href="../proc/permute_forward_read_r2c_f64_block_16.html" xlink:title="permute_forward_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="438.54,-540.27 208.02,-540.27 208.02,-516 438.54,-516 438.54,-540.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-524.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">permute_forward_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_forward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge16" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_forward_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M104.59,-578.59C126.62,-569.21 158.25,-556.75 187.02,-549.13 195.68,-546.85 204.71,-544.77 213.84,-542.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="214.35,-546.37 223.5,-541.02 213.01,-539.5 214.35,-546.37"/>
+</g>
+<!-- proc~permute_forward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node18" class="node">
+<title>proc~permute_forward_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node18"><a xlink:href="../proc/permute_forward_write_r2c_f64_block_16.html" xlink:title="permute_forward_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="439.66,-498.27 206.89,-498.27 206.89,-474 439.66,-474 439.66,-498.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-482.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">permute_forward_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_forward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge17" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~permute_forward_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M88.44,-578.75C107.4,-559.9 146.43,-524.39 187.02,-507.13 191.39,-505.28 195.9,-503.58 200.5,-502.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="201.41,-505.42 209.93,-499.13 199.35,-498.73 201.41,-505.42"/>
+</g>
+<!-- proc~unpack_backward_pipelined_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node19" class="node">
+<title>proc~unpack_backward_pipelined_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node19"><a xlink:href="../proc/unpack_backward_pipelined_read_r2c_f64_block_16.html" xlink:title="unpack_backward_pipelined_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="801.81,-439.27 512.79,-439.27 512.79,-415 801.81,-415 801.81,-439.27"/>
+<text xml:space="preserve" text-anchor="middle" x="657.3" y="-423.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_backward_pipelined_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_backward_pipelined_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge18" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_backward_pipelined_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M83.03,-578.65C97.59,-552.23 135.55,-491.01 187.02,-465.13 240.43,-438.29 385.98,-429.71 500.96,-427.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="500.9,-430.8 510.83,-427.1 500.76,-423.8 500.9,-430.8"/>
+</g>
+<!-- proc~unpack_backward_pipelined_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node20" class="node">
+<title>proc~unpack_backward_pipelined_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node20"><a xlink:href="../proc/unpack_backward_pipelined_write_r2c_f64_block_16.html" xlink:title="unpack_backward_pipelined_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="802.93,-358.27 511.66,-358.27 511.66,-334 802.93,-334 802.93,-358.27"/>
+<text xml:space="preserve" text-anchor="middle" x="657.3" y="-342.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_backward_pipelined_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_backward_pipelined_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge19" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_backward_pipelined_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M78.92,-578.63C86.78,-541.59 115.42,-432.11 187.02,-385.13 213.02,-368.08 373.9,-357.52 500.13,-351.76"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="500.12,-355.26 509.95,-351.32 499.8,-348.27 500.12,-355.26"/>
+</g>
+<!-- proc~unpack_backward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node21" class="node">
+<title>proc~unpack_backward_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node21"><a xlink:href="../proc/unpack_backward_read_r2c_f64_block_16.html" xlink:title="unpack_backward_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="440.41,-418.27 206.14,-418.27 206.14,-394 440.41,-394 440.41,-418.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-402.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_backward_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_backward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge20" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_backward_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M81.22,-578.75C93.49,-548.29 129.53,-469.53 187.02,-432.13 192.48,-428.59 198.3,-425.5 204.36,-422.81"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="205.35,-426.18 213.34,-419.22 202.75,-419.68 205.35,-426.18"/>
+</g>
+<!-- proc~unpack_backward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node22" class="node">
+<title>proc~unpack_backward_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node22"><a xlink:href="../proc/unpack_backward_write_r2c_f64_block_16.html" xlink:title="unpack_backward_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="441.54,-338.27 205.02,-338.27 205.02,-314 441.54,-314 441.54,-338.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-322.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_backward_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_backward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge21" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_backward_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M78.28,-578.53C84.63,-538.33 110.15,-412.27 187.02,-352.13 191.05,-348.98 195.35,-346.18 199.85,-343.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="201.19,-346.92 208.62,-339.36 198.1,-340.64 201.19,-346.92"/>
+</g>
+<!-- proc~unpack_forward_pipelined_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node23" class="node">
+<title>proc~unpack_forward_pipelined_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node23"><a xlink:href="../proc/unpack_forward_pipelined_read_r2c_f64_block_16.html" xlink:title="unpack_forward_pipelined_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="796.56,-278.27 518.04,-278.27 518.04,-254 796.56,-254 796.56,-278.27"/>
+<text xml:space="preserve" text-anchor="middle" x="657.3" y="-262.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_forward_pipelined_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_forward_pipelined_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge22" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_forward_pipelined_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M76.95,-578.7C79.3,-533.17 94.12,-374.67 187.02,-305.13 212.35,-286.17 378.7,-275.88 506.22,-270.71"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="506.29,-274.21 516.14,-270.32 506.01,-267.22 506.29,-274.21"/>
+</g>
+<!-- proc~unpack_forward_pipelined_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node24" class="node">
+<title>proc~unpack_forward_pipelined_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node24"><a xlink:href="../proc/unpack_forward_pipelined_write_r2c_f64_block_16.html" xlink:title="unpack_forward_pipelined_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="797.68,-198.27 516.91,-198.27 516.91,-174 797.68,-174 797.68,-198.27"/>
+<text xml:space="preserve" text-anchor="middle" x="657.3" y="-182.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_forward_pipelined_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_forward_pipelined_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge23" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_forward_pipelined_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M78.36,-578.79C87.41,-520.34 128.84,-272.21 187.02,-225.13 211.56,-205.28 377.33,-195.19 504.97,-190.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="505.04,-193.8 514.91,-189.93 504.78,-186.81 505.04,-193.8"/>
+</g>
+<!-- proc~unpack_forward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node25" class="node">
+<title>proc~unpack_forward_read_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node25"><a xlink:href="../proc/unpack_forward_read_r2c_f64_block_16.html" xlink:title="unpack_forward_read_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="435.16,-258.27 211.39,-258.27 211.39,-234 435.16,-234 435.16,-258.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-242.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_forward_read_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_forward_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge24" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_forward_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M76.68,-578.67C78.04,-530.67 89.76,-356.35 187.02,-272.13 191.37,-268.37 196.1,-265.08 201.1,-262.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="202.31,-265.52 209.66,-257.89 199.15,-259.27 202.31,-265.52"/>
+</g>
+<!-- proc~unpack_forward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node26" class="node">
+<title>proc~unpack_forward_write_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node26"><a xlink:href="../proc/unpack_forward_write_r2c_f64_block_16.html" xlink:title="unpack_forward_write_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="436.29,-178.27 210.27,-178.27 210.27,-154 436.29,-154 436.29,-178.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-162.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_forward_write_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_forward_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge25" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_forward_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M78.19,-578.66C86.72,-517.2 127.2,-247.34 187.02,-192.13 191.04,-188.43 195.42,-185.18 200.06,-182.33"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="201.44,-185.56 208.6,-177.74 198.13,-179.39 201.44,-185.56"/>
+</g>
+<!-- proc~unpack_pipelined_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node27" class="node">
+<title>proc~unpack_pipelined_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node27"><a xlink:href="../proc/unpack_pipelined_r2c_f64_block_16.html" xlink:title="unpack_pipelined_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="758.68,-118.27 555.91,-118.27 555.91,-94 758.68,-94 758.68,-118.27"/>
+<text xml:space="preserve" text-anchor="middle" x="657.3" y="-102.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_pipelined_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_pipelined_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge26" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_pipelined_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M77.66,-578.85C84.07,-513.16 117.63,-204.23 187.02,-145.13 213.63,-122.47 414.11,-112.68 544.28,-108.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="544.08,-112.19 553.97,-108.39 543.87,-105.19 544.08,-112.19"/>
+</g>
+<!-- proc~unpack_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node28" class="node">
+<title>proc~unpack_r2c_f64_block_16</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node28"><a xlink:href="../proc/unpack_r2c_f64_block_16.html" xlink:title="unpack_r2c_f64_block_16">
+<polygon fill="#d9534f" stroke="#d9534f" points="397.29,-98.27 249.27,-98.27 249.27,-74 397.29,-74 397.29,-98.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-82.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_r2c_f64_block_16</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge27" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~unpack_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff0000" d="M77.59,-578.54C83.75,-509.73 116.66,-179.95 187.02,-112.14 200.7,-98.95 218.92,-91.44 237.54,-87.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="238.14,-90.81 247.35,-85.57 236.88,-83.93 238.14,-90.81"/>
+</g>
+<!-- proc~write_message -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node29" class="node">
+<title>proc~write_message</title>
+<g id="a_proc~~execute_r2c_f64_block_16~~CallsGraph_node29"><a xlink:href="../proc/write_message.html" xlink:title="write_message">
+<polygon fill="#d9534f" stroke="#d9534f" points="368.79,-56.27 277.77,-56.27 277.77,-32 368.79,-32 368.79,-56.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-40.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">write_message</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_r2c_f64_block_16&#45;&gt;proc~write_message -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge28" class="edge">
+<title>proc~execute_r2c_f64_block_16&#45;&gt;proc~write_message</title>
+<path fill="none" stroke="#ff0000" d="M77.26,-578.72C81.88,-506.31 108.99,-139.14 187.02,-65.14 207.77,-45.46 238.89,-39.64 266.05,-39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="265.89,-42.5 275.89,-39.01 265.9,-35.5 265.89,-42.5"/>
+</g>
+<!-- proc~pack_r2c_f64_block_16&#45;&gt;proc~pack_pipelined_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge29" class="edge">
+<title>proc~pack_r2c_f64_block_16&#45;&gt;proc~pack_pipelined_r2c_f64_block_16</title>
+<path fill="none" stroke="#b6ff00" d="M390.67,-900.13C436.51,-901.52 498.43,-903.38 550.96,-904.96"/>
+<polygon fill="#b6ff00" stroke="#b6ff00" points="550.74,-908.46 560.84,-905.26 550.95,-901.46 550.74,-908.46"/>
+</g>
+<!-- proc~permute_backward_end_read_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_pipelined_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge30" class="edge">
+<title>proc~permute_backward_end_read_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_pipelined_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#12ff00" d="M456.93,-829.72C471.33,-830.98 486.07,-832.27 500.7,-833.54"/>
+<polygon fill="#12ff00" stroke="#12ff00" points="500.09,-837 510.36,-834.39 500.7,-830.03 500.09,-837"/>
+</g>
+<!-- proc~permute_backward_end_write_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_pipelined_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge31" class="edge">
+<title>proc~permute_backward_end_write_r2c_f64_block_16&#45;&gt;proc~permute_backward_end_pipelined_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#00ff24" d="M457.89,-746.18C466.41,-746.7 475.05,-747.22 483.71,-747.74"/>
+<polygon fill="#00ff24" stroke="#00ff24" points="483.4,-751.23 493.59,-748.33 483.82,-744.24 483.4,-751.23"/>
+</g>
+<!-- proc~unpack_backward_read_r2c_f64_block_16&#45;&gt;proc~unpack_backward_pipelined_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge32" class="edge">
+<title>proc~unpack_backward_read_r2c_f64_block_16&#45;&gt;proc~unpack_backward_pipelined_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#1200ff" d="M440.87,-413.51C460.42,-414.75 480.98,-416.05 501.31,-417.33"/>
+<polygon fill="#1200ff" stroke="#1200ff" points="500.86,-420.81 511.07,-417.95 501.31,-413.82 500.86,-420.81"/>
+</g>
+<!-- proc~unpack_backward_write_r2c_f64_block_16&#45;&gt;proc~unpack_backward_pipelined_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge33" class="edge">
+<title>proc~unpack_backward_write_r2c_f64_block_16&#45;&gt;proc~unpack_backward_pipelined_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#4800ff" d="M441.81,-333.21C460.6,-334.35 480.3,-335.53 499.82,-336.71"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="499.58,-340.2 509.77,-337.31 500,-333.21 499.58,-340.2"/>
+</g>
+<!-- proc~unpack_forward_read_r2c_f64_block_16&#45;&gt;proc~unpack_forward_pipelined_read_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge34" class="edge">
+<title>proc~unpack_forward_read_r2c_f64_block_16&#45;&gt;proc~unpack_forward_pipelined_read_r2c_f64_block_16</title>
+<path fill="none" stroke="#ec00ff" d="M435.3,-252.82C458.08,-254.19 482.43,-255.66 506.32,-257.1"/>
+<polygon fill="#ec00ff" stroke="#ec00ff" points="505.93,-260.58 516.12,-257.69 506.35,-253.6 505.93,-260.58"/>
+</g>
+<!-- proc~unpack_forward_write_r2c_f64_block_16&#45;&gt;proc~unpack_forward_pipelined_write_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge35" class="edge">
+<title>proc~unpack_forward_write_r2c_f64_block_16&#45;&gt;proc~unpack_forward_pipelined_write_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff00da" d="M436.69,-172.91C458.76,-174.24 482.24,-175.65 505.33,-177.04"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="504.93,-180.52 515.12,-177.63 505.35,-173.54 504.93,-180.52"/>
+</g>
+<!-- proc~unpack_r2c_f64_block_16&#45;&gt;proc~unpack_pipelined_r2c_f64_block_16 -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge36" class="edge">
+<title>proc~unpack_r2c_f64_block_16&#45;&gt;proc~unpack_pipelined_r2c_f64_block_16</title>
+<path fill="none" stroke="#ff006d" d="M397.55,-90.55C440.52,-93.14 495.68,-96.46 544.02,-99.37"/>
+<polygon fill="#ff006d" stroke="#ff006d" points="543.81,-102.86 554,-99.97 544.23,-95.88 543.81,-102.86"/>
+</g>
+<!-- mpi_comm_rank -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node30" class="node">
+<title>mpi_comm_rank</title>
+<polygon fill="#777777" stroke="#777777" points="707.31,-66.27 607.29,-66.27 607.29,-42 707.31,-42 707.31,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="657.3" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_comm_rank</text>
+</g>
+<!-- proc~write_message&#45;&gt;mpi_comm_rank -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge37" class="edge">
+<title>proc~write_message&#45;&gt;mpi_comm_rank</title>
+<path fill="none" stroke="#ff0036" d="M369.06,-45.48C427.5,-47.24 530.02,-50.33 595.46,-52.3"/>
+<polygon fill="#ff0036" stroke="#ff0036" points="595.22,-55.8 605.32,-52.6 595.43,-48.8 595.22,-55.8"/>
+</g>
+<!-- mpi_finalized -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_node31" class="node">
+<title>mpi_finalized</title>
+<polygon fill="#777777" stroke="#777777" points="698.31,-24.27 616.29,-24.27 616.29,0 698.31,0 698.31,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="657.3" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_finalized</text>
+</g>
+<!-- proc~write_message&#45;&gt;mpi_finalized -->
+<g id="proc~~execute_r2c_f64_block_16~~CallsGraph_edge38" class="edge">
+<title>proc~write_message&#45;&gt;mpi_finalized</title>
+<path fill="none" stroke="#ff0036" d="M369.06,-39.82C430.34,-33.91 540.08,-23.34 604.73,-17.11"/>
+<polygon fill="#ff0036" stroke="#ff0036" points="604.74,-20.62 614.36,-16.18 604.07,-13.65 604.74,-20.62"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocexecute_r2c_f64_block_16CallsGraph = svgPanZoom('#procexecute_r2c_f64_block_16CallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              dtFFT
+ was developed by Oleg Shatrov<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+            </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+
+    <!-- Bootstrap core JavaScript -->
+    <!-- Placed at the end of the document so the pages load faster -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-ka7Sk0Gln4gmtz2MlQnikT1wXgYsOg+OMhuP+IlRH9sENBO0LRn5q+8nbTov4+1p" crossorigin="anonymous"></script>    
+
+    <!-- MathJax JavaScript
+             ================================================== -->
+             <!-- Placed at the end of the document so the pages load faster -->
+        <script type="text/x-mathjax-config">
+          MathJax.Hub.Config({
+          TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'AMS' } },
+          jax: ['input/TeX','input/MathML','output/HTML-CSS'],
+          extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']
+          });
+        </script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
+
+          <script src="../tipuesearch/tipuesearch_content.js"></script>
+          <script src="../tipuesearch/tipuesearch_set.js"></script>
+          <script src="../tipuesearch/tipuesearch.js"></script>
+
+  </body>
+</html>
