@@ -25,14 +25,14 @@ features = os.environ.get("EXTRA_FEATURES", "").lower().split(",")
 features = {f.strip() for f in features if f.strip()}
 
 # CUPY_PACKAGE controls which cupy variant is declared as a dependency.
-# For CUDA 11.x wheels:  CUPY_PACKAGE=cupy-cuda11x
 # For CUDA 12.x wheels:  CUPY_PACKAGE=cupy-cuda12x
+# For CUDA 13.x wheels:  CUPY_PACKAGE=cupy-cuda13x
 # Defaults to generic "cupy" (useful for local dev installs).
 cupy_package = os.environ.get("CUPY_PACKAGE", "").strip() or "cupy"
 
 # DTFFT_PACKAGE_NAME lets CI publish multiple variants under different PyPI names
 # while keeping the same importable namespace "dtfft".
-# Examples: dtfft, dtfft-fftw, dtfft-cuda11x, dtfft-cuda12x
+# Examples: dtfft, dtfft-fftw, dtfft-cuda12x, dtfft-cuda13x
 package_name = os.environ.get("DTFFT_PACKAGE_NAME", "dtfft").strip()
 
 is_cuda_build = any(f in features for f in ["cuda", "cusz", "cuszp", "bitcomp"])
@@ -100,11 +100,11 @@ def _build_readme(pkg_name: str, feats: set) -> str:
         ),
         "dtfft-cuda12x": (
             "dtfft-cuda12x — CPU + GPU build for CUDA 12.x",
-            "GPU-accelerated transforms via cuFFT on NVIDIA GPUs with CUDA 12.x.",
+            "CPU transforms via FFTW3 and GPU transforms via cuFFT with CUDA 12.x.",
         ),
         "dtfft-cuda13x": (
             "dtfft-cuda13x — CPU + GPU build for CUDA 13.x",
-            "GPU-accelerated transforms via cuFFT on NVIDIA GPUs with CUDA 13.x.",
+            "CPU transforms via FFTW3 and GPU transforms via cuFFT with CUDA 13.x.",
         ),
     }
 
@@ -129,22 +129,17 @@ def _build_readme(pkg_name: str, feats: set) -> str:
     backends_table = "| Backend | Available |\n|---|---|\n"
     backends_table += "\n".join(f"| {b} | {s} |" for b, s in rows)
 
-    # Extra install note and requirements for CUDA builds
+    extra_install_note = ""
+    requirements = []
+    if "fftw" in feats:
+        requirements.append(
+            "- FFTW3 shared libraries `libfftw3` and `libfftw3f` "
+            "(`libfftw3-dev` on Debian/Ubuntu, `fftw` via Homebrew)"
+        )
     if "cuda" in feats:
         cuda_ver = "11" if "cuda11x" in pkg_name else ("13" if "cuda13x" in pkg_name else "12")
-        extra_install_note = (
-            f"> **Note**: cuFFT and a CUDA {cuda_ver}.x toolkit must be present on the system.\n"
-            f"> CuPy is installed automatically as a dependency."
-        )
-        extra_requirements = f"- CUDA {cuda_ver}.x toolkit\n- NVIDIA GPU (Volta or newer)"
-    elif "fftw" in feats:
-        extra_install_note = (
-            "> **Note**: FFTW3 shared libraries must be installed on the system (`libfftw3`)."
-        )
-        extra_requirements = "- FFTW3 (`libfftw3-dev` on Debian/Ubuntu, `fftw` via Homebrew)"
-    else:
-        extra_install_note = ""
-        extra_requirements = ""
+        extra_install_note = "> Pip installs the matching CuPy package automatically."
+        requirements.append(f"- CUDA {cuda_ver}.x toolkit with cuFFT and a compatible NVIDIA GPU")
 
     return (
         template.replace("{PACKAGE_TITLE}", title)
@@ -152,7 +147,7 @@ def _build_readme(pkg_name: str, feats: set) -> str:
         .replace("{VARIANT_DESCRIPTION}", f"> {description}" if description else "")
         .replace("{BACKENDS_TABLE}", backends_table)
         .replace("{EXTRA_INSTALL_NOTE}", extra_install_note)
-        .replace("{EXTRA_REQUIREMENTS}", extra_requirements)
+        .replace("{EXTRA_REQUIREMENTS}", "\n".join(requirements))
     )
 
 
@@ -185,7 +180,7 @@ setup(
         "numpy",
         "mpi4py",
         # For CUDA builds cupy is a hard dependency — declare the exact variant
-        # so pip enforces it.  CUPY_PACKAGE selects cupy-cuda11x / cupy-cuda12x / cupy.
+        # so pip enforces it.  CUPY_PACKAGE selects cupy-cuda12x / cupy-cuda13x / cupy.
         *([cupy_package] if is_cuda_build else []),
     ],
     extras_require={},

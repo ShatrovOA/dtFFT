@@ -53,8 +53,8 @@ plan.execute(y, x, dtfft.Execute.BACKWARD)
 
 ## Package variants
 
-Multiple PyPI distributions are provided so you can declare an exact,
-conflict-free dependency for your environment:
+Choose one package that matches your MPI implementation and CUDA version.
+All packages provide the same `dtfft` module.
 
 | PyPI package | FFT backend | MPI | Platform | Extra deps |
 |---|---|---|---|---|
@@ -62,10 +62,13 @@ conflict-free dependency for your environment:
 | `dtfft-mpich` | none (transpose-only) | MPICH | CPU | — |
 | `dtfft-fftw-openmpi` | FFTW3 | OpenMPI | CPU | system libfftw3 |
 | `dtfft-fftw-mpich` | FFTW3 | MPICH | CPU | system libfftw3 |
-| `dtfft-cuda12x-openmpi` | cuFFT | OpenMPI | CPU + NVIDIA GPU (CUDA 12) | `cupy-cuda12x` |
-| `dtfft-cuda12x-mpich` | cuFFT | MPICH | CPU + NVIDIA GPU (CUDA 12) | `cupy-cuda12x` |
+| `dtfft-cuda12x-openmpi` | FFTW3, cuFFT | OpenMPI | CPU + NVIDIA GPU (CUDA 12) | system FFTW3, `cupy-cuda12x` |
+| `dtfft-cuda12x-mpich` | FFTW3, cuFFT | MPICH | CPU + NVIDIA GPU (CUDA 12) | system FFTW3, `cupy-cuda12x` |
+| `dtfft-cuda13x-openmpi` | FFTW3, cuFFT | OpenMPI | CPU + NVIDIA GPU (CUDA 13) | system FFTW3, `cupy-cuda13x` |
+| `dtfft-cuda13x-mpich` | FFTW3, cuFFT | MPICH | CPU + NVIDIA GPU (CUDA 13) | system FFTW3, `cupy-cuda13x` |
 
-All packages share the same importable namespace: `import dtfft`.
+CUDA 12 wheels target Linux x86_64 and aarch64. CUDA 13 wheels target Linux x86_64.
+Both use pinned host buffers for MPI transfers and work without CUDA-aware MPI.
 
 ## Documentation
 

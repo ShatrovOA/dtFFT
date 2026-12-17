@@ -105,6 +105,7 @@ jobs:
 
           # Environment passed into the Linux container for all hooks and the build
           # $PATH / $LD_LIBRARY_PATH are expanded inside the container at launch time
+          # Use pinned host buffers with distro MPI packages that lack CUDA support.
           CIBW_ENVIRONMENT_LINUX: >-
             MPI_IMPL=${{ matrix.mpi }}
             EXTRA_FEATURES=${{ matrix.config.extra_features }}
@@ -112,7 +113,7 @@ jobs:
             CUPY_PACKAGE=${{ matrix.config.cupy_package }}
             PATH=/usr/lib64/${{ matrix.mpi }}/bin:/usr/local/cuda/bin:$PATH
             LD_LIBRARY_PATH=/usr/lib64/${{ matrix.mpi }}/lib:/usr/local/cuda/lib64:$LD_LIBRARY_PATH
-            CMAKE_ARGS="-DDTFFT_USE_MPI=ON -DDTFFT_BUILD_EXAMPLES=OFF"
+            CMAKE_ARGS="-DDTFFT_USE_MPI=ON -DDTFFT_BUILD_EXAMPLES=OFF -DDTFFT_WITH_DEVICE_AWARE_MPI=OFF"
             CC=gcc
             CXX=g++
             FC=gfortran

@@ -255,14 +255,19 @@ conditionally configure your project, for example:
 Python Package
 ==============
 
-``dtFFT`` exposes a large number of CMake configuration options (see :ref:`Configuration Options<config_link>` above) that cannot all be reflected in pre-built packages. The wheels published on PyPI cover only a limited subset of the available functionality.
-For most real-world use cases — especially those requiring a specific MPI implementation, FFTW3, cuFFT, or other optional backends — it is strongly recommended to build the package from source so that all required options can be enabled.
+Choose a pre-built wheel that matches your MPI implementation and FFT backends.
+Build from source if you need CUDA-aware MPI or other :ref:`configuration options<config_link>` unavailable in the wheels.
 
 Installing from PyPI
 --------------------
 
 Pre-built wheels are available on PyPI for Linux (x86_64 and aarch64) and macOS (Apple Silicon).
-Choose the variant that matches your environment:
+The CUDA 12 and CUDA 13 wheels support FFTW3 on the CPU and cuFFT on the GPU.
+Install both the single- and double-precision FFTW3 shared libraries (``libfftw3f`` and ``libfftw3``) on the system.
+Pip installs the matching CuPy package automatically.
+
+The CUDA wheels use pinned host memory for MPI transfers (``DTFFT_WITH_DEVICE_AWARE_MPI=OFF``),
+so they work with standard OpenMPI and MPICH installations without CUDA support.
 
 .. list-table:: PyPI package variants
    :widths: 22 12 10 22 18 16
@@ -273,7 +278,7 @@ Choose the variant that matches your environment:
      - MPI
      - OS
      - Platform
-     - Extra system requirements
+     - Runtime dependencies
    * - ``dtfft-openmpi``
      - none (transpose only)
      - OpenMPI
@@ -291,28 +296,39 @@ Choose the variant that matches your environment:
      - OpenMPI
      - Linux (x86_64, aarch64), macOS (arm64)
      - CPU
-     - system ``libfftw3``
+     - FFTW3
    * - ``dtfft-fftw-mpich``
      - FFTW3
      - MPICH
      - Linux (x86_64, aarch64)
      - CPU
-     - system ``libfftw3``
+     - FFTW3
    * - ``dtfft-cuda12x-openmpi``
-     - cuFFT
+     - FFTW3, cuFFT
      - OpenMPI
      - Linux (x86_64, aarch64)
      - CPU + NVIDIA GPU (CUDA 12)
-     - CUDA 12 toolkit, ``cupy-cuda12x``
+     - FFTW3, CUDA 12 toolkit, ``cupy-cuda12x``
    * - ``dtfft-cuda12x-mpich``
-     - cuFFT
+     - FFTW3, cuFFT
      - MPICH
      - Linux (x86_64, aarch64)
      - CPU + NVIDIA GPU (CUDA 12)
-     - CUDA 12 toolkit, ``cupy-cuda12x``
+     - FFTW3, CUDA 12 toolkit, ``cupy-cuda12x``
+   * - ``dtfft-cuda13x-openmpi``
+     - FFTW3, cuFFT
+     - OpenMPI
+     - Linux (x86_64)
+     - CPU + NVIDIA GPU (CUDA 13)
+     - FFTW3, CUDA 13 toolkit, ``cupy-cuda13x``
+   * - ``dtfft-cuda13x-mpich``
+     - FFTW3, cuFFT
+     - MPICH
+     - Linux (x86_64)
+     - CPU + NVIDIA GPU (CUDA 13)
+     - FFTW3, CUDA 13 toolkit, ``cupy-cuda13x``
 
-All packages share the same importable namespace: ``import dtfft``.
-To install, simply run:
+All packages provide the same ``dtfft`` module. Install only one variant per environment.
 
 .. code-block:: bash
 
@@ -324,8 +340,11 @@ To install, simply run:
    # With FFTW3 — OpenMPI
    pip install dtfft-fftw-openmpi
 
-   # CUDA 12 — OpenMPI
+   # FFTW3 and cuFFT with CUDA 12 and OpenMPI
    pip install dtfft-cuda12x-openmpi
+
+   # FFTW3 and cuFFT with CUDA 13 and MPICH (Linux x86_64)
+   pip install dtfft-cuda13x-mpich
 
 Installing from Source
 ----------------------
@@ -348,7 +367,7 @@ Building from source requires:
    - ``mpi4py`` **compiled against the exact MPI implementation** that dtFFT will be linked with.
      Installing a pre-built binary via ``pip install mpi4py`` may link against a different MPI and cause runtime errors.
      Always build it from source: ``pip install --no-binary mpi4py mpi4py``.
-   - ``cupy`` matching your **CUDA toolkit version** (e.g. ``cupy-cuda12x`` for CUDA 12) when building with CUDA support.
+   - ``cupy`` matching your **CUDA toolkit version** (``cupy-cuda12x`` for CUDA 12 or ``cupy-cuda13x`` for CUDA 13) when building with CUDA support.
      Using a mismatched CuPy version will lead to import failures or silent data corruption.
 
 1. **Install runtime Python dependencies**:

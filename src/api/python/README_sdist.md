@@ -10,8 +10,9 @@ Python bindings for **[dtFFT](https://github.com/ShatrovOA/dtFFT)** — a high-p
 This package is distributed as a **source distribution (sdist)** and is compiled locally during installation.
 It gives you full control over all build options via CMake flags.
 
-> If you need a pre-built wheel (no compiler required), use one of the variant packages:
-> `dtfft-openmpi`, `dtfft-mpich`, `dtfft-fftw-openmpi`, `dtfft-cuda12x-openmpi`, etc.
+> Pre-built wheels include `dtfft-openmpi`, `dtfft-mpich` and `dtfft-fftw-openmpi`.
+> CUDA 12 and 13 wheels such as `dtfft-cuda12x-openmpi` and `dtfft-cuda13x-mpich`
+> support FFTW3 on the CPU and cuFFT on the GPU. They use pinned host buffers for MPI transfers.
 > See the [full list on PyPI](https://pypi.org/search/?q=dtfft) or the
 > [documentation](https://dtfft.readthedocs.io/latest/build.html#installing-from-pypi).
 
@@ -43,7 +44,8 @@ CMAKE_ARGS="-DDTFFT_WITH_FFTW=ON" pip install dtfft
 
 **With cuFFT (CUDA)**:
 
-> Also install `cupy` matching your CUDA toolkit version first, e.g. `pip install cupy-cuda12x`.
+> Install the matching CuPy package first (`cupy-cuda12x` for CUDA 12 or `cupy-cuda13x` for CUDA 13).
+> If your MPI installation lacks CUDA support, add `-DDTFFT_WITH_DEVICE_AWARE_MPI=OFF` to `CMAKE_ARGS`.
 
 ```bash
 CMAKE_ARGS="-DDTFFT_WITH_CUDA=ON -DDTFFT_WITH_CUFFT=ON" pip install dtfft
