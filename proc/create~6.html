@@ -69,7 +69,7 @@
     <div class="container">
   <div class="row">
     <h1>create
-      <small>Subroutine</small>
+      <small>Function</small>
       
     </h1>
       <div class="container p-2 mb-4 bg-light border rounded-3">
@@ -79,20 +79,20 @@
 
             <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
               <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
-                 title=" 0.1% of total for procedures.">110 statements</a>
+                 title=" 0.0% of total for procedures.">5 statements</a>
             </li>
 
             <li class="list-inline-item" id="source-file">
               <i class="fa fa-code"></i>
-              <a href="../src/dtfft_executor_fftw.F90"> Source File</a>
+              <a href="../src/dtfft_compressor_bitcomp.F90"> Source File</a>
             </li>
         </ul>
       </div>
       <div class="col">
         <nav aria-label="breadcrumb">
           <ol class="breadcrumb justify-content-end mb-0">
-                <li class="breadcrumb-item"><a href='../sourcefile/dtfft_executor_fftw.f90.html'>dtfft_executor_fftw.F90</a></li>
-                <li class="breadcrumb-item"><a href='../module/dtfft_executor_fftw_m.html'>dtfft_executor_fftw_m</a></li>
+                <li class="breadcrumb-item"><a href='../sourcefile/dtfft_compressor_bitcomp.f90.html'>dtfft_compressor_bitcomp.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/dtfft_compressor_bitcomp.html'>dtfft_compressor_bitcomp</a></li>
             <li class="breadcrumb-item active" aria-current="page">create</li>
           </ol>
         </nav>
@@ -138,14 +138,14 @@
     </div>
     
     <div class="col-md-9" id='text'>
-    <h2>private  subroutine create(self, fft_rank, fft_type, precision, idist, odist, how_many, fft_sizes, inembed, onembed, error_code, r2r_kinds)  
+    <h2>private  function create(self, platform)  
 </h2>
     
 
-    <p>Creates FFT plan via FFTW3 Interface</p>
+    <p>Initializes the bitcomp compressor with given configuration</p>
 
     <h3>Type Bound</h3>
-    <p><a href='../type/fftw_executor.html'>fftw_executor</a></p>
+    <p><a href='../type/compressor_bitcomp.html'>compressor_bitcomp</a></p>
 
     <h3>Arguments</h3>
         <table class="table table-striped varlist">
@@ -160,8 +160,8 @@
     <tbody>
         <tr>
             <td>
-              <span class="anchor" id="variable-self~50"></span>
-              class(<a href='../type/fftw_executor.html'>fftw_executor</a>),
+              <span class="anchor" id="variable-self~64"></span>
+              class(<a href='../type/compressor_bitcomp.html'>compressor_bitcomp</a>),
             </td>
 <td>intent(inout)</td>
               <td></td>            <td>
@@ -170,550 +170,34 @@
             <td>::</td>
             <td><strong>self</strong></td>
             <td>
-                <p>FFTW FFT Executor</p>
+                <p>Compressor instance</p>
             </td>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-fft_rank~11"></span>
-              type(<a href='../type/fft_rank_t.html'>fft_rank_t</a>),
+              <span class="anchor" id="variable-platform~11"></span>
+              type(<a href='../type/dtfft_platform_t.html'>dtfft_platform_t</a>),
             </td>
 <td>intent(in)</td>
               <td></td>            <td>
               
             </td>
             <td>::</td>
-            <td><strong>fft_rank</strong></td>
+            <td><strong>platform</strong></td>
             <td>
-                <p>Rank of fft: 1 or 2</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-fft_type~4"></span>
-              type(<a href='../type/fft_type_t.html'>fft_type_t</a>),
-            </td>
-<td>intent(in)</td>
-              <td></td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>fft_type</strong></td>
-            <td>
-                <p>Type of fft: r2r, r2c, c2c</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-precision~8"></span>
-              type(<a href='../type/dtfft_precision_t.html'>dtfft_precision_t</a>),
-            </td>
-<td>intent(in)</td>
-              <td></td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>precision</strong></td>
-            <td>
-                <p>Precision of fft: DTFFT_SINGLE or DTFFT_DOUBLE</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-idist~3"></span>
-              integer(kind=int32),
-            </td>
-<td>intent(in)</td>
-              <td></td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>idist</strong></td>
-            <td>
-                <p>Distance between the first element of two consecutive signals in a batch of the input data.</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-odist~3"></span>
-              integer(kind=int32),
-            </td>
-<td>intent(in)</td>
-              <td></td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>odist</strong></td>
-            <td>
-                <p>Distance between the first element of two consecutive signals in a batch of the output data.</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-how_many~9"></span>
-              integer(kind=int32),
-            </td>
-<td>intent(in)</td>
-              <td></td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>how_many</strong></td>
-            <td>
-                <p>Number of transforms to create</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-fft_sizes~3"></span>
-              integer(kind=int32),
-            </td>
-<td>intent(in)</td>
-              <td></td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>fft_sizes</strong>(:)</td>
-            <td>
-                <p>Dimensions of transform</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-inembed~3"></span>
-              integer(kind=int32),
-            </td>
-<td>intent(in)</td>
-              <td></td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>inembed</strong>(:)</td>
-            <td>
-                <p>Storage dimensions of the input data in memory.</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-onembed~3"></span>
-              integer(kind=int32),
-            </td>
-<td>intent(in)</td>
-              <td></td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>onembed</strong>(:)</td>
-            <td>
-                <p>Storage dimensions of the output data in memory.</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-error_code~18"></span>
-              integer(kind=int32),
-            </td>
-<td>intent(inout)</td>
-              <td></td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>error_code</strong></td>
-            <td>
-                <p>Error code to be returned to user</p>
-            </td>
-        </tr>
-        <tr>
-            <td>
-              <span class="anchor" id="variable-r2r_kinds~3"></span>
-              type(<a href='../type/dtfft_r2r_kind_t.html'>dtfft_r2r_kind_t</a>),
-            </td>
-<td>intent(in),</td>
-              <td>optional</td>            <td>
-              
-            </td>
-            <td>::</td>
-            <td><strong>r2r_kinds</strong>(:)</td>
-            <td>
-                <p>Kinds of r2r transform</p>
+                <p>Target platform (CPU or CUDA)</p>
             </td>
         </tr>
     </tbody>
   </table>
 
-    <br>
-    <div class="card">
-      <div class="card-header">
-  <h3 class="card-title">Calls</h3>
-      </div>
-      <div class="card-body">
-  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
- "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Generated by graphviz version 14.1.2 (0)
- -->
-<!-- Title: proc~~create~6~~CallsGraph Pages: 1 -->
-<svg id="proccreate6CallsGraph" width="430pt" height="704pt"
- viewBox="0.00 0.00 430.00 704.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<g id="proc~~create~6~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 700.27)">
-<title>proc~~create~6~~CallsGraph</title>
-<polygon fill="white" stroke="none" points="-4,4 -4,-700.27 425.56,-700.27 425.56,4 -4,4"/>
-<!-- proc~create~6 -->
-<g id="proc~~create~6~~CallsGraph_node1" class="node">
-<title>proc~create~6</title>
-<polygon fill="none" stroke="black" points="126.27,-360.27 0,-360.27 0,-336 126.27,-336 126.27,-360.27"/>
-<text xml:space="preserve" text-anchor="middle" x="63.13" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50">fftw_executor%create</text>
-</g>
-<!-- fftw_iodim -->
-<g id="proc~~create~6~~CallsGraph_node2" class="node">
-<title>fftw_iodim</title>
-<polygon fill="#777777" stroke="#777777" points="270.92,-696.27 204.65,-696.27 204.65,-672 270.92,-672 270.92,-696.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-680.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftw_iodim</text>
-</g>
-<!-- proc~create~6&#45;&gt;fftw_iodim -->
-<g id="proc~~create~6~~CallsGraph_edge1" class="edge">
-<title>proc~create~6&#45;&gt;fftw_iodim</title>
-<path fill="none" stroke="#ff0000" d="M64.06,-360.49C64.46,-407.32 72.37,-575.65 162.27,-663.13 170.65,-671.29 181.94,-676.33 193.19,-679.42"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="192.33,-682.82 202.85,-681.59 193.86,-675.99 192.33,-682.82"/>
-</g>
-<!-- iknds -->
-<g id="proc~~create~6~~CallsGraph_node3" class="node">
-<title>iknds</title>
-<polygon fill="#777777" stroke="#777777" points="264.78,-654.27 210.78,-654.27 210.78,-630 264.78,-630 264.78,-654.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iknds</text>
-</g>
-<!-- proc~create~6&#45;&gt;iknds -->
-<g id="proc~~create~6~~CallsGraph_edge2" class="edge">
-<title>proc~create~6&#45;&gt;iknds</title>
-<path fill="none" stroke="#ff0000" d="M64.75,-360.61C67.54,-403.6 82.69,-546.96 162.27,-621.13 172.31,-630.49 186.19,-635.72 199.25,-638.63"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="198.45,-642.05 208.92,-640.37 199.69,-635.16 198.45,-642.05"/>
-</g>
-<!-- interface~fftw_plan_guru_r2r -->
-<g id="proc~~create~6~~CallsGraph_node4" class="node">
-<title>interface~fftw_plan_guru_r2r</title>
-<g id="a_proc~~create~6~~CallsGraph_node4"><a xlink:href="../interface/fftw_plan_guru_r2r.html" xlink:title="fftw_plan_guru_r2r">
-<polygon fill="#a7506f" stroke="#a7506f" points="293.04,-612.27 182.52,-612.27 182.52,-588 293.04,-588 293.04,-612.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftw_plan_guru_r2r</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;interface~fftw_plan_guru_r2r -->
-<g id="proc~~create~6~~CallsGraph_edge3" class="edge">
-<title>proc~create~6&#45;&gt;interface~fftw_plan_guru_r2r</title>
-<path fill="none" stroke="#ff0000" d="M65.65,-360.58C71.03,-399.18 92.77,-517.95 162.27,-579.13 165.23,-581.75 168.5,-584.03 171.96,-586.04"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="170.24,-589.09 180.77,-590.31 173.3,-582.8 170.24,-589.09"/>
-</g>
-<!-- interface~fftw_plan_many_dft -->
-<g id="proc~~create~6~~CallsGraph_node5" class="node">
-<title>interface~fftw_plan_many_dft</title>
-<g id="a_proc~~create~6~~CallsGraph_node5"><a xlink:href="../interface/fftw_plan_many_dft.html" xlink:title="fftw_plan_many_dft">
-<polygon fill="#a7506f" stroke="#a7506f" points="294.92,-570.27 180.65,-570.27 180.65,-546 294.92,-546 294.92,-570.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-554.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftw_plan_many_dft</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;interface~fftw_plan_many_dft -->
-<g id="proc~~create~6~~CallsGraph_edge4" class="edge">
-<title>proc~create~6&#45;&gt;interface~fftw_plan_many_dft</title>
-<path fill="none" stroke="#ff0000" d="M66.9,-360.46C75.12,-394.16 102.63,-488.58 162.27,-537.13 164.68,-539.1 167.26,-540.87 169.96,-542.49"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="168.33,-545.58 178.84,-546.95 171.47,-539.33 168.33,-545.58"/>
-</g>
-<!-- interface~fftw_plan_many_dft_c2r -->
-<g id="proc~~create~6~~CallsGraph_node6" class="node">
-<title>interface~fftw_plan_many_dft_c2r</title>
-<g id="a_proc~~create~6~~CallsGraph_node6"><a xlink:href="../interface/fftw_plan_many_dft_c2r.html" xlink:title="fftw_plan_many_dft_c2r">
-<polygon fill="#a7506f" stroke="#a7506f" points="306.17,-528.27 169.39,-528.27 169.39,-504 306.17,-504 306.17,-528.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-512.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftw_plan_many_dft_c2r</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;interface~fftw_plan_many_dft_c2r -->
-<g id="proc~~create~6~~CallsGraph_edge5" class="edge">
-<title>proc~create~6&#45;&gt;interface~fftw_plan_many_dft_c2r</title>
-<path fill="none" stroke="#ff0000" d="M68.87,-360.55C80.33,-388.93 112.38,-458.88 162.27,-495.13 163.84,-496.28 165.47,-497.35 167.15,-498.37"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="165.37,-501.4 175.86,-502.9 168.6,-495.19 165.37,-501.4"/>
-</g>
-<!-- interface~fftw_plan_many_dft_r2c -->
-<g id="proc~~create~6~~CallsGraph_node7" class="node">
-<title>interface~fftw_plan_many_dft_r2c</title>
-<g id="a_proc~~create~6~~CallsGraph_node7"><a xlink:href="../interface/fftw_plan_many_dft_r2c.html" xlink:title="fftw_plan_many_dft_r2c">
-<polygon fill="#a7506f" stroke="#a7506f" points="306.17,-486.27 169.39,-486.27 169.39,-462 306.17,-462 306.17,-486.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-470.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftw_plan_many_dft_r2c</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;interface~fftw_plan_many_dft_r2c -->
-<g id="proc~~create~6~~CallsGraph_edge6" class="edge">
-<title>proc~create~6&#45;&gt;interface~fftw_plan_many_dft_r2c</title>
-<path fill="none" stroke="#ff0000" d="M72.27,-360.56C87.33,-382.58 121.78,-428.48 162.27,-453.13 164.55,-454.52 166.92,-455.82 169.35,-457.03"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="167.72,-460.14 178.28,-460.96 170.54,-453.73 167.72,-460.14"/>
-</g>
-<!-- interface~fftw_plan_many_r2r -->
-<g id="proc~~create~6~~CallsGraph_node8" class="node">
-<title>interface~fftw_plan_many_r2r</title>
-<g id="a_proc~~create~6~~CallsGraph_node8"><a xlink:href="../interface/fftw_plan_many_r2r.html" xlink:title="fftw_plan_many_r2r">
-<polygon fill="#a7506f" stroke="#a7506f" points="295.67,-444.27 179.9,-444.27 179.9,-420 295.67,-420 295.67,-444.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftw_plan_many_r2r</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;interface~fftw_plan_many_r2r -->
-<g id="proc~~create~6~~CallsGraph_edge7" class="edge">
-<title>proc~create~6&#45;&gt;interface~fftw_plan_many_r2r</title>
-<path fill="none" stroke="#ff0000" d="M80.29,-360.65C99.07,-374.68 131.44,-397.26 162.27,-411.13 166.05,-412.83 169.99,-414.43 174.02,-415.92"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="172.74,-419.18 183.34,-419.13 175.02,-412.56 172.74,-419.18"/>
-</g>
-<!-- interface~fftwf_plan_guru_r2r -->
-<g id="proc~~create~6~~CallsGraph_node9" class="node">
-<title>interface~fftwf_plan_guru_r2r</title>
-<g id="a_proc~~create~6~~CallsGraph_node9"><a xlink:href="../interface/fftwf_plan_guru_r2r.html" xlink:title="fftwf_plan_guru_r2r">
-<polygon fill="#a7506f" stroke="#a7506f" points="294.92,-402.27 180.65,-402.27 180.65,-378 294.92,-378 294.92,-402.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftwf_plan_guru_r2r</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;interface~fftwf_plan_guru_r2r -->
-<g id="proc~~create~6~~CallsGraph_edge8" class="edge">
-<title>proc~create~6&#45;&gt;interface~fftwf_plan_guru_r2r</title>
-<path fill="none" stroke="#ff0000" d="M115.93,-360.74C134.2,-365.18 154.94,-370.22 174.01,-374.86"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="173,-378.22 183.55,-377.18 174.66,-371.42 173,-378.22"/>
-</g>
-<!-- interface~fftwf_plan_many_dft -->
-<g id="proc~~create~6~~CallsGraph_node10" class="node">
-<title>interface~fftwf_plan_many_dft</title>
-<g id="a_proc~~create~6~~CallsGraph_node10"><a xlink:href="../interface/fftwf_plan_many_dft.html" xlink:title="fftwf_plan_many_dft">
-<polygon fill="#a7506f" stroke="#a7506f" points="296.79,-360.27 178.77,-360.27 178.77,-336 296.79,-336 296.79,-360.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftwf_plan_many_dft</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;interface~fftwf_plan_many_dft -->
-<g id="proc~~create~6~~CallsGraph_edge9" class="edge">
-<title>proc~create~6&#45;&gt;interface~fftwf_plan_many_dft</title>
-<path fill="none" stroke="#ff0000" d="M126.46,-348.13C139.67,-348.13 153.69,-348.13 167.14,-348.13"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="166.77,-351.64 176.77,-348.14 166.77,-344.64 166.77,-351.64"/>
-</g>
-<!-- interface~fftwf_plan_many_dft_c2r -->
-<g id="proc~~create~6~~CallsGraph_node11" class="node">
-<title>interface~fftwf_plan_many_dft_c2r</title>
-<g id="a_proc~~create~6~~CallsGraph_node11"><a xlink:href="../interface/fftwf_plan_many_dft_c2r.html" xlink:title="fftwf_plan_many_dft_c2r">
-<polygon fill="#a7506f" stroke="#a7506f" points="308.04,-318.27 167.52,-318.27 167.52,-294 308.04,-294 308.04,-318.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftwf_plan_many_dft_c2r</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;interface~fftwf_plan_many_dft_c2r -->
-<g id="proc~~create~6~~CallsGraph_edge10" class="edge">
-<title>proc~create~6&#45;&gt;interface~fftwf_plan_many_dft_c2r</title>
-<path fill="none" stroke="#ff0000" d="M115.93,-335.53C134.2,-331.09 154.94,-326.05 174.01,-321.41"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="174.66,-324.85 183.55,-319.09 173,-318.05 174.66,-324.85"/>
-</g>
-<!-- interface~fftwf_plan_many_dft_r2c -->
-<g id="proc~~create~6~~CallsGraph_node12" class="node">
-<title>interface~fftwf_plan_many_dft_r2c</title>
-<g id="a_proc~~create~6~~CallsGraph_node12"><a xlink:href="../interface/fftwf_plan_many_dft_r2c.html" xlink:title="fftwf_plan_many_dft_r2c">
-<polygon fill="#a7506f" stroke="#a7506f" points="308.04,-276.27 167.52,-276.27 167.52,-252 308.04,-252 308.04,-276.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftwf_plan_many_dft_r2c</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;interface~fftwf_plan_many_dft_r2c -->
-<g id="proc~~create~6~~CallsGraph_edge11" class="edge">
-<title>proc~create~6&#45;&gt;interface~fftwf_plan_many_dft_r2c</title>
-<path fill="none" stroke="#ff0000" d="M80.29,-335.62C99.07,-321.59 131.44,-299.01 162.27,-285.13 166.05,-283.44 169.99,-281.84 174.02,-280.35"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="175.02,-283.71 183.34,-277.14 172.74,-277.09 175.02,-283.71"/>
-</g>
-<!-- interface~fftwf_plan_many_r2r -->
-<g id="proc~~create~6~~CallsGraph_node13" class="node">
-<title>interface~fftwf_plan_many_r2r</title>
-<g id="a_proc~~create~6~~CallsGraph_node13"><a xlink:href="../interface/fftwf_plan_many_r2r.html" xlink:title="fftwf_plan_many_r2r">
-<polygon fill="#a7506f" stroke="#a7506f" points="297.54,-234.27 178.02,-234.27 178.02,-210 297.54,-210 297.54,-234.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftwf_plan_many_r2r</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;interface~fftwf_plan_many_r2r -->
-<g id="proc~~create~6~~CallsGraph_edge12" class="edge">
-<title>proc~create~6&#45;&gt;interface~fftwf_plan_many_r2r</title>
-<path fill="none" stroke="#ff0000" d="M72.27,-335.71C87.33,-313.69 121.78,-267.79 162.27,-243.13 164.55,-241.75 166.92,-240.45 169.35,-239.24"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="170.54,-242.54 178.28,-235.31 167.72,-236.13 170.54,-242.54"/>
-</g>
-<!-- inverse_kinds -->
-<g id="proc~~create~6~~CallsGraph_node14" class="node">
-<title>inverse_kinds</title>
-<polygon fill="#777777" stroke="#777777" points="279.54,-192.27 196.02,-192.27 196.02,-168 279.54,-168 279.54,-192.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">inverse_kinds</text>
-</g>
-<!-- proc~create~6&#45;&gt;inverse_kinds -->
-<g id="proc~~create~6~~CallsGraph_edge13" class="edge">
-<title>proc~create~6&#45;&gt;inverse_kinds</title>
-<path fill="none" stroke="#ff0000" d="M68.87,-335.72C80.33,-307.34 112.38,-237.39 162.27,-201.13 169,-196.25 176.83,-192.49 184.83,-189.61"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="185.82,-192.97 194.32,-186.65 183.73,-186.29 185.82,-192.97"/>
-</g>
-<!-- knds -->
-<g id="proc~~create~6~~CallsGraph_node15" class="node">
-<title>knds</title>
-<polygon fill="#777777" stroke="#777777" points="264.78,-150.27 210.78,-150.27 210.78,-126 264.78,-126 264.78,-150.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">knds</text>
-</g>
-<!-- proc~create~6&#45;&gt;knds -->
-<g id="proc~~create~6~~CallsGraph_edge14" class="edge">
-<title>proc~create~6&#45;&gt;knds</title>
-<path fill="none" stroke="#ff0000" d="M66.9,-335.81C75.12,-302.11 102.63,-207.69 162.27,-159.13 172.83,-150.54 186.7,-145.46 199.61,-142.45"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="199.97,-145.95 209.11,-140.6 198.63,-139.08 199.97,-145.95"/>
-</g>
-<!-- proc~get_inverse_kind -->
-<g id="proc~~create~6~~CallsGraph_node16" class="node">
-<title>proc~get_inverse_kind</title>
-<g id="a_proc~~create~6~~CallsGraph_node16"><a xlink:href="../proc/get_inverse_kind.html" xlink:title="get_inverse_kind">
-<polygon fill="#d94e8f" stroke="#d94e8f" points="288.17,-108.27 187.4,-108.27 187.4,-84 288.17,-84 288.17,-108.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_inverse_kind</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;proc~get_inverse_kind -->
-<g id="proc~~create~6~~CallsGraph_edge15" class="edge">
-<title>proc~create~6&#45;&gt;proc~get_inverse_kind</title>
-<path fill="none" stroke="#ff0000" d="M65.65,-335.69C71.03,-297.09 92.77,-178.32 162.27,-117.14 166.57,-113.35 171.51,-110.24 176.75,-107.69"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="177.79,-111.04 185.72,-104.01 175.14,-104.57 177.79,-111.04"/>
-</g>
-<!-- proc~mem_alloc -->
-<g id="proc~~create~6~~CallsGraph_node17" class="node">
-<title>proc~mem_alloc</title>
-<g id="a_proc~~create~6~~CallsGraph_node17"><a xlink:href="../proc/mem_alloc.html" xlink:title="fftw_executor%mem_alloc">
-<polygon fill="#d9534f" stroke="#d9534f" points="313.29,-66.27 162.27,-66.27 162.27,-42 313.29,-42 313.29,-66.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftw_executor%mem_alloc</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;proc~mem_alloc -->
-<g id="proc~~create~6~~CallsGraph_edge16" class="edge">
-<title>proc~create~6&#45;&gt;proc~mem_alloc</title>
-<path fill="none" stroke="#ff0000" d="M64.75,-335.66C67.54,-292.67 82.69,-149.31 162.27,-75.14 163.04,-74.41 163.84,-73.72 164.66,-73.04"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="166.51,-76.02 172.86,-67.54 162.61,-70.21 166.51,-76.02"/>
-</g>
-<!-- proc~mem_free -->
-<g id="proc~~create~6~~CallsGraph_node18" class="node">
-<title>proc~mem_free</title>
-<g id="a_proc~~create~6~~CallsGraph_node18"><a xlink:href="../proc/mem_free.html" xlink:title="fftw_executor%mem_free">
-<polygon fill="#d9534f" stroke="#d9534f" points="311.04,-24.27 164.52,-24.27 164.52,0 311.04,0 311.04,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="237.78" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftw_executor%mem_free</text>
-</a>
-</g>
-</g>
-<!-- proc~create~6&#45;&gt;proc~mem_free -->
-<g id="proc~~create~6~~CallsGraph_edge17" class="edge">
-<title>proc~create~6&#45;&gt;proc~mem_free</title>
-<path fill="none" stroke="#ff0000" d="M64.06,-335.78C64.46,-288.95 72.37,-120.62 162.27,-33.13 162.9,-32.52 163.55,-31.92 164.21,-31.34"/>
-<polygon fill="#ff0000" stroke="#ff0000" points="166.21,-34.22 172.37,-25.6 162.18,-28.5 166.21,-34.22"/>
-</g>
-<!-- fftw_malloc -->
-<g id="proc~~create~6~~CallsGraph_node20" class="node">
-<title>fftw_malloc</title>
-<polygon fill="#777777" stroke="#777777" points="421.56,-66.27 349.29,-66.27 349.29,-42 421.56,-42 421.56,-66.27"/>
-<text xml:space="preserve" text-anchor="middle" x="385.43" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftw_malloc</text>
-</g>
-<!-- proc~mem_alloc&#45;&gt;fftw_malloc -->
-<g id="proc~~create~6~~CallsGraph_edge18" class="edge">
-<title>proc~mem_alloc&#45;&gt;fftw_malloc</title>
-<path fill="none" stroke="#ff00b4" d="M313.74,-54.13C321.79,-54.13 329.8,-54.13 337.39,-54.13"/>
-<polygon fill="#ff00b4" stroke="#ff00b4" points="337.39,-57.64 347.39,-54.14 337.39,-50.64 337.39,-57.64"/>
-</g>
-<!-- fftw_free -->
-<g id="proc~~create~6~~CallsGraph_node19" class="node">
-<title>fftw_free</title>
-<polygon fill="#777777" stroke="#777777" points="414.06,-24.27 356.79,-24.27 356.79,0 414.06,0 414.06,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="385.43" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fftw_free</text>
-</g>
-<!-- proc~mem_free&#45;&gt;fftw_free -->
-<g id="proc~~create~6~~CallsGraph_edge19" class="edge">
-<title>proc~mem_free&#45;&gt;fftw_free</title>
-<path fill="none" stroke="#ff005a" d="M311.18,-12.13C322.9,-12.13 334.64,-12.13 345.17,-12.13"/>
-<polygon fill="#ff005a" stroke="#ff005a" points="344.98,-15.64 354.98,-12.14 344.98,-8.64 344.98,-15.64"/>
-</g>
-</g>
-</svg>
-</div>          <div>
-            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
-          </div>
-          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
-            <div class="modal-dialog modal-lg" role="document">
-              <div class="modal-content">
-                <div class="modal-header">
-                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
-                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-<p>Nodes of different colours represent the following: </p>
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
- "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Generated by graphviz version 14.1.2 (0)
- -->
-<!-- Title: Graph Key Pages: 1 -->
-<svg width="641pt" height="28pt"
- viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
-<title>Graph Key</title>
-<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
-<!-- Subroutine -->
-<g id="node1" class="node">
-<title>Subroutine</title>
-<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
-</g>
-<!-- Function -->
-<g id="node2" class="node">
-<title>Function</title>
-<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
-</g>
-<!-- Interface -->
-<g id="node3" class="node">
-<title>Interface</title>
-<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
-</g>
-<!-- Type Bound Procedure -->
-<g id="node4" class="node">
-<title>Type Bound Procedure</title>
-<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
-</g>
-<!-- Unknown Procedure Type -->
-<g id="node5" class="node">
-<title>Unknown Procedure Type</title>
-<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
-</g>
-<!-- Program -->
-<g id="node6" class="node">
-<title>Program</title>
-<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
-</g>
-<!-- This Page&#39;s Entity -->
-<g id="node7" class="node">
-<title>This Page&#39;s Entity</title>
-<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
-<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
-</g>
-</g>
-</svg>
-
-<p>Solid arrows point from a procedure to one which it calls. Dashed 
-arrows point from an interface to procedures which implement that interface.
-This could include the module procedures in a generic interface or the
-implementation in a submodule of an interface in a parent module.
-</p>
- Where possible, edges connecting nodes are
-given different colours to make them easier to distinguish in
-large graphs.</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      <h3>Return Value
+        <small>
+          <span class="anchor" id="variable-create~6"></span>
+          integer(kind=int32)
+        </small>
+      </h3>
+      
     <br>
 
 
