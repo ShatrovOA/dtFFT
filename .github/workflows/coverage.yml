@@ -1,0 +1,102 @@
+name: Coverage
+
+on:
+  push:
+    branches: [development, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  openmpi_coverage:
+    name: GCC + Open MPI + ZFP, SZ3 and SZp
+    runs-on: ubuntu-latest
+    env:
+      DTFFT_ENABLE_LOG: "0"
+      DTFFT_MEASURE_WARMUP_ITERS: "CUDA"
+      DTFFT_MEASURE_ITERS: "-1"
+      DTFFT_ENABLE_KERNEL_AUTOTUNE: "1"
+      DTFFT_ENABLE_MPI: "1"
+      DTFFT_RESHAPE_BACKEND: "MPI_DATATYPE"
+      DTFFT_TRANSPOSE_MODE: "pack"
+      DTFFT_ACCESS_MODE: "pack"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install latest stable toolchain and libraries
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew update
+          brew install gcc open-mpi cmake lcov fftw zfp zstd pkgconf
+          echo "$HOMEBREW_PREFIX/bin" >> "$GITHUB_PATH"
+          major=$(gfortran -dumpversion)
+          {
+            echo "CC=gcc-$major"
+            echo "CXX=g++-$major"
+            echo "FC=gfortran-$major"
+            echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/deps:$HOMEBREW_PREFIX"
+            echo "CMAKE_BUILD_PARALLEL_LEVEL=$(nproc)"
+          } >> "$GITHUB_ENV"
+          brew list --versions gcc open-mpi cmake lcov fftw zfp zstd pkgconf
+
+      - name: Install SZ3 and SZp
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/szcompressor/SZ3/archive/refs/tags/v3.4.0.tar.gz -o SZ3.tar.gz
+          # The last tagged SZp release predates its CMake package.
+          curl -fsSL --retry 3 https://github.com/szcompressor/SZp/archive/5d15dc3794e94ab2657cd14ef675bff6d44af1ed.tar.gz -o SZp.tar.gz
+          echo "4e1559d291cd0b892350bd74ddb749ad4aa4d6fbba170e588eb54f325a529e0d  SZ3.tar.gz" | sha256sum --check
+          echo "d3fe2350affd7cbc3f2897220be8d63e43bc9dc58fdf1d325e16d478e4701c2d  SZp.tar.gz" | sha256sum --check
+          mkdir SZ3 SZp
+          tar -xzf SZ3.tar.gz --strip-components=1 -C SZ3
+          tar -xzf SZp.tar.gz --strip-components=1 -C SZp
+          cmake -S SZ3 -B build-SZ3 -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/deps" -DBUILD_SZ3_BINARY=OFF
+          cmake --build build-SZ3 --target install
+          cmake -S SZp -B build-SZp -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/deps"
+          cmake --build build-SZp --target install
+
+      - name: Build
+        run: |
+          cmake -B build -S . \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON \
+            -DDTFFT_RUNNING_CICD=on \
+            -DDTFFT_WITH_FFTW=on \
+            -DDTFFT_MPI_VENDOR=openmpi \
+            -DDTFFT_BUILD_C_CXX_API=on \
+            -DDTFFT_WITH_CUDA=on \
+            -DDTFFT_WITH_MOCK_ENABLED=on \
+            -DDTFFT_WITH_DEVICE_AWARE_MPI=OFF \
+            -DDTFFT_ENABLE_COVERAGE=ON \
+            -DDTFFT_WITH_ZFP=on \
+            -DDTFFT_WITH_SZ3=on \
+            -DDTFFT_WITH_SZP=on
+          cmake --build build
+
+      - name: Coverage
+        env:
+          CTEST_OUTPUT_ON_FAILURE: "1"
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build
+        run: |
+          # GFortran can attribute lines to several procedures with different hit counts.
+          echo "check_data_consistency = 0" >> "$HOME/.lcovrc"
+          echo "include = $GITHUB_WORKSPACE/*" >> "$HOME/.lcovrc"
+          # Hybrid tests choose a platform per rank and skip both fixed-platform runs.
+          ctest --test-dir build -R '^test_hybrid_' --no-tests=error
+          cmake --build build --target coverage
+
+      - name: Test install
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/install"
+          cmake -S src/core/tests/install -B build-install -Ddtfft_DIR="$RUNNER_TEMP/install/lib/cmake/dtfft"
+          cmake --build build-install
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./build/coverage.info
+          disable_search: true
+          plugins: noop
+          verbose: true
+          token: ${{ secrets.CODECOV_TOKEN }}

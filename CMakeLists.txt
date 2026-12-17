@@ -509,7 +509,7 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
     add_custom_target(coverage
       ${_dtfft_coverage_test_commands}
       COMMAND ${LCOV_PATH} --ignore-errors negative --capture --directory "CMakeFiles" --output-file coverage.info --gcov-tool ${GCOV_PATH}
-      COMMAND ${LCOV_PATH} --ignore-errors unused --remove coverage.info '/usr/*' '/opt/*' 'src/*/interfaces/' --output-file coverage.info
+      COMMAND ${LCOV_PATH} --ignore-errors unused --remove coverage.info '/usr/*' '/opt/*' '*/interfaces/*' --output-file coverage.info
       COMMAND ${GENHTML_COMMAND}
     )
 

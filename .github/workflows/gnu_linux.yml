@@ -6,66 +6,6 @@ on:
   pull_request:
 
 jobs:
-  openmpi_coverage:
-    name: GCC-14 + OpenMPI with Coverage
-    runs-on: ubuntu-24.04
-    env:
-      CC: "gcc-14"
-      CXX: "g++-14"
-      FC: "gfortran-14"
-      DTFFT_ENABLE_LOG: "0"
-      DTFFT_MEASURE_WARMUP_ITERS: "CUDA"
-      DTFFT_MEASURE_ITERS: "-1"
-      # DTFFT_ENABLE_FOURIER_RESHAPE: "1"
-      DTFFT_ENABLE_KERNEL_AUTOTUNE: "1"
-      DTFFT_ENABLE_MPI: "1"
-      DTFFT_RESHAPE_BACKEND: "MPI_DATATYPE"
-      DTFFT_TRANSPOSE_MODE: "pack"
-      DTFFT_ACCESS_MODE: "pack"
-      LD_LIBRARY_PATH: "/home/runner/work/dtFFT/dtFFT/build:$LD_LIBRARY_PATH"
-    steps:
-      - name: Get Requirements
-        run: |
-          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
-          sudo apt-get -q update
-          sudo apt-get -y install gfortran-14
-          sudo apt-get install libopenmpi-dev openmpi-bin
-          sudo apt-get install libfftw3-dev
-          sudo apt-get install lcov
-          sudo apt-get install libzfp-dev
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Build
-        run: |
-          cmake -B build -S . \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DDTFFT_RUNNING_CICD=on \
-            -DDTFFT_WITH_FFTW=on \
-            -DDTFFT_MPI_VENDOR=openmpi \
-            -DDTFFT_BUILD_C_CXX_API=on \
-            -DDTFFT_WITH_CUDA=on \
-            -DDTFFT_WITH_MOCK_ENABLED=on \
-            -DDTFFT_WITH_DEVICE_AWARE_MPI=OFF \
-            -DDTFFT_ENABLE_COVERAGE=ON \
-            -DDTFFT_WITH_ZFP=on
-          cmake --build build
-      - name: Coverage
-        run: cmake --build build --target coverage
-      - name: Install
-        run: sudo cmake --install build
-      - name: Test install
-        working-directory: ./src/core/tests/install
-        run: |
-          cmake -B build -S . -Ddtfft_DIR=/usr/local/lib/cmake/dtfft/
-          cmake --build build
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v4
-        with:
-          file: ./build/coverage.info
-          verbose: true
-          token: ${{ secrets.CODECOV_TOKEN }}
-
-
   mpich:
     name: GCC-12 + MPICH with persistent communications
     runs-on: ubuntu-22.04
@@ -197,7 +137,7 @@ jobs:
             -DSKIP_CUDA_COVERAGE=on
           cmake --build build --verbose
       - name: Test
-        run: CTEST_OUTPUT_ON_FAILURE=1 cmake --build build --target coverage
+        run: ctest --test-dir build --output-on-failure
       - name: Install
         run: sudo cmake --install build
       - name: Test install
