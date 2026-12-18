@@ -33,14 +33,28 @@ config.transpose_mode = dtfft.TransposeMode.UNPACK
 config.reshape_backend = dtfft.Backend.MPI_P2P_FUSED
 
 if dtfft.is_compression_enabled():
-    compression_config = dtfft.CompressionConfig(
-        compression_mode=dtfft.CompressionMode.FIXED_RATE, rate=16.0
-    )
-    config.compression_config_transpose = compression_config
+    selected = False
+    if dtfft.is_zfp_enabled():
+        config.compression_config_transpose = dtfft.CompressionConfig(
+            compression_lib=dtfft.CompressionLib.ZFP,
+            compression_mode=dtfft.CompressionMode.FIXED_RATE,
+            rate=16.0,
+        )
+        selected = True
+    if dtfft.is_bitcomp_enabled():
+        config.compression_config_transpose = dtfft.CompressionConfig(
+            dtfft.CompressionLib.BITCOMP,
+            compression_mode=dtfft.CompressionMode.FIXED_ACCURACY,
+            tolerance=0.0001,
+        )
+        selected = True
+
+    if selected:
+        config.backend = dtfft.Backend.MPI_P2P_COMPRESSED
 
 tu.attach_gpu_to_process()
 plan = dtfft.PlanR2R(
-    pencil, precision=dtfft.Precision.SINGLE, config=config, effort=dtfft.Effort.PATIENT
+    pencil, precision=dtfft.Precision.SINGLE, config=config, effort=dtfft.Effort.ESTIMATE
 )
 print("Plan created with executor:", plan.executor)
 plan.report()
@@ -49,7 +63,7 @@ _, in_counts, _, out_counts, alloc_size = plan.local_sizes
 
 p = plan.get_pencil(dtfft.Layout.Z_PENCILS)
 print(
-    f"Z-pencil layout on rank {comm_rank}: dim = {p.dim}, starts = {p.starts}, counts = {p.counts}, size = {p.size}"
+    f"Z-pencil layout on rank {comm_rank}: dim = {p.dim}, starts = {p.starts}, counts = {p.counts}, size = {p.size}, format = {p.format}"
 )
 
 platform = 0

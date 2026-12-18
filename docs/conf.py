@@ -69,6 +69,7 @@ def _inject_docs_optional_symbols(mod):
             obj.__doc__ = doc
             return obj
 
+        NONE = (-111, "No compression library selected.")
         ZFP = (11, "Use ZFP compression library.")
         SZ3 = (21, "Use SZ3 compression library.")
         SZP = (31, "Use SZp compression library.")

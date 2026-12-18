@@ -2,7 +2,6 @@
 #include <cstdint>
 #include <dtfft.hpp>
 #include <stdexcept>
-#include <dtfft_api.h>
 
 #define CONVERT_ENUM(enum,value) static_cast<enum>(value)
 #define CONVERT_ERROR(value) static_cast<Error>(value)

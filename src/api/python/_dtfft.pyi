@@ -1,5 +1,5 @@
 """
-Type stubs for the native _dtfft C extension module (pybind11).
+Type stubs for the native _dtfft extension module (nanobind).
 
 Conditional features:
   - ``Platform``, ``Config.set_platform``, ``Config.set_stream``,
@@ -91,9 +91,9 @@ class Reshape(Enum):
     """Reshape from Z bricks to Z pencils in 3D plans."""
     Z_PENCILS_TO_BRICKS = ...
     """Reshape from Z pencils to Z bricks in 3D plans."""
-    Y_BRICKS_TO_PENCILS = ...
+    Y_BRICKS_TO_PENCILS = Z_BRICKS_TO_PENCILS
     """Reshape from Y bricks to Y pencils in 2D plans. Alias of ``Z_BRICKS_TO_PENCILS``."""
-    Y_PENCILS_TO_BRICKS = ...
+    Y_PENCILS_TO_BRICKS = Z_PENCILS_TO_BRICKS
     """Reshape from Y pencils to Y bricks in 2D plans. Alias of ``Z_PENCILS_TO_BRICKS``."""
 
 class TransposeMode(Enum):
@@ -251,6 +251,9 @@ class CompressionLib(Enum):
     """Compression library (available when built with compression support)."""
 
     _value_: int
+    NONE = ...
+    """No compression library selected."""
+
     ZFP = ...
     """ZFP compression library."""
 
@@ -276,16 +279,21 @@ class CompressionLib(Enum):
 class CompressionConfig:
     """Compression configuration (available when built with compression support)."""
 
-    compression_lib: CompressionLib
-    compression_mode: CompressionMode
-    rate: float
-    precision: int
-    tolerance: float
+    @property
+    def compression_lib(self) -> CompressionLib: ...
+    @property
+    def compression_mode(self) -> CompressionMode: ...
+    @property
+    def rate(self) -> float: ...
+    @property
+    def precision(self) -> int: ...
+    @property
+    def tolerance(self) -> float: ...
 
     def __init__(
         self,
-        compression_lib: CompressionLib = ...,
-        compression_mode: CompressionMode = ...,
+        compression_lib: CompressionLib = CompressionLib.ZFP,
+        compression_mode: CompressionMode = CompressionMode.LOSSLESS,
         rate: float = 0.0,
         precision: int = 0,
         tolerance: float = 0.0,
@@ -363,6 +371,59 @@ class Pencil:
 class Config:
     """Additional configuration parameters passed to dtFFT before plan creation."""
 
+    @property
+    def enable_log(self) -> bool: ...
+    @property
+    def enable_z_slab(self) -> bool: ...
+    @property
+    def enable_y_slab(self) -> bool: ...
+    @property
+    def measure_warmup_iters(self) -> int: ...
+    @property
+    def measure_iters(self) -> int: ...
+    @property
+    def backend(self) -> Backend: ...
+    @property
+    def reshape_backend(self) -> Backend: ...
+    @property
+    def enable_datatype_backend(self) -> bool: ...
+    @property
+    def enable_mpi_backends(self) -> bool: ...
+    @property
+    def enable_pipelined_backends(self) -> bool: ...
+    @property
+    def enable_rma_backends(self) -> bool: ...
+    @property
+    def enable_fused_backends(self) -> bool: ...
+    @property
+    def enable_kernel_autotune(self) -> bool: ...
+    @property
+    def enable_fourier_reshape(self) -> bool: ...
+    @property
+    def interleaved_output(self) -> bool: ...
+    @property
+    def transpose_mode(self) -> TransposeMode: ...
+    @property
+    def access_mode(self) -> AccessMode: ...
+    @property
+    def block_size(self) -> int: ...
+    @property
+    def co_threshold(self) -> int: ...
+    @property
+    def platform(self) -> Platform: ...
+    @property
+    def stream(self) -> int | None: ...
+    @property
+    def enable_nccl_backends(self) -> bool: ...
+    @property
+    def enable_nvshmem_backends(self) -> bool: ...
+    @property
+    def enable_compressed_backends(self) -> bool: ...
+    @property
+    def compression_config_transpose(self) -> CompressionConfig: ...
+    @property
+    def compression_config_reshape(self) -> CompressionConfig: ...
+
     def __init__(self) -> None:
         """Create a ``Config`` with default values."""
         ...
@@ -435,6 +496,14 @@ class Config:
         """Set memory access mode for local transposition in generic backends."""
         ...
 
+    def set_block_size(self, block_size: int) -> Config:
+        """Set the host tile edge length to 4, 8, 16, 32 or 64 elements, or 0 to disable blocking."""
+        ...
+
+    def set_co_threshold(self, co_threshold: int) -> Config:
+        """Set the maximum number of elements processed without further subdivision by cache-oblivious host kernels."""
+        ...
+
     # CUDA-only methods
     def set_platform(self, platform: Platform) -> Config:
         """Set execution platform (default: ``Platform.HOST``). CUDA builds only."""
@@ -468,6 +537,10 @@ class Config:
 # ---------------------------------------------------------------------------
 # Free functions
 # ---------------------------------------------------------------------------
+
+def _host_buffer(ptr: int, nbytes: int, owner: Any) -> Any:
+    """Return a NumPy byte view retaining the owner of the host allocation."""
+    ...
 
 def is_fftw_enabled() -> bool:
     """Return ``True`` if dtFFT was built with FFTW3 support."""
@@ -536,6 +609,12 @@ def set_config(config: Config) -> None:
 # ---------------------------------------------------------------------------
 # Plan (base class)
 # ---------------------------------------------------------------------------
+
+class _RequestHandle:
+    """Native handle and buffer exports for a pending operation."""
+
+    @property
+    def value(self) -> int: ...
 
 class Plan:
     """Abstract base class for all dtFFT plans. Has no public constructors."""
@@ -642,8 +721,8 @@ class Plan:
     ) -> None:
         """Execute the FFT plan.
 
-        *in*, *out*, and *aux* must expose ``__array_interface__`` (host) or
-        ``__cuda_array_interface__`` (device).
+        Arrays must be writable and contiguous (C or Fortran order) and
+        support DLPack or the Python buffer protocol. No implicit conversion.
         """
         ...
 
@@ -663,11 +742,11 @@ class Plan:
         out: Any,
         transpose_type: Transpose,
         aux: Any = ...,
-    ) -> int:
-        """Start an asynchronous transpose and return an opaque request handle (integer)."""
+    ) -> _RequestHandle:
+        """Start an asynchronous transpose and return its request."""
         ...
 
-    def transpose_end(self, request: int) -> None:
+    def transpose_end(self, request: _RequestHandle) -> None:
         """Complete an asynchronous transpose identified by *request*."""
         ...
 
@@ -687,11 +766,11 @@ class Plan:
         out: Any,
         reshape_type: Reshape,
         aux: Any = ...,
-    ) -> int:
-        """Start an asynchronous reshape and return an opaque request handle (integer)."""
+    ) -> _RequestHandle:
+        """Start an asynchronous reshape and return its request."""
         ...
 
-    def reshape_end(self, request: int) -> None:
+    def reshape_end(self, request: _RequestHandle) -> None:
         """Complete an asynchronous reshape identified by *request*."""
         ...
 

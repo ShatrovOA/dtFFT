@@ -351,14 +351,15 @@ Installing from Source
 
 A source distribution (sdist) of ``dtfft`` is published to PyPI alongside the pre-built wheels as part of the CI/CD pipeline.
 This allows installation with fully custom CMake options on any supported platform — without cloning the repository.
-Build-time Python dependencies (``scikit-build``, ``cmake``, ``ninja``, ``pybind11``) are declared in ``pyproject.toml`` and are installed automatically by pip.
+Build-time Python dependencies (``scikit-build``, ``cmake``, ``ninja``, ``nanobind``) are declared in ``pyproject.toml`` and are installed automatically by pip.
 
 Building from source requires:
 
 - A Fortran compiler (GCC ≥ 10, Intel, or NVHPC)
+- A C++17 compiler for the Python bindings
 - CMake ≥ 3.25
 - An MPI implementation with development headers
-- Python ≥ 3.9
+- Python ≥ 3.10
 
 .. warning::
 

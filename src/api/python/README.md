@@ -25,7 +25,7 @@ pip install {PACKAGE_NAME}
 ### Requirements
 
 - MPI runtime (OpenMPI or MPICH)
-- Python ≥ 3.9
+- Python ≥ 3.10
 {EXTRA_REQUIREMENTS}
 
 ## Quick start

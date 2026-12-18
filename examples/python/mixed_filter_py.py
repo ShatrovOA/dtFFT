@@ -17,26 +17,26 @@ def main():
     nx, ny = 48, 35
     default_platform = "host" if dtfft.is_fftw_enabled() else "cuda"
     use_cuda = os.getenv("DTFFT_PLATFORM", default_platform).lower() == "cuda"
+    config = dtfft.Config(backend=dtfft.Backend.MPI_A2A)
     if use_cuda:
         if not (dtfft.is_cuda_enabled() and dtfft.is_vkfft_enabled()):
             raise RuntimeError("The CUDA example requires dtFFT with VkFFT and CuPy.")
         utils.attach_gpu_to_process()
         executor = dtfft.Executor.VKFFT
-        config = dtfft.Config(platform=dtfft.Platform.CUDA)
+        config.platform = dtfft.Platform.CUDA
+        if dtfft.is_nccl_enabled():
+            config.backend = dtfft.Backend.NCCL
     else:
         if not dtfft.is_fftw_enabled():
             raise RuntimeError("The CPU example requires dtFFT with FFTW.")
         executor = dtfft.Executor.FFTW3
-        config = dtfft.Config()
 
-    config.backend = dtfft.Backend.NCCL
-    try:
-        plan = dtfft.PlanMixed(
-            [nx, ny], [dtfft.Transform.R2R, dtfft.Transform.R2C],
-            kinds=[dtfft.R2RKind.DCT_2] * 2, executor=executor, config=config,
-        )
-    except dtfft.dtfft_Exception as ex:
-        print(ex)
+
+    plan = dtfft.PlanMixed(
+        [nx, ny], [dtfft.Transform.R2R, dtfft.Transform.R2C],
+        kinds=[dtfft.R2RKind.DCT_2] * 2, executor=executor, config=config,
+    )
+    plan.report()
     starts, counts, out_starts, out_counts, alloc_size = plan.local_sizes
     # dtFFT reports the contiguous axis first. NumPy/CuPy put it last.
     field = plan.get_ndarray(alloc_size, shape=counts[::-1])
@@ -84,4 +84,5 @@ def main():
 
 
 if __name__ == "__main__":
+    print(dtfft.Version.get())
     main()

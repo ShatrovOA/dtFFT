@@ -728,9 +728,24 @@ function(dtfft_add_test target source)
 endfunction()
 
 if(DTFFT_BUILD_PYTHON_API)
-  set(PYBIND11_FINDPYTHON ON)
-  find_package(Python 3.9 COMPONENTS Interpreter Development.Module REQUIRED)
-  find_package(pybind11 3.0.0 REQUIRED)
+  find_package(Python 3.10 COMPONENTS Interpreter Development.Module REQUIRED)
+  execute_process(
+    COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
+    OUTPUT_VARIABLE nanobind_cmake_dir
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+  )
+  find_package(nanobind 3.1 CONFIG REQUIRED HINTS "${nanobind_cmake_dir}")
+  if(APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # Open MPI's flat namespace can mix libc++ and libstdc++ exception handling
+    # when Python loads dtFFT. FindMPI escapes commas in its link expressions.
+    get_target_property(_mpi_options MPI::MPI_Fortran INTERFACE_LINK_OPTIONS)
+    if(_mpi_options)
+      string(REPLACE "-Wl$<COMMA>-flat_namespace" "" _mpi_options "${_mpi_options}")
+      string(REPLACE "-Wl,-flat_namespace" "" _mpi_options "${_mpi_options}")
+      set_property(TARGET MPI::MPI_Fortran PROPERTY INTERFACE_LINK_OPTIONS "${_mpi_options}")
+    endif()
+  endif()
 endif()
 
 if(DTFFT_BUILD_TESTS)

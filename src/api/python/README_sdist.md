@@ -18,10 +18,7 @@ It gives you full control over all build options via CMake flags.
 
 ## Installation
 
-Building from source requires a Fortran compiler (GCC ≥ 10, Intel, or NVHPC), CMake ≥ 3.25,
-and an MPI implementation with development headers.
-Build-time Python dependencies (`scikit-build`, `cmake`, `ninja`, `pybind11`) are installed
-automatically by pip.
+Building from source requires Python ≥ 3.10, a Fortran compiler (GCC ≥ 10, Intel, or NVHPC), a C++17 compiler, CMake ≥ 3.25 and an MPI implementation with development headers. Build-time Python dependencies (`scikit-build`, `cmake`, `ninja`, `nanobind`) are installed automatically by pip.
 
 > **Important**: `mpi4py` in your environment must be compiled against the same MPI implementation
 > that dtFFT will be linked with. Install it from source:

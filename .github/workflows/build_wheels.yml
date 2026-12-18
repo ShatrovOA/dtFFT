@@ -81,7 +81,7 @@ jobs:
       - name: Build wheels
         uses: pypa/cibuildwheel@v3.4.0
         env:
-          CIBW_BUILD: "cp39-* cp310-* cp311-* cp312-* cp313-* cp314-*"
+          CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-* cp314-*"
           CIBW_SKIP: "*-musllinux*"
           CIBW_ARCHS: ${{ matrix.config.cibw_archs }}
           CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.config.cibw_image }}
@@ -113,6 +113,7 @@ jobs:
             CUPY_PACKAGE=${{ matrix.config.cupy_package }}
             PATH=/usr/lib64/${{ matrix.mpi }}/bin:/usr/local/cuda/bin:$PATH
             LD_LIBRARY_PATH=/usr/lib64/${{ matrix.mpi }}/lib:/usr/local/cuda/lib64:$LD_LIBRARY_PATH
+            CMAKE_BUILD_PARALLEL_LEVEL=$(nproc)
             CMAKE_ARGS="-DDTFFT_USE_MPI=ON -DDTFFT_BUILD_EXAMPLES=OFF -DDTFFT_WITH_DEVICE_AWARE_MPI=OFF"
             CC=gcc
             CXX=g++
@@ -126,6 +127,7 @@ jobs:
             CUPY_PACKAGE=${{ matrix.config.cupy_package }}
             GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }}
             PATH=/opt/homebrew/bin:$PATH
+            CMAKE_BUILD_PARALLEL_LEVEL=$(sysctl -n hw.logicalcpu)
             CMAKE_ARGS="-DDTFFT_USE_MPI=ON -DDTFFT_BUILD_EXAMPLES=OFF"
             FC=${{ env.GFORTRAN_PATH }}
             CC=${{ env.GCC_PATH }}

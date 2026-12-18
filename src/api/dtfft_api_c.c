@@ -21,7 +21,7 @@
 #include <stdlib.h>
 
 #include <dtfft.h>
-#include <dtfft_api.h>
+#include "include/dtfft_api.h"
 
 int32_t
 dtfft_get_version(void)

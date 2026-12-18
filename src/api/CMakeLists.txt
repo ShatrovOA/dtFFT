@@ -6,24 +6,28 @@ if(DTFFT_BUILD_PYTHON_API)
         FILES_MATCHING PATTERN "*.py" PATTERN "*.pyi"
     )
 
-    pybind11_add_module(pydtfft dtfft_api_py.cpp)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "NVHPC")
+        # nvc++ rejects nanobind's default -fno-stack-protector in Release builds.
+        set(_dtfft_nanobind_options PROTECT_STACK)
+    endif()
+
+    nanobind_add_module(pydtfft ${_dtfft_nanobind_options} dtfft_api_py.cpp)
     set_target_properties(pydtfft PROPERTIES
         OUTPUT_NAME _dtfft
         LIBRARY_OUTPUT_DIRECTORY "${DTFFT_PYTHON_BUILD_PACKAGE_DIR}"
         RUNTIME_OUTPUT_DIRECTORY "${DTFFT_PYTHON_BUILD_PACKAGE_DIR}"
     )
-    target_include_directories(pydtfft PRIVATE ${pybind11_INCLUDE_DIRS} ${PROJECT_SOURCE_DIR}/include ${CMAKE_BINARY_DIR})
+    target_include_directories(pydtfft PRIVATE ${PROJECT_SOURCE_DIR}/include ${CMAKE_BINARY_DIR})
     target_link_libraries(pydtfft PRIVATE dtfft)
 
     install(TARGETS pydtfft DESTINATION .)
-    pybind11_add_module(py_utils dtfft_api_py_utils.cpp)
+    nanobind_add_module(py_utils ${_dtfft_nanobind_options} dtfft_api_py_utils.cpp)
     set_target_properties(py_utils PROPERTIES
         OUTPUT_NAME _dtfft_example_utils
         LIBRARY_OUTPUT_DIRECTORY "${DTFFT_PYTHON_BUILD_PACKAGE_DIR}"
         RUNTIME_OUTPUT_DIRECTORY "${DTFFT_PYTHON_BUILD_PACKAGE_DIR}"
     )
     target_include_directories(py_utils PRIVATE
-        ${pybind11_INCLUDE_DIRS}
         ${PROJECT_SOURCE_DIR}/examples/c
         ${PROJECT_SOURCE_DIR}/include
         ${CMAKE_BINARY_DIR}

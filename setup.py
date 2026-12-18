@@ -4,11 +4,6 @@ from pathlib import Path
 
 from skbuild import setup
 
-try:
-    import pybind11
-    _pybind11_cmake_dir = pybind11.get_cmake_dir()
-except (ImportError, AttributeError):
-    _pybind11_cmake_dir = None
 
 def _read_cmake_version() -> str:
     """Extract project version from CMakeLists.txt (single source of truth)."""
@@ -50,9 +45,6 @@ if not is_cuda_build:
 cmake_args = [
     "-DDTFFT_BUILD_PYTHON_API=ON",
 ]
-
-if _pybind11_cmake_dir:
-    cmake_args.append(f"-Dpybind11_DIR={_pybind11_cmake_dir}")
 
 # Map EXTRA_FEATURES names to CMake options.
 # Alternatively, pass CMake flags directly via CMAKE_ARGS env var — scikit-build
@@ -175,7 +167,7 @@ setup(
     packages=["dtfft"],
     package_dir={"dtfft": "src/api/python"},
     cmake_install_dir="src/api/python",
-    python_requires=">=3.9",
+    python_requires=">=3.10",
     install_requires=[
         "numpy",
         "mpi4py",
@@ -194,7 +186,6 @@ setup(
         "Topic :: Software Development :: Libraries :: Python Modules",
         "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.9",
         "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",

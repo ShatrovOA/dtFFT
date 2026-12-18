@@ -51,6 +51,7 @@ if (
     and dtfft.is_cuda_enabled()
 ):
     executor = dtfft.Executor.CUFFT
+    conf.backend = dtfft.Backend.MPI_P2P
     if dtfft.is_vkfft_enabled():
         executor = dtfft.Executor.VKFFT
 

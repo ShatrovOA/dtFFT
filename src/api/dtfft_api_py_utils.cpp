@@ -1,38 +1,63 @@
-#include <pybind11/pybind11.h>
-#include <pybind11/numpy.h>
-#include <pybind11/stl.h>
-#include <vector>
-
-#include <dtfft.hpp>
+#include "include/dtfft_python_array.hpp"
 #include <example_utils.h>
+#include <complex>
+#include <nanobind/stl/vector.h>
 
-namespace py = pybind11;
+namespace py = nanobind;
 
-static inline void* convert_pointer(const py::object& array) {
-    uintptr_t ptr = 0;
+template <typename T>
+using Array = py::ndarray<T, py::any_contig>;
 
+template <typename T>
+using HostInput = py::ndarray<const T, py::any_contig, py::device::cpu>;
+
+static void check_platform(int device, int32_t platform)
+{
 #ifdef DTFFT_WITH_CUDA
-    if (py::hasattr(array, "__cuda_array_interface__")) {
-        auto interface = array.attr("__cuda_array_interface__").cast<py::dict>();
-        auto data_tuple = interface["data"].cast<py::tuple>();
-        ptr = data_tuple[0].cast<uintptr_t>();
-    } else
+    check_array_device(device, platform == DTFFT_PLATFORM_CUDA);
+#else
+    (void)platform;
+    check_array_device(device, false);
 #endif
-    if (py::hasattr(array, "__array_interface__")) {
-        auto interface = array.attr("__array_interface__").cast<py::dict>();
-        auto data_tuple = interface["data"].cast<py::tuple>();
-        ptr = data_tuple[0].cast<uintptr_t>();
-    } else {
-        throw std::runtime_error("Unsupported array type");
-    }
-    return reinterpret_cast<void*>(ptr);
 }
 
-static inline size_t get_array_nitems(const py::object& array) {
-    return array.attr("size").cast<size_t>();
+template <typename T, auto Scale, auto Copy, auto Report>
+static void bind_array_utils(py::module_& m, const char* scale_name, const char* copy_name, const char* report_name)
+{
+    m.def(scale_name, [](int32_t executor, const Array<T>& buffer, size_t scale, int32_t platform, uintptr_t stream) {
+        check_platform(buffer.device_type(), platform);
+#ifdef DTFFT_WITH_CUDA
+        Scale(executor, buffer.data(), buffer.size(), scale, platform, reinterpret_cast<dtfft_stream_t>(stream));
+#else
+        (void)stream;
+        Scale(executor, buffer.data(), buffer.size(), scale);
+#endif
+    }, py::arg("executor"), py::arg("buffer").noconvert(), py::arg("scale"), py::arg("platform") = 0, py::arg("stream") = 0);
+
+    m.def(copy_name, [](const HostInput<T>& src, const Array<T>& dst, int32_t platform) {
+        check_platform(dst.device_type(), platform);
+        if (src.size() > dst.size())
+            throw py::value_error("Destination array is smaller than source");
+#ifdef DTFFT_WITH_CUDA
+        Copy(const_cast<T*>(src.data()), dst.data(), src.size(), platform);
+#else
+        Copy(const_cast<T*>(src.data()), dst.data(), src.size());
+#endif
+    }, py::arg("src").noconvert(), py::arg("dst").noconvert(), py::arg("platform") = 0);
+
+    m.def(report_name, [](size_t n_global, double tf, double tb, const Array<const T>& buffer, const HostInput<T>& check, int32_t platform) {
+        check_platform(buffer.device_type(), platform);
+        if (check.size() > buffer.size())
+            throw py::value_error("Buffer is smaller than reference array");
+#ifdef DTFFT_WITH_CUDA
+        Report(n_global, tf, tb, const_cast<T*>(buffer.data()), check.size(), const_cast<T*>(check.data()), platform);
+#else
+        Report(n_global, tf, tb, const_cast<T*>(buffer.data()), check.size(), const_cast<T*>(check.data()));
+#endif
+    }, py::arg("n_global"), py::arg("tf"), py::arg("tb"), py::arg("buffer").noconvert(), py::arg("check").noconvert(), py::arg("platform") = 0);
 }
 
-PYBIND11_MODULE(_dtfft_example_utils, m) {
+NB_MODULE(_dtfft_example_utils, m) {
     m.doc() = "Python bindings for dtFFT example and test support utilities";
 
     m.def("createGridDims", [](const std::vector<int32_t>& dims) {
@@ -47,111 +72,12 @@ PYBIND11_MODULE(_dtfft_example_utils, m) {
             attach_gpu_to_process();
     }, "Binds process rank to GPU device for test execution.");
 
-    m.def("scaleFloat", [](int32_t executor, py::object buffer, size_t scale, int32_t platform, uintptr_t stream) {
-#if defined(DTFFT_WITH_CUDA)
-        scaleFloat(executor, convert_pointer(buffer), get_array_nitems(buffer), scale, platform, reinterpret_cast<dtfft_stream_t>(stream));
-#else
-        (void)platform; (void)stream;
-        scaleFloat(executor, convert_pointer(buffer), get_array_nitems(buffer), scale);
-#endif
-    }, py::arg("executor"), py::arg("buffer"), py::arg("scale"), py::arg("platform") = 0, py::arg("stream") = 0);
-
-    m.def("scaleDouble", [](int32_t executor, py::object buffer, size_t scale, int32_t platform, uintptr_t stream) {
-#if defined(DTFFT_WITH_CUDA)
-        scaleDouble(executor, convert_pointer(buffer), get_array_nitems(buffer), scale, platform, reinterpret_cast<dtfft_stream_t>(stream));
-#else
-        (void)platform; (void)stream;
-        scaleDouble(executor, convert_pointer(buffer), get_array_nitems(buffer), scale);
-#endif
-    }, py::arg("executor"), py::arg("buffer"), py::arg("scale"), py::arg("platform") = 0, py::arg("stream") = 0);
-
-    m.def("scaleComplexFloat", [](int32_t executor, py::object buffer, size_t scale, int32_t platform, uintptr_t stream) {
-#if defined(DTFFT_WITH_CUDA)
-        scaleComplexFloat(executor, convert_pointer(buffer), get_array_nitems(buffer), scale, platform, reinterpret_cast<dtfft_stream_t>(stream));
-#else
-        (void)platform; (void)stream;
-        scaleComplexFloat(executor, convert_pointer(buffer), get_array_nitems(buffer), scale);
-#endif
-    }, py::arg("executor"), py::arg("buffer"), py::arg("scale"), py::arg("platform") = 0, py::arg("stream") = 0);
-
-    m.def("scaleComplexDouble", [](int32_t executor, py::object buffer, size_t scale, int32_t platform, uintptr_t stream) {
-#if defined(DTFFT_WITH_CUDA)
-        scaleComplexDouble(executor, convert_pointer(buffer), get_array_nitems(buffer), scale, platform, reinterpret_cast<dtfft_stream_t>(stream));
-#else
-        (void)platform; (void)stream;
-        scaleComplexDouble(executor, convert_pointer(buffer), get_array_nitems(buffer), scale);
-#endif
-    }, py::arg("executor"), py::arg("buffer"), py::arg("scale"), py::arg("platform") = 0, py::arg("stream") = 0);
-
-    m.def("complexDoubleH2D", [](py::object src, py::object dst, int32_t platform) {
-#if defined(DTFFT_WITH_CUDA)
-        complexDoubleH2D(convert_pointer(src), convert_pointer(dst), get_array_nitems(src), platform);
-#else
-        (void)platform;
-        complexDoubleH2D(convert_pointer(src), convert_pointer(dst), get_array_nitems(src));
-#endif
-    }, py::arg("src"), py::arg("dst"), py::arg("platform") = 0);
-
-    m.def("complexFloatH2D", [](py::object src, py::object dst, int32_t platform) {
-#if defined(DTFFT_WITH_CUDA)
-        complexFloatH2D(convert_pointer(src), convert_pointer(dst), get_array_nitems(src), platform);
-#else
-        (void)platform;
-        complexFloatH2D(convert_pointer(src), convert_pointer(dst), get_array_nitems(src));
-#endif
-    }, py::arg("src"), py::arg("dst"), py::arg("platform") = 0);
-
-    m.def("doubleH2D", [](py::object src, py::object dst, int32_t platform) {
-#if defined(DTFFT_WITH_CUDA)
-        doubleH2D(convert_pointer(src), convert_pointer(dst), get_array_nitems(src), platform);
-#else
-        (void)platform;
-        doubleH2D(convert_pointer(src), convert_pointer(dst), get_array_nitems(src));
-#endif
-    }, py::arg("src"), py::arg("dst"), py::arg("platform") = 0);
-
-    m.def("floatH2D", [](py::object src, py::object dst, int32_t platform) {
-#if defined(DTFFT_WITH_CUDA)
-        floatH2D(convert_pointer(src), convert_pointer(dst), get_array_nitems(src), platform);
-#else
-        (void)platform;
-        floatH2D(convert_pointer(src), convert_pointer(dst), get_array_nitems(src));
-#endif
-    }, py::arg("src"), py::arg("dst"), py::arg("platform") = 0);
-
-    m.def("checkAndReportComplexDouble", [](size_t n_global, double tf, double tb, py::object buffer, py::object check, int32_t platform) {
-#if defined(DTFFT_WITH_CUDA)
-        checkAndReportComplexDouble(n_global, tf, tb, convert_pointer(buffer), get_array_nitems(check), convert_pointer(check), platform);
-#else
-        (void)platform;
-        checkAndReportComplexDouble(n_global, tf, tb, convert_pointer(buffer), get_array_nitems(check), convert_pointer(check));
-#endif
-    }, py::arg("n_global"), py::arg("tf"), py::arg("tb"), py::arg("buffer"), py::arg("check"), py::arg("platform") = 0);
-
-    m.def("checkAndReportComplexFloat", [](size_t n_global, double tf, double tb, py::object buffer, py::object check, int32_t platform) {
-#if defined(DTFFT_WITH_CUDA)
-        checkAndReportComplexFloat(n_global, tf, tb, convert_pointer(buffer), get_array_nitems(check), convert_pointer(check), platform);
-#else
-        (void)platform;
-        checkAndReportComplexFloat(n_global, tf, tb, convert_pointer(buffer), get_array_nitems(check), convert_pointer(check));
-#endif
-    }, py::arg("n_global"), py::arg("tf"), py::arg("tb"), py::arg("buffer"), py::arg("check"), py::arg("platform") = 0);
-
-    m.def("checkAndReportDouble", [](size_t n_global, double tf, double tb, py::object buffer, py::object check, int32_t platform) {
-#if defined(DTFFT_WITH_CUDA)
-        checkAndReportDouble(n_global, tf, tb, convert_pointer(buffer), get_array_nitems(check), convert_pointer(check), platform);
-#else
-        (void)platform;
-        checkAndReportDouble(n_global, tf, tb, convert_pointer(buffer), get_array_nitems(check), convert_pointer(check));
-#endif
-    }, py::arg("n_global"), py::arg("tf"), py::arg("tb"), py::arg("buffer"), py::arg("check"), py::arg("platform") = 0);
-
-    m.def("checkAndReportFloat", [](size_t n_global, double tf, double tb, py::object buffer, py::object check, int32_t platform) {
-#if defined(DTFFT_WITH_CUDA)
-        checkAndReportFloat(n_global, tf, tb, convert_pointer(buffer), get_array_nitems(check), convert_pointer(check), platform);
-#else
-        (void)platform;
-        checkAndReportFloat(n_global, tf, tb, convert_pointer(buffer), get_array_nitems(check), convert_pointer(check));
-#endif
-    }, py::arg("n_global"), py::arg("tf"), py::arg("tb"), py::arg("buffer"), py::arg("check"), py::arg("platform") = 0);
+    bind_array_utils<float, scaleFloat, floatH2D, checkAndReportFloat>(
+        m, "scaleFloat", "floatH2D", "checkAndReportFloat");
+    bind_array_utils<double, scaleDouble, doubleH2D, checkAndReportDouble>(
+        m, "scaleDouble", "doubleH2D", "checkAndReportDouble");
+    bind_array_utils<std::complex<float>, scaleComplexFloat, complexFloatH2D, checkAndReportComplexFloat>(
+        m, "scaleComplexFloat", "complexFloatH2D", "checkAndReportComplexFloat");
+    bind_array_utils<std::complex<double>, scaleComplexDouble, complexDoubleH2D, checkAndReportComplexDouble>(
+        m, "scaleComplexDouble", "complexDoubleH2D", "checkAndReportComplexDouble");
 }

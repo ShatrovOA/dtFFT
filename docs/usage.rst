@@ -1060,6 +1060,10 @@ If NCCL is used and supports buffer registration via ``ncclCommRegister``, and t
 
     b = plan.get_ndarray(alloc_size, shape=(...), dtype=np.complex128, order='F')
 
+Python plans also accept arrays that expose DLPack or the Python buffer protocol. Use writable, C- or Fortran-contiguous storage on the plan's platform, with the precision and capacity required by the plan. dtFFT uses the physical memory order directly. The bindings reject strided slices such as ``a[::2]`` and do not make temporary contiguous copies.
+
+Keep the ``Request`` returned by ``transpose_start`` or ``reshape_start`` and pass it to the matching ``_end`` method on the same plan exactly once. Dropping the request does not complete the operation. Complete all requests before destroying the plan or finalizing MPI. On CUDA, keep the arrays alive until the plan stream finishes and synchronize with other streams before reusing the buffers.
+
 .. note:: Memory allocated with :f:func:`mem_alloc` must be deallocated with :f:func:`mem_free` **before** the plan is destroyed to avoid memory leaks.
 
 Retrieving memory layouts (Pencils)

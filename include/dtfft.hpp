@@ -604,7 +604,7 @@ enum class CompressionLib {
 /** Struct that specifies compression configuration */
 struct CompressionConfig {
     /** Compression library to use */
-    CompressionLib compression_lib = CompressionLib::ZFP;
+    CompressionLib compression_lib = CompressionLib::NONE;
     /** Compression mode to use */
     CompressionMode compression_mode = CompressionMode::LOSSLESS;
     /** Rate for CompressionMode::FIXED_RATE */
@@ -640,7 +640,8 @@ struct CompressionConfig {
 
     /** Fixed precision compression constructor */
     CompressionConfig(int32_t precision)
-        : compression_mode(dtfft::CompressionMode::FIXED_PRECISION)
+        : compression_lib(dtfft::CompressionLib::ZFP)
+        , compression_mode(dtfft::CompressionMode::FIXED_PRECISION)
         , precision(precision)
     {
     }

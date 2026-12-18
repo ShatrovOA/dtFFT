@@ -1,5 +1,5 @@
 """
-Type stubs for the native _dtfft_example_utils C extension module (pybind11).
+Type stubs for the native _dtfft_example_utils extension module (nanobind).
 
 Conditional features:
   - ``attach_gpu_to_process`` — attaches a GPU when built with CUDA.
@@ -58,8 +58,7 @@ def scaleFloat(
     executor:
         Integer identifying the FFT executor (maps to ``dtfft::Executor``).
     buffer:
-        Array exposing ``__array_interface__`` (host) or
-        ``__cuda_array_interface__`` (device).
+        Writable contiguous array of the matching dtype on the selected platform.
     scale:
         Divisor applied to every element.
     platform:
@@ -122,9 +121,9 @@ def complexDoubleH2D(
     Parameters
     ----------
     src:
-        Source array exposing ``__array_interface__``.
+        Contiguous host array of the matching dtype.
     dst:
-        Destination array exposing ``__cuda_array_interface__``.
+        Writable contiguous destination on the selected platform.
     platform:
         Integer identifying the runtime platform (``0`` = host). CUDA builds only.
     """
@@ -186,8 +185,7 @@ def checkAndReportComplexDouble(
     tb:
         Elapsed time for the backward transform (seconds).
     buffer:
-        Result array exposing ``__array_interface__`` or
-        ``__cuda_array_interface__``.
+        Contiguous result array on the selected platform.
     check:
         Reference array to compare against.
     platform:

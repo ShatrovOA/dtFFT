@@ -4,6 +4,9 @@ query functions. Does not execute any FFT — uses Executor.NONE to stay
 executor-agnostic.
 """
 
+import weakref
+from importlib import import_module
+
 import numpy as np
 from mpi4py import MPI
 
@@ -13,6 +16,11 @@ comm = MPI.COMM_WORLD
 comm_rank = comm.Get_rank()
 
 nx, ny, nz = 34, 57, 23
+
+# The 2D Y names are aliases for the corresponding 3D Z reshapes.
+assert dtfft.Reshape["Y_BRICKS_TO_PENCILS"] is dtfft.Reshape.Z_BRICKS_TO_PENCILS
+assert dtfft.Reshape["Y_PENCILS_TO_BRICKS"] is dtfft.Reshape.Z_PENCILS_TO_BRICKS
+assert issubclass(dtfft.dtfft_Exception, RuntimeError)
 
 if comm_rank == 0:
     print("---------------------------------------------------")
@@ -37,7 +45,7 @@ assert len(plan.dims) == 3, f"Expected 3 dims, got {len(plan.dims)}"
 assert len(plan.grid_dims) == 3, f"Expected 3 grid_dims, got {len(plan.grid_dims)}"
 
 # element_size and alloc_bytes consistency
-assert plan.element_size == dtfft._ELEMENT_SIZE_C128, f"Expected 16 bytes (complex128), got {plan.element_size}"
+assert plan.element_size == np.dtype(np.complex128).itemsize
 assert plan.alloc_bytes == plan.alloc_size * plan.element_size, (
     f"alloc_bytes ({plan.alloc_bytes}) != alloc_size ({plan.alloc_size}) * element_size ({plan.element_size})"
 )
@@ -86,12 +94,23 @@ plan.report()
 # ---------------------------------------------------------------------------
 _, in_counts, _, out_counts, alloc_size = plan.local_sizes
 
-# Determine expected array type: cupy on CUDA platform, numpy otherwise
-if dtfft.is_cuda_enabled() and plan.platform == dtfft.Platform.CUDA:
-    import cupy as cp
-    expected_array_type = cp.ndarray
-else:
-    expected_array_type = np.ndarray
+# CuPy is an optional dependency used only on the CUDA platform.
+expected_array_type = np.ndarray
+if dtfft.is_cuda_enabled():
+    assert plan.platform in (dtfft.Platform.HOST, dtfft.Platform.CUDA)
+    if plan.platform == dtfft.Platform.CUDA:
+        cp = import_module("cupy")
+        expected_array_type = cp.ndarray
+        assert isinstance(plan.stream, (cp.cuda.Stream, cp.cuda.ExternalStream))
+        stream = cp.cuda.Stream()
+        config = dtfft.Config(stream=stream)
+        assert config.stream is stream
+        config.stream = stream.ptr
+        wrapped = config.stream
+        assert wrapped is not None and wrapped.ptr == stream.ptr
+        wrapped.synchronize()
+        config.stream = stream
+        assert config.stream is stream
 
 # default dtype matches plan.dtype
 a = plan.get_ndarray(alloc_size, in_counts)
@@ -107,27 +126,21 @@ assert b.dtype == np.complex128
 flat = plan.get_ndarray(alloc_size)
 assert flat.ndim == 1 and flat.size == plan.alloc_size
 
-# ---------------------------------------------------------------------------
-# stream / platform — CUDA-only properties
-# ---------------------------------------------------------------------------
-if dtfft.is_cuda_enabled():
-    import cupy as cp
-    plat = plan.platform
-    assert plat in (dtfft.Platform.HOST, dtfft.Platform.CUDA)
-    if plat == dtfft.Platform.CUDA:
-        stream = plan.stream
-        assert isinstance(stream, cp.cuda.ExternalStream)
+# A shaped Fortran-order view must keep the entire plan allocation alive.
+if expected_array_type is np.ndarray:
+    f = plan.get_ndarray(alloc_size, (2, 3), order="F")
+    assert f.flags.f_contiguous and not f.flags.owndata
+    assert f.base.nbytes == plan.alloc_bytes
+    assert np.shares_memory(f, f.base)
+    backing_buffer = weakref.ref(f.base)
+    del f
+    assert backing_buffer() is None
 
 # ---------------------------------------------------------------------------
 # destroy() is deferred while live ndarray allocations exist
 # ---------------------------------------------------------------------------
-# Call destroy() while `a`, `b`, `flat` are still alive.
-# The underlying plan must NOT be released yet — _plan stays non-None
-# and _destroyed stays False because destroy() is a no-op when _alloc_count > 0.
+# The plan must remain usable while `a`, `b`, `flat` are still alive.
 plan.destroy()
-assert plan._plan is not None, "Plan was destroyed prematurely while ndarrays are still live"
-assert plan._destroyed is False, "_destroyed should be False while allocations exist"
-# Properties must still be accessible (plan is alive)
 plan.report()
 
 # Release all allocations — now the plan can be cleaned up on GC
@@ -136,8 +149,8 @@ del a, b, flat
 # explicit destroy() when no allocations are live — actually releases the plan
 # ---------------------------------------------------------------------------
 plan.destroy()
-assert plan._plan is None, "Plan should be destroyed now (no live allocations)"
-assert plan._destroyed is True
+with np.testing.assert_raises(AttributeError):
+    plan.report()
 plan.destroy()  # second call must be safe (idempotent)
 
 # ---------------------------------------------------------------------------
@@ -146,7 +159,7 @@ plan.destroy()  # second call must be safe (idempotent)
 plan_f = dtfft.PlanC2C([nx, ny], precision=dtfft.Precision.SINGLE, executor=dtfft.Executor.NONE)
 
 assert plan_f.dtype == np.complex64, f"Expected complex64, got {plan_f.dtype}"
-assert plan_f.element_size == dtfft._ELEMENT_SIZE_F64, f"Expected 8 bytes (complex64), got {plan_f.element_size}"
+assert plan_f.element_size == np.dtype(np.complex64).itemsize
 assert plan_f.precision == dtfft.Precision.SINGLE
 
 plan_f.destroy()

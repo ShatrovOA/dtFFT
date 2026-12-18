@@ -429,18 +429,22 @@ contains
 
 #define FUNC_NAME scaleComplexDouble
 #define FUNC_NAME_STR "scaleComplexDouble"
+#define DTYPE complex(real64)
 #include "scale.inc"
 
 #define FUNC_NAME scaleComplexFloat
 #define FUNC_NAME_STR "scaleComplexFloat"
+#define DTYPE complex(real32)
 #include "scale.inc"
 
 #define FUNC_NAME scaleDouble
 #define FUNC_NAME_STR "scaleDouble"
+#define DTYPE real(real64)
 #include "scale.inc"
 
 #define FUNC_NAME scaleFloat
 #define FUNC_NAME_STR "scaleFloat"
+#define DTYPE real(real32)
 #include "scale.inc"
 
 

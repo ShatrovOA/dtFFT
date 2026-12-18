@@ -13,7 +13,6 @@ import math
 import weakref
 from abc import ABC
 from collections.abc import Iterable
-from contextlib import suppress
 from typing import TYPE_CHECKING, Any, SupportsInt, TypeAlias
 
 import numpy as np
@@ -210,6 +209,11 @@ class Pencil:
 class Config:
     """Configuration object applied before plan creation.
 
+    Read an option as an attribute, for example ``Config().measure_iters``,
+    to inspect its default in this build. Assignments update the same object.
+    The plan may select different values after applying environment overrides
+    and autotuning.
+
     Parameters
     ----------
     enable_log : bool, optional
@@ -246,12 +250,21 @@ class Config:
         At which stage local transposition is performed for generic backends.
     access_mode : AccessMode, optional
         Memory access mode for local transposition in generic backends.
+    block_size : int, optional
+        Tile edge length for blocked host kernels. Use 4, 8, 16, 32 or 64
+        elements, or 0 to disable blocking.
+    co_threshold : int, optional
+        Cache-oblivious host kernels stop subdividing a block when it contains
+        at most this many elements. Must be non-negative.
     platform : Platform, optional
         Execution platform (default: ``Platform.HOST``). CUDA builds only.
     stream : cp.cuda.Stream or int, optional
         CUDA stream to use for all operations. Pass ``0`` to use CUDA stream 0.
         A new configuration with the default ``None`` selects a stream managed by dtFFT.
-        The plan's ``stream`` property returns the selected stream. CUDA builds only.
+        Reading ``config.stream`` returns the supplied CuPy stream, a CuPy wrapper
+        for an integer pointer, or ``None`` for a stream managed by dtFFT.
+        Keep a user-provided stream alive until all plans using it are destroyed.
+        CUDA builds only.
     enable_nccl_backends : bool, optional
         Whether NCCL backends are enabled for ``PATIENT`` effort (default: ``True``). CUDA builds only.
     enable_nvshmem_backends : bool, optional
@@ -274,6 +287,11 @@ class Config:
     or loaded from a file.
     """
 
+    _fields = frozenset(
+        name for name, field in vars(_dtfft.Config).items() if isinstance(field, property)
+    )
+    _stream_owner = None
+
     def __init__(
         self,
         *,
@@ -293,6 +311,8 @@ class Config:
         enable_fourier_reshape: bool | None = None,
         transpose_mode: TransposeMode | None = None,
         access_mode: AccessMode | None = None,
+        block_size: int | None = None,
+        co_threshold: int | None = None,
         platform: Platform | None = None,
         stream: cp.cuda.Stream | int | None = None,
         enable_nccl_backends: bool | None = None,
@@ -310,23 +330,53 @@ class Config:
     def _commit(self):
         _dtfft.set_config(self._cfg)
 
-    def _call_setter(self, name: str, *args) -> None:
-        _check_method_supported(self._cfg, name)
-        fn = getattr(self._cfg, name)
-        fn(*args)
+    def _check_field(self, name: str) -> None:
+        if name in self._fields:
+            return
+        if name in ("stream", "platform", "enable_nccl_backends", "enable_nvshmem_backends"):
+            raise AttributeError(f"Property `{name}` is only available in CUDA builds")
+        if name in (
+            "enable_compressed_backends",
+            "compression_config_transpose",
+            "compression_config_reshape",
+        ):
+            raise AttributeError(
+                f"Property `{name}` is only available in builds with compression support"
+            )
+        raise AttributeError(f"`Config` object has no attribute '{name}'")
+
+    def __getattr__(self, name: str) -> Any:
+        self._check_field(name)
+        value = getattr(self._cfg, name)
+        if name == "stream" and value is not None:
+            stream_types = (cp.cuda.Stream, getattr(cp.cuda, "ExternalStream", ()))
+            if isinstance(self._stream_owner, stream_types):
+                return self._stream_owner
+            return _cupy_stream(value)
+        return value
+
+    def __dir__(self):
+        return sorted(set(super().__dir__()) | self._fields)
 
     def __setattr__(self, name, value):
         if name == "_cfg":
             super().__setattr__(name, value)
             return
-        if name == "stream" and not isinstance(value, int):
-            if not hasattr(value, "ptr"):
+        self._check_field(name)
+        if name == "stream":
+            if isinstance(value, int):
+                ptr, owner = value, None
+            elif hasattr(value, "ptr"):
+                ptr, owner = value.ptr, value
+            else:
                 raise ValueError(
                     f"Expected an integer or a CUDA stream object with `ptr` attribute for `stream`, got {type(value)}"
                 )
-            value = value.ptr
+            self._cfg.set_stream(ptr)
+            super().__setattr__("_stream_owner", owner)
+            return
 
-        self._call_setter(f"set_{name}", value)
+        getattr(self._cfg, f"set_{name}")(value)
 
 
 def _normalize_shape(shape) -> tuple[int, ...]:
@@ -351,15 +401,6 @@ class _DtfftAllocation:
             if plan_wrapper._plan is not None:
                 plan_wrapper._plan.free_ptr(int(ptr))
             plan_wrapper._alloc_count -= 1
-
-            # If a delayed destroy() was requested, finalize it now
-            if (
-                plan_wrapper._destroyed
-                and plan_wrapper._alloc_count == 0
-                and plan_wrapper._plan is not None
-            ):
-                plan_wrapper._plan.destroy()
-                plan_wrapper._plan = None
         except Exception:
             pass
 
@@ -369,45 +410,29 @@ class _DtfftAllocation:
             self._alive = False
 
 
-class _NumpyArrayInterfaceOwner:
-    def __init__(self, allocation: _DtfftAllocation, shape: tuple[int, ...], dtype: np.dtype):
-        self._allocation = allocation
-        self._shape = shape
-        self._dtype = np.dtype(dtype)
-
-    @property
-    def __array_interface__(self):
-        return {
-            "shape": self._shape,
-            "typestr": self._dtype.str,
-            "data": (int(self._allocation._ptr), False),
-            "strides": None,
-            "version": 3,
-        }
-
-
 class Request:
-    """Python wrapper for internal async request handle (`dtfft_request_t`)."""
+    """An asynchronous operation the caller must complete with the matching end method."""
 
-    def __init__(self, handle: int, kind: str):
-        self._handle = int(handle)
+    def __init__(self, handle: _dtfft._RequestHandle, kind: Transpose | Reshape, plan: _dtfft.Plan):
+        self._handle = handle
         self._kind = kind
+        self._plan = plan
 
     @property
     def handle(self) -> int:
-        """Opaque integer request handle returned by async operations."""
-        return self._handle
+        """Opaque integer request handle, or zero after completion."""
+        return self._handle.value
 
     @property
     def kind(self) -> str:
-        """Human-readable operation kind associated with this request."""
-        return self._kind
+        """Operation name or 'completed'."""
+        return str(self._kind) if self.handle else "completed"
 
     def __int__(self) -> int:
-        return self._handle
+        return self.handle
 
     def __repr__(self) -> str:
-        return f"Request(kind={self._kind!r}, handle=0x{self._handle:x})"
+        return f"Request(kind={self.kind!r}, handle=0x{self.handle:x})"
 
 
 class _dtfftStream:
@@ -422,8 +447,21 @@ class _dtfftStream:
         return (0, self._ptr)
 
 
+def _cupy_stream(ptr: int):
+    if ptr == 0:
+        return cp.cuda.Stream.null
+    if hasattr(cp.cuda.Stream, "from_external"):
+        return cp.cuda.Stream.from_external(_dtfftStream(ptr))
+    return cp.cuda.ExternalStream(ptr)
+
+
 class Plan(ABC):
     """Python wrapper around a concrete dtFFT plan instance.
+
+    Plan operations accept writable, C- or Fortran-contiguous arrays on the
+    plan's platform via DLPack or the Python buffer protocol. The caller
+    supplies the storage and precision required by the plan. No implicit
+    dtype or layout conversion is performed.
 
     This class delegates most of its informational properties to the underlying C++ plan.
     The following properties are dynamically available via ``__getattr__``:
@@ -488,10 +526,7 @@ class Plan(ABC):
 
         value = getattr(self._plan, f"get_{name}")()
         if name == "stream":
-            if hasattr(cp.cuda.Stream, "from_external"):
-                value = cp.cuda.Stream.from_external(_dtfftStream(value))
-            else:
-                value = cp.cuda.ExternalStream(value)
+            return _cupy_stream(value)
         return value
 
     def __init__(self, plan: _dtfft.Plan):
@@ -585,7 +620,7 @@ class Plan(ABC):
         transpose_type: Transpose,
         aux: np.ndarray | cp.ndarray = None,
     ) -> Request:
-        """Start asynchronous transpose and return request handle.
+        """Start asynchronous transpose and return a Request.
 
         Parameters
         ----------
@@ -601,12 +636,10 @@ class Plan(ABC):
         Returns
         -------
         Request
-            A handle to the asynchronous operation, which must be passed to ``transpose_end``.
+            Pass this request to ``transpose_end``.
         """
-        return Request(
-            self._plan.transpose_start(input, output, transpose_type, aux),
-            str(transpose_type),
-        )
+        handle = self._plan.transpose_start(input, output, transpose_type, aux)
+        return Request(handle, transpose_type, self._plan)
 
     def transpose_end(self, request: Request) -> None:
         """Finalize asynchronous transpose operation.
@@ -614,10 +647,11 @@ class Plan(ABC):
         Parameters
         ----------
         request : Request
-            The operation handle previously returned by ``transpose_start``.
+            The request returned by ``transpose_start``.
         """
-        handle = request.handle if isinstance(request, Request) else int(request)
-        self._plan.transpose_end(handle)
+        self._check_request(request, Transpose)
+        self._plan.transpose_end(request._handle)
+        request._plan = None
 
     def reshape_start(
         self,
@@ -626,7 +660,7 @@ class Plan(ABC):
         reshape_type: Reshape,
         aux: np.ndarray | cp.ndarray = None,
     ) -> Request:
-        """Start asynchronous reshape and return request handle.
+        """Start asynchronous reshape and return a Request.
 
         Parameters
         ----------
@@ -642,12 +676,10 @@ class Plan(ABC):
         Returns
         -------
         Request
-            A handle to the asynchronous operation, which must be passed to ``reshape_end``.
+            Pass this request to ``reshape_end``.
         """
-        return Request(
-            self._plan.reshape_start(input, output, reshape_type, aux),
-            str(reshape_type),
-        )
+        handle = self._plan.reshape_start(input, output, reshape_type, aux)
+        return Request(handle, reshape_type, self._plan)
 
     def reshape_end(self, request: Request) -> None:
         """Finalize asynchronous reshape operation.
@@ -655,10 +687,21 @@ class Plan(ABC):
         Parameters
         ----------
         request : Request
-            The operation handle previously returned by ``reshape_start``.
+            The request returned by ``reshape_start``.
         """
-        handle = request.handle if isinstance(request, Request) else int(request)
-        self._plan.reshape_end(handle)
+        self._check_request(request, Reshape)
+        self._plan.reshape_end(request._handle)
+        request._plan = None
+
+    def _check_request(self, request: Request, operation: type[Transpose] | type[Reshape]) -> None:
+        if not isinstance(request, Request):
+            raise TypeError("Expected a Request")
+        if not request.handle:
+            raise ValueError("Request has already completed")
+        if request._plan is not self._plan:
+            raise ValueError("Request belongs to a different plan")
+        if not isinstance(request._kind, operation):
+            raise dtfft_Exception(f"Expected a {operation.__name__} request, got {request.kind}")
 
     def report(self) -> None:
         """Print plan-related information to stdout."""
@@ -688,13 +731,15 @@ class Plan(ABC):
         return Pencil.from_pencil(self._plan.get_pencil(layout))
 
     def destroy(self) -> None:
-        """Destroy underlying dtFFT plan resources explicitly."""
+        """Release the plan when no plan-managed arrays are live.
+
+        Complete all outstanding requests before destroying the plan.
+        """
         if self._destroyed:
             return
 
-        # Destroy immediately if there are no active allocations
+        # The C++ destructor runs when the last reference to the plan is released.
         if self._alloc_count == 0 and self._plan is not None:
-            self._plan.destroy()
             self._plan = None
             self._destroyed = True
 
@@ -716,8 +761,8 @@ class Plan(ABC):
         ----------
         size : int
             Number of elements to allocate.
-        shape : int | tuple[int, ...] | None, optional
-            Desired array shape. Note, that product of shape might be smaller then `size`.
+        shape : int | tuple[int, ...] | list[int] | None, optional
+            Desired array shape. The product of its dimensions may be smaller than `size`.
         dtype : numpy.dtype | type | None, optional
             Element type. If ``None``, uses plan-native dtype.
         order : str, optional
@@ -737,6 +782,8 @@ class Plan(ABC):
             raise ValueError(f"Shape {shape} is too large for requested size {size}")
 
         np_dtype = np.dtype(self._dtype if dtype is None else dtype)
+        if np_dtype.hasobject:
+            raise TypeError("Plan buffers cannot contain Python objects")
         nbytes = size * int(np_dtype.itemsize)
         ptr = self._plan.alloc_ptr(nbytes)
 
@@ -745,8 +792,8 @@ class Plan(ABC):
 
         xp_name = self._resolve_array_backend()
         if xp_name == "numpy":
-            owner = _NumpyArrayInterfaceOwner(allocation, shape, np_dtype)
-            return np.asarray(owner, order=order)
+            buffer = _dtfft._host_buffer(ptr, nbytes, allocation)
+            return np.ndarray(shape, dtype=np_dtype, buffer=buffer, order=order)
         if xp_name == "cupy":
             mem = cp.cuda.UnownedMemory(ptr, nbytes, allocation)
             memptr = cp.cuda.MemoryPointer(mem, 0)
@@ -758,10 +805,6 @@ class Plan(ABC):
     @property
     def dtype(self) -> np.dtype:
         return self._dtype
-
-    def __del__(self) -> None:
-        with suppress(Exception):
-            self.destroy()
 
     @staticmethod
     def _apply_config(config: Config | None = None):

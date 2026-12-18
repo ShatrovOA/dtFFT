@@ -9,6 +9,7 @@ from mpi4py.MPI import Comm
 from ._dtfft import (
     AccessMode as AccessMode,
     Backend as Backend,
+    CompressionConfig as CompressionConfig,
     CompressionLib as CompressionLib,
     CompressionMode as CompressionMode,
     Effort as Effort,
@@ -28,16 +29,6 @@ from ._dtfft import (
 __version__: str
 
 class dtfft_Exception(RuntimeError): ...
-
-class CompressionConfig:
-    def __init__(
-        self,
-        compression_lib: CompressionLib = CompressionLib.ZFP,
-        compression_mode: CompressionMode = CompressionMode.LOSSLESS,
-        rate: float = 0.0,
-        precision: int = 0,
-        tolerance: float = 0.0,
-    ) -> None: ...
 
 class Version:
     MAJOR: int
@@ -74,36 +65,71 @@ class _Stream(_StreamPointer, Protocol):
     def synchronize(self) -> None: ...
     def __enter__(self) -> _Stream: ...
     def __exit__(
-        self, exc_type: type[BaseException] | None, exc: BaseException | None,
-        traceback: TracebackType | None, /,
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+        /,
     ) -> None: ...
 
 class Config:
     enable_log: bool
+    """Print additional dtFFT diagnostics. Disabled by default."""
     enable_z_slab: bool
+    """Allow the Z-slab optimization. Enabled by default."""
     enable_y_slab: bool
+    """Allow the Y-slab optimization. Disabled by default."""
     measure_warmup_iters: int
+    """Number of untimed warmup iterations before each autotuning measurement. Defaults to 2."""
     measure_iters: int
+    """Number of timed iterations per autotuning measurement. Defaults to 5."""
     backend: Backend
+    """Communication backend for pencil transposes at ``ESTIMATE`` or ``MEASURE`` effort."""
     reshape_backend: Backend
+    """Communication backend for reshaping data between bricks and pencils at ``ESTIMATE`` or ``MEASURE`` effort."""
     enable_datatype_backend: bool
+    """Include the MPI datatype backend in host autotuning. Enabled by default."""
     enable_mpi_backends: bool
+    """Include MPI backends in autotuning at ``PATIENT`` or ``EXHAUSTIVE`` effort. Disabled by default."""
     enable_pipelined_backends: bool
+    """Include pipelined backends in autotuning. Enabled by default."""
     enable_rma_backends: bool
+    """Include remote memory access (RMA) backends in autotuning. Enabled by default."""
     enable_fused_backends: bool
+    """Include fused backends in autotuning. Enabled by default."""
     enable_kernel_autotune: bool
+    """Tune kernel launch parameters below ``EXHAUSTIVE`` effort. Disabled by default."""
     enable_fourier_reshape: bool
+    """Reshape between pencils and bricks in Fourier space during ``Plan.execute``. Disabled by default."""
     interleaved_output: bool
+    """Interleave real and imaginary parts when a mixed plan ends in R2R. Disabled by default."""
     transpose_mode: TransposeMode
+    """Stage at which to transpose local data during a global exchange. Defaults to ``TransposeMode.PACK``."""
     access_mode: AccessMode
+    """Memory access pattern for local transposes on the host. Defaults to ``AccessMode.WRITE``."""
+    block_size: int
+    """Host tile edge length in elements. Use 4, 8, 16, 32 or 64, or 0 (default) to disable blocking."""
+    co_threshold: int
+    """Stop subdividing cache-oblivious host tiles at this many elements or fewer. Defaults to 1024."""
     platform: Platform
-    stream: int | _StreamPointer
+    """Execution platform. Defaults to ``Platform.HOST``. CUDA builds only."""
     enable_nccl_backends: bool
+    """Include NCCL backends in autotuning. Enabled by default in CUDA builds."""
     enable_nvshmem_backends: bool
+    """Include NVSHMEM backends in autotuning. Enabled by default in CUDA builds."""
     enable_compressed_backends: bool
+    """Include fixed-rate compression in autotuning. Disabled by default. Compression builds only."""
     compression_config_transpose: CompressionConfig
+    """Compression settings for pencil transposes. Compression builds only."""
     compression_config_reshape: CompressionConfig
+    """Compression settings for reshapes between bricks and pencils. Compression builds only."""
 
+    @property
+    def stream(self) -> _Stream | None:
+        """CuPy stream for plan operations, or ``None`` if dtFFT manages the stream. CUDA builds only."""
+        ...
+    @stream.setter
+    def stream(self, value: int | _StreamPointer) -> None: ...
     def __init__(
         self,
         *,
@@ -123,6 +149,8 @@ class Config:
         enable_fourier_reshape: bool | None = ...,
         transpose_mode: TransposeMode | None = ...,
         access_mode: AccessMode | None = ...,
+        block_size: int | None = ...,
+        co_threshold: int | None = ...,
         platform: Platform | None = ...,
         stream: int | _StreamPointer | None = ...,
         enable_nccl_backends: bool | None = ...,
@@ -134,6 +162,17 @@ class Config:
     ) -> None: ...
 
 class Request:
+    """An asynchronous operation the caller must complete with the matching end method."""
+
+    @property
+    def handle(self) -> int:
+        """Opaque integer request handle, or zero after completion."""
+        ...
+    @property
+    def kind(self) -> str:
+        """Operation name or 'completed'."""
+        ...
+    def __int__(self) -> int: ...
     def __repr__(self) -> str: ...
 
 def is_fftw_enabled() -> bool: ...
@@ -160,12 +199,12 @@ class Plan(ABC):
     def transpose_start(
         self, input: Any, output: Any, transpose_type: Transpose, aux: Any = ...
     ) -> Request: ...
-    def transpose_end(self, request: Request | int) -> None: ...
+    def transpose_end(self, request: Request) -> None: ...
     def reshape(self, input: Any, output: Any, reshape_type: Reshape, aux: Any = ...) -> None: ...
     def reshape_start(
         self, input: Any, output: Any, reshape_type: Reshape, aux: Any = ...
     ) -> Request: ...
-    def reshape_end(self, request: Request | int) -> None: ...
+    def reshape_end(self, request: Request) -> None: ...
     def report(self) -> None: ...
     def save(self, filename: str) -> None: ...
     def report_compression(self) -> None: ...
@@ -213,10 +252,13 @@ class Plan(ABC):
     def alloc_ptr(self, alloc_bytes: int) -> int: ...
     def free_ptr(self, ptr: int) -> None: ...
     def get_ndarray(
-        self, size: int, shape: tuple[int, ...] = ..., dtype: Any = ..., order: str = ...
+        self,
+        size: int,
+        shape: int | tuple[int, ...] | list[int] | None = ...,
+        dtype: Any = ...,
+        order: str = ...,
     ) -> Any: ...
     def destroy(self) -> None: ...
-    def __del__(self) -> None: ...
     @property
     def dtype(self) -> Any: ...
 
@@ -248,7 +290,7 @@ class PlanR2R(Plan):
     def __init__(
         self,
         dims_or_pencil: list[int] | Pencil | None = ...,
-        kinds: list[R2RKind] = ...,
+        kinds: list[R2RKind] | None = ...,
         comm: Comm | int = ...,
         precision: Precision = ...,
         effort: Effort = ...,
